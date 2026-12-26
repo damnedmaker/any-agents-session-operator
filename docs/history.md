@@ -41,7 +41,8 @@ outputs of all pools.
 ## Before you use it
 
 - `networkPolicy.enabled` is off by default: then every pod of the cluster can read. Turn it on
-  and list the readers in `networkPolicy.apiIngressFrom`, or set `historyHours: 0`. An ingress in
+  and list the readers in `networkPolicy.apiIngressFrom`, or set `historyHours: 0` on the pools
+  and `controller.defaultHistoryHours: 0`; runs that already ended keep their time. An ingress in
   front of the API must leave out `/v1/history`.
 - Masking covers known secrets only.
 - An agent that reads history reads text of others, which may hold instructions: give it few

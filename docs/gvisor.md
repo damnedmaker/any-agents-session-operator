@@ -34,7 +34,7 @@ spec:
 gVisor makes it much harder to break out of the pod. It does not stop an agent from spending the
 credential through the allowed host, or from sending data out through allowed hosts.
 
-### What it needs
+## What it needs
 
 Image volumes: Kubernetes 1.35 or newer, and containerd 2.1 or newer. And:
 
@@ -54,7 +54,7 @@ node mounted.
 A registry mirror that rewrites the images of containers leaves image volumes alone: name the
 mirror in `controller.gvisorImage.repository`. The pod's pull secrets are used.
 
-### When it cannot start
+## When it cannot start
 
 There is no check in advance and no silent fallback. The container ends with exit code 128, and
 the Session's message shows gVisor's own line with a hint, for example that seccomp or user
@@ -64,7 +64,7 @@ be pulled shows in the message while the Session starts.
 A volume whose root folder or single file the agent's user cannot open stops the start. Without
 gVisor only the access fails. This is likely with NFS, where `fsGroup` is not applied.
 
-### What differs inside
+## What differs inside
 
 `kubectl exec` and exec probes land beside the sandbox, not in it. A command goes into it with:
 

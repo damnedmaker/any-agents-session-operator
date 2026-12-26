@@ -1,4 +1,4 @@
-# Install: see "Install" in README.md. Change helmfile.values.yaml for your cluster.
+# Install: see docs/install.md. Change helmfile.values.yaml for your cluster.
 # secrets.yaml is not in git: scripts/make-secrets.sh writes it (secrets.yaml.example).
 helmDefaults:
   createNamespace: true

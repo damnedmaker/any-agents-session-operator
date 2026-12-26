@@ -239,6 +239,18 @@ does not. The next event takes one. See [docs/warm.md](docs/warm.md).
 A pool with `maxUsageThreshold` starts no new Session once its login has used that much. The
 `AgentAuth` needs `monitorUsage: true`. See [docs/usage.md](docs/usage.md).
 
+## Upgrading from 0.18.0
+
+Running Sessions go on. There is no migration and the wrapper protocol does not change. The
+PostgreSQL driver (pgx 5.14) changes two things for your database:
+
+- With `sslmode=verify-ca` and no root certificate (`sslrootcert`, `PGSSLROOTCERT` or
+  `~/.postgresql/root.crt`) in `database.url`, the certificate must now name the host, as with
+  `verify-full`. Before, any certificate of a public authority was accepted. If the operator no
+  longer connects, use a URL whose host is in the certificate. Other `sslmode` values and
+  `verify-ca` with a root certificate behave as before.
+- PostgreSQL 14 is no longer supported by the driver. Use 15 or newer.
+
 ## Upgrading from 0.15.0
 
 - **Sessions are nudged to compact,** on every Agent, also one that was there before:
@@ -960,7 +972,7 @@ only with:
 
 Without Linux, the parts that need neither Docker nor envtest run in a container:
 
-    docker run --rm -v "$PWD":/src -w /src golang:1.27.4-bookworm go test ./internal/session/ ./internal/wrapper/
+    docker run --rm -v "$PWD":/src -w /src golang:1.27.5-bookworm go test ./internal/session/ ./internal/wrapper/
 
 Image:
 

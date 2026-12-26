@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"text/template"
+	tmpl "text/template/parse"
 	"time"
 
 	"cel.dev/cel-go/cel"
@@ -54,8 +55,11 @@ func Compile(s v1alpha1.WebhookSpec) (*Rules, error) {
 	return r, nil
 }
 
-// compileName compiles a template whose result names something, so a missing field is an error
-// and never text. An empty one is nil.
+var errNoValue = errors.New("the event lacks a value of the name")
+
+// compileName compiles a template whose result names something, so what the event lacks is an
+// error and never text: a missing field or index key, and an inserted value that is null or
+// empty. An empty template is nil.
 func compileName(field, text string) (*template.Template, error) {
 	if text == "" {
 		return nil, nil
@@ -64,7 +68,70 @@ func compileName(field, text string) (*template.Template, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t.Option("missingkey=error"), nil
+	for _, d := range t.Templates() {
+		requireValues(d.Root)
+	}
+	return t.Funcs(template.FuncMap{"index": strictIndex, "_value": value}).Option("missingkey=error"), nil
+}
+
+// requireValues ends every pipeline that inserts into the result with _value.
+func requireValues(node tmpl.Node) {
+	switch n := node.(type) {
+	case *tmpl.ListNode:
+		if n != nil {
+			for _, c := range n.Nodes {
+				requireValues(c)
+			}
+		}
+	case *tmpl.ActionNode:
+		if len(n.Pipe.Decl) == 0 {
+			n.Pipe.Cmds = append(n.Pipe.Cmds, &tmpl.CommandNode{
+				NodeType: tmpl.NodeCommand, Args: []tmpl.Node{tmpl.NewIdentifier("_value")},
+			})
+		}
+	case *tmpl.IfNode:
+		requireValues(n.List)
+		requireValues(n.ElseList)
+	case *tmpl.RangeNode:
+		requireValues(n.List)
+		requireValues(n.ElseList)
+	case *tmpl.WithNode:
+		requireValues(n.List)
+		requireValues(n.ElseList)
+	}
+}
+
+func value(v any) (any, error) {
+	if v == nil || strings.TrimSpace(fmt.Sprint(v)) == "" {
+		return nil, errNoValue
+	}
+	return v, nil
+}
+
+// strictIndex is index without its zero value for what is not there.
+func strictIndex(item any, keys ...any) (any, error) {
+	for _, key := range keys {
+		var found any
+		switch c := item.(type) {
+		case map[string]any:
+			k, _ := key.(string)
+			found = c[k]
+		case map[string]string:
+			k, _ := key.(string)
+			if v, ok := c[k]; ok {
+				found = v
+			}
+		case []any:
+			if i, ok := key.(int); ok && i >= 0 && i < len(c) {
+				found = c[i]
+			}
+		}
+		if found == nil {
+			return nil, errNoValue
+		}
+		item = found
+	}
+	return item, nil
 }
 
 func compileFilter(expression string) (cel.Program, error) {

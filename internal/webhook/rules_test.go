@@ -180,3 +180,59 @@ func TestNames(t *testing.T) {
 		}
 	}
 }
+
+// A name template never renders around what the event lacks: "gh:" would look like a repeat.
+func TestNamesOfAnEventThatLacksAValue(t *testing.T) {
+	header := map[string]string{"x-id": "1", "empty": ""}
+	const raw = `{"a":"","b":" ","n":null,"l":[null,""],"o":{"k":"v"},"t":"x","z":0,"f":false}`
+	names := func(template, raw string) (string, error) {
+		r := compile(t, v1alpha1.WebhookSpec{ID: template})
+		body := parse(t, raw)
+		_, _, _, _ = r.Prompts(body, header) // drops the nulls, as for a real event
+		_, id, err := r.Names(body, header)
+		return id, err
+	}
+
+	for _, template := range []string{
+		`gh:{{ index .header "gone" }}`,
+		`gh:{{ index .header "empty" }}`,
+		`gh:{{ index .header "gone" | print "x" }}`,
+		`gh:{{ index .body "gone" }}`,
+		`gh:{{ index .body "n" }}`,
+		`gh:{{ index .body "o" "gone" }}`,
+		`gh:{{ index .body "l" 0 }}`,
+		`gh:{{ index .body "l" 2 }}`,
+		`gh:{{ json (index .body "l" 0) }}`,
+		`gh:{{ .body.a }}`,
+		`gh:{{ .body.b }}`,
+		`gh:{{ .body.n }}`,
+		`gh:{{ .body.gone }}`,
+		`gh:{{ range .body.l }}{{ . }}{{ end }}`,
+		`gh:{{ if .body.t }}{{ .body.a }}{{ end }}`,
+		`gh:{{ with .body.t }}{{ $.body.a }}{{ end }}`,
+		`gh:{{ define "d" }}{{ .body.a }}{{ end }}{{ template "d" . }}`,
+	} {
+		if id, err := names(template, raw); !errors.Is(err, errNoName) {
+			t.Errorf("%s: %q, %v", template, id, err)
+		}
+	}
+	for _, template := range []string{`gh:{{ .body.a }}`, `{{ index .body "a" }}`} {
+		for _, raw := range []string{`null`, `{}`} {
+			if id, err := names(template, raw); !errors.Is(err, errNoName) {
+				t.Errorf("%s of %s: %q, %v", template, raw, id, err)
+			}
+		}
+	}
+
+	for template, want := range map[string]string{
+		`gh:{{ index .header "x-id" }}`:                        "gh:1",
+		`gh:{{ index .body "o" "k" }}`:                         "gh:v",
+		`gh:{{ .body.z }}.{{ .body.f }}`:                       "gh:0.false",
+		`gh:{{ $v := .body.t }}{{ $v }}`:                       "gh:x",
+		`gh:{{ if .body.a }}{{ .body.a }}{{ else }}0{{ end }}`: "gh:0",
+	} {
+		if id, err := names(template, raw); err != nil || id != want {
+			t.Errorf("%s: %q, %v", template, id, err)
+		}
+	}
+}

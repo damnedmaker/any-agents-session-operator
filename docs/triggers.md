@@ -223,6 +223,18 @@ Session ended. It counts once per pool (with `session`: once per Session), for 7
 (`--dedup-retention`), and it shares its space with the ids of [messages](api.md#keys). The result
 has 1 to 128 of `A-Z a-z 0-9 . _ : -` and does not begin with `aaso:`, else the answer is 400.
 
+- A repeated `id` answers with the name of the session, and the ids are shared per pool. So where
+  ids can be guessed, set `auth`.
+- With `poolRef`, an event whose prompt cannot be used takes its id too: it and every repeat are
+  answered 202 without a `session` until the entry expires. A caller must not retry until it gets
+  a `session`.
+
+**What `id` and [`session`](#to-a-living-session) need of an event.** The answer is 400 when a
+field or an `index` key is missing, also inside `if` and the like, or when a `{{ ... }}` would
+insert null or nothing but space. Only what is inserted is checked: `{{ printf "gh:%s" .body.x }}`
+with an empty `x`, or a `range` over an empty list, still gives a name without the value. So keep
+fixed text outside the `{{ ... }}`, and leave such a case out with `filter`.
+
 A full pool: the event waits in the queue, without a limit. It waits there too while something the
 pool [needs](references.md#what-a-session-needs) is missing. A changed `poolRef` counts for the next
 event that starts a Session. A deleted Webhook leaves its Sessions, and its log until it expires.
@@ -251,9 +263,10 @@ spec:
 - The message waits for the running turn; it does not interrupt it.
 - `key` and `reuse` go with `poolRef` only. Without `auth` anyone could write into any Session, so
   `auth` is required.
-- A missing or null field in `session` or `id`, or a result that is no name, is 400 and leaves no
-  entry.
+- An event that lacks [what `session` or `id` needs](#reuse), or a result that is no name, is 400
+  and leaves no entry.
 - A Session that ended, or never was, is 410, logged as `failed`, `session_ended`.
+- A session login reaches the sessions of every pool in the namespace. Narrow it with `filter`.
 - A 202 means stored, not read: a Session that is stopped first loses the message.
 - The log entry has the pool of the Session. A refused one has none and only the admin login sees it.
 

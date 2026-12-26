@@ -113,8 +113,8 @@ func (h *Hooks) owner(ctx context.Context, path string) (*v1alpha1.Webhook, erro
 	return &w, nil
 }
 
-// check returns the rules of w and the generation of its pool (0 without a poolRef), or a *refusal when it takes no
-// event.
+// check returns the rules of w and the generation of its pool (0 without a poolRef), or a
+// *refusal when it takes no event.
 func (h *Hooks) check(ctx context.Context, w *v1alpha1.Webhook) (*Rules, int64, error) {
 	owner, err := h.owner(ctx, pathOf(w))
 	if err != nil {

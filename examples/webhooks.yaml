@@ -1,5 +1,6 @@
 # Sessions started by events (docs/triggers.md, "Webhook"), on top of quickstart.yaml: GitHub,
-# GitLab, Grafana, a trading server and messages to a living Session. Set the wrapper image as in quickstart.yaml.
+# GitLab, Grafana, a trading server and messages to a living Session. Set the wrapper image as in
+# quickstart.yaml.
 #
 # Keep the Webhooks you need. Each login is in a Secret of the Session namespace; make it with a
 # long random value and give the same value to the sender:

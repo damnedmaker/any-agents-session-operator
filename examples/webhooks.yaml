@@ -1,11 +1,11 @@
 # Sessions started by events (docs/triggers.md, "Webhook"), on top of quickstart.yaml: GitHub,
-# GitLab, Grafana and a trading server. Set the wrapper image as in quickstart.yaml.
+# GitLab, Grafana and a build system. Set the wrapper image as in quickstart.yaml.
 #
 # Keep the Webhooks you need. Each login is in a Secret of the Session namespace; make it with a
 # long random value and give the same value to the sender:
 #
 #   github-webhook (key secret), gitlab-webhook (key token), grafana-webhook (key token),
-#   trading-webhook (key secret)
+#   build-webhook (key secret)
 #
 # The chart needs:
 #
@@ -25,7 +25,7 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.15.0
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.0
   # An idle Session holds its slot in the pool.
   idleTimeout: 5m
 ---
@@ -131,16 +131,16 @@ spec:
 apiVersion: any-agents.io/v1alpha1
 kind: Webhook
 metadata:
-  name: trading
+  name: builds
 spec:
   poolRef: events
-  path: trading
+  path: builds
   auth:
     hmac:
       header: X-Signature-256
-      secretKeyRef: {name: trading-webhook, key: secret}
+      secretKeyRef: {name: build-webhook, key: secret}
   filter: >-
-    body.tier == 1
+    body.status == "failed" && body.attempt == 1
   startPrompt: |
-    A price alert of tier 1 fired for {{ .body.ticker }}. Check the position and the plan.
+    A build failed. Read its log and find the cause.
     {{ json .body }}

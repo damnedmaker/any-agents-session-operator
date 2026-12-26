@@ -164,7 +164,7 @@ status:
 ```
 
 [examples/webhooks.yaml](../examples/webhooks.yaml) has six, ready to use: GitHub issue and pull
-request, GitLab issue and merge request, Grafana alert, and an event of a trading server.
+request, GitLab issue and merge request, Grafana alert, and a failed build of a build system.
 
 ### Turn it on
 
@@ -193,7 +193,7 @@ networkPolicy:
   refused.
 - `filter` and prompts see `body`, the JSON, and `header`, with names in lower case. Several values
   of one header are joined with `, `. The login header is in neither.
-- The filter is [CEL](https://cel.dev). It is stopped after 5 seconds. `body.tier == 1` is true for
+- The filter is [CEL](https://cel.dev). It is stopped after 5 seconds. `body.attempt == 1` is true for
   `1` and `1.0`.
 - A prompt is a [Go template](https://pkg.go.dev/text/template). `{{ json .body }}` prints a part
   as JSON, whole numbers stay whole, and `{{ index .header "x-github-event" }}` prints a header.

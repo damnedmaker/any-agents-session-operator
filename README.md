@@ -45,121 +45,17 @@ be deleted: see [docs/references.md](docs/references.md).
 
 ## Limits
 
-- Reading [History](#history) needs no login: whoever reaches the API port reads the finished
-  runs of all pools.
-- What a living Session uses cannot be deleted, but Kubernetes has no lock over two objects: a
-  creation and a deletion within the same milliseconds can [both pass](docs/references.md#what-is-locked).
-- One login of the [MCP server for data](#mcp-server-for-data) reads and deletes the data of
-  all pools: there are no logins per pool there.
-- It needs Cilium: the network boundary of a session is a `CiliumNetworkPolicy`.
-- Tokens an egress rule or an `AgentAuth` injects are not renewed. A token that expires stays
-  expired until someone updates its Secret. Only the logins of an `AgentMcpServer` with `oidc`
-  are renewed.
-- While the MCP gateway is down, sessions have no MCP tools.
-- The MCP gateway can read every Secret of the operator's namespaces, because Kubernetes rights
-  cannot be limited to names that are not known in advance. The controller cannot. With
-  `webhook.enabled` the webhook process can too.
-- A `Webhook` without `auth` starts Sessions for anyone who knows its address.
-- An MCP server without a login stays open to other pods of the cluster; that is for the
-  server's own network policy.
-- An egress rule for the host of an MCP server lets the agent go around the gateway, its tool
-  lists included. It is not checked.
-- Prompts and resources of MCP servers pass unfiltered.
-- The gateway connects to no loopback, link-local, unspecified or multicast address. Set
-  `mcpGateway.deniedCIDRs` to the pod and Service ranges of the cluster: without it a DNS name
-  that points inside the cluster goes around `serviceNamespaces`.
-- Through the MCP gateway a request is at most 4 MiB, an answer or an event of a server 8 MiB,
-  and each holds at most 300000 values. An answer, or an event that has begun, has 60 seconds to
-  end.
-- A session has at most 128 requests in flight at the gateway, open streams included, and 32 MiB
-  of request bodies.
-- A server that sends a large answer very slowly can make small answers of other sessions wait
-  about twice the 60 seconds; nothing is lost.
-- A large request holds its share of the gateway until the tool answers. While a few sessions
-  fill it with calls to slow tools, others get 503 before their call is sent.
-- A busy gateway refuses a request with 503 before it sends it on; once sent, it waits. An answer
-  that is left out for its size or time is an error that says the tool may already have run.
-- With the grant `ClientCredentials` each gateway copy holds its own token, so a login server
-  that cancels older tokens needs `mcpGateway.replicas: 1`.
-- `networkPolicy.enabled` is off by default. Then every pod of the cluster reaches the ports of
-  the MCP gateway, its metrics included; a call still needs a session's key.
-- If the gateway stops in the short moment between getting a new refresh token and storing it, a
-  new one has to be put into the Secret by hand.
-- Who may write an `Agent` may set pod labels, and other NetworkPolicies of the cluster may trust
-  those labels.
-- `serviceNamespaces` opens whole namespaces: MCP servers and egress rules may point at any
-  Service in a listed namespace, or in one of `namespaces`.
-- Without [`gVisor.enabled`](#gvisor) the agent container is the only boundary around what the
-  agent runs: there is no gVisor or virtual machine underneath.
+Alpha. It needs Cilium. The chart's network policies are off by default, reading
+[History](#history) needs no login, and [gVisor](#gvisor) is off by default. An agent can reach
+a listed host directly, where the `methods` and `paths` of an egress rule do not apply. Read
+[docs/limits.md](docs/limits.md) before you install.
 
 ## Install
 
-Needs: Kubernetes with Cilium, `helm`, `helmfile`, `kubectl`, `jq`, a PostgreSQL (the
-example uses CloudNativePG) and an S3 bucket (the example uses an ObjectBucketClaim). The account
-that installs needs the right on `validatingwebhookconfigurations`; more on that in
-[docs/references.md](docs/references.md#installing).
+It needs Kubernetes with Cilium, a PostgreSQL and an S3 bucket. [docs/install.md](docs/install.md)
+has the steps; [docs/upgrade.md](docs/upgrade.md) has the upgrade notes.
 
-The images (`ghcr.io/szymonrychu/any-agents-session-operator`,
-`ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](#gvisor),
-`ghcr.io/szymonrychu/any-agents-session-gvisor`, `0.15.0`) and the chart
-(`oci://ghcr.io/szymonrychu/charts/any-agents-session-operator`, same version) are published by
-the release. To run your own build, make the images from `images/`.
-
-```sh
-git clone https://github.com/szymonrychu/any-agents-session-operator
-cd any-agents-session-operator
-
-# Your namespaces and storage classes.
-$EDITOR helmfile.values.yaml
-
-kubectl create namespace sessions
-# Paste the output of `claude setup-token`, without a newline, then press Ctrl-D twice.
-kubectl -n sessions create secret generic claude-login --from-file=token=/dev/stdin
-
-./scripts/make-secrets.sh                                         # writes secrets.yaml
-helmfile sync                                                     # or `apply`, with helm-diff
-kubectl -n sessions apply -f examples/quickstart.yaml
-```
-
-The API group is `any-agents.io`; `kubectl get any-agents -n sessions` lists every object of it.
-
-Then ask something, with the token the operator made for the pool `quickstart`:
-
-```sh
-kubectl -n any-agents-session-operator port-forward svc/aaso-any-agents-session-operator-api 8080 &
-auth() { printf 'Authorization: Bearer %s\n' "$(kubectl -n sessions get secret quickstart-token -o jsonpath='{.data.token}' | base64 --decode)"; }
-api=http://127.0.0.1:8080/v1
-
-curl -sS -H @<(auth) -d '{"id":"hello-1","namespace":"sessions","pool":"quickstart","text":"Say hello"}' $api/messages
-name=$(curl -sS -H @<(auth) $api/sessions | jq -r '.sessions[0].name')   # empty for a moment
-curl -sN -H @<(auth) "$api/events?namespace=sessions&session=$name"       # the answer: turn.completed
-```
-
-### Secrets
-
-`secrets.yaml` is gitignored; `secrets.yaml.example` shows its keys. `make-secrets.sh` can
-copy a registry pull secret (`--pull-secret-from NAMESPACE/SECRET`). `helmfile sync`, `apply`
-and `diff` need the file every time. Once installed you may delete it: Helm keeps the values
-in the release Secret in the cluster. To upgrade later, either
-
-- make it again (`make-secrets.sh` with the same flags), which gives a new admin token and MCP
-  gateway key, or
-- keep the Secrets and name them with `secretFrom`. A Secret the release made is removed when
-  its value is, unless it is told to stay first:
-  `kubectl annotate secret NAME helm.sh/resource-policy=keep`. Then drop `secrets.yaml` from
-  `helmfile.yaml` and set, in `helmfile.values.yaml`:
-
-  ```yaml
-  adminToken:
-    secretFrom: {name: aaso-any-agents-session-operator-admin, value: token}
-  mcpGatewayKey:
-    secretFrom: {name: aaso-any-agents-session-operator-mcp-key, value: key}
-  # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
-  ```
-
-Do not keep the output of `helmfile template`: it holds the Secrets.
-
-### Pool tokens
+## Pool tokens
 
 The operator makes the access token of each `SessionPool` and puts it into the Secret
 `<pool>-token` (key `token`) of the pool's namespace. The pool's status holds only its hash, and
@@ -174,7 +70,7 @@ Do not put a Secret of your own in its place: the operator cannot see that, and 
 goes on working. A Secret of that name that was there before the pool keeps the pool closed
 until you delete it.
 
-### Volumes of a Session
+## Volumes of a Session
 
 A `SessionPool` and a `Session` describe volumes as a StatefulSet does: `volumeClaimTemplates`,
 and `volumeMounts` of the agent container, joined by name. A pool copies both lists into each new
@@ -229,154 +125,15 @@ The spec of the claim is passed on unchecked, `volumeName`, `selector` and `data
 So whoever may create a `Session` or a `SessionPool` can use the operator's right to create claims.
 They can copy any claim or snapshot of the namespace, or bind a free volume of the cluster.
 
-### Warm sessions
+## Warm sessions
 
 A pool with `warmSessions` keeps empty Sessions ready, in the phase `Warm`: the pod runs, Claude
 does not. The next event takes one. See [docs/warm.md](docs/warm.md).
 
-### Usage limits
+## Usage limits
 
 A pool with `maxUsageThreshold` starts no new Session once its login has used that much. The
 `AgentAuth` needs `monitorUsage: true`. See [docs/usage.md](docs/usage.md).
-
-## Upgrading from 0.15.0
-
-- **Sessions are nudged to compact,** on every Agent, also one that was there before:
-  [`selfCompaction`](#self-compaction) is on by default. With it, an agent may send itself
-  `/compact` with a text, also without `selfCommand`, and Claude compacts by itself only near the
-  model's limit, not at its own default. `selfCompaction.enabled: false` turns all of that off.
-- The wrapper's MCP server `session` is therefore in every such session. An Agent without
-  `selfCommand` that links an MCP server named `session` keeps it and gets no nudges.
-- Set the wrapper image of the new release: an older one ignores the setting.
-- [`context`](docs/api.md#context) is new on sessions and runs. Sessions of an older wrapper
-  image have no `windowTokens` and no sizes of compactions. A migration adds a column to
-  `history` and one to `runs`; the version before runs beside it, but what it counts or records
-  during the upgrade has no context.
-- `firstTokens` is the first context this version saw in a run. It is not the base load (system
-  prompt, tools, memory, first prompt) of a resumed run, which holds the old conversation, or of
-  a run alive during the upgrade.
-
-## Upgrading from 0.14.0
-
-The chat starts no Session any more. `allowNewSessions` of `chatRefs` is gone, and Kubernetes drops
-it from stored objects without a word; take it out of your manifests. `chat_send` has no `pool`, and
-`chat_members` lists no pools and no waiting sessions. An agent that starts Sessions needs the tool
-[`session_start`](docs/chat.md#starting-a-session) of the [MCP server](#mcp-server-for-data), through
-an `AgentMcpServer` with `sessionHeaders: true`; see [examples/chat.yaml](examples/chat.yaml).
-`message_send` of the MCP server is for a Session only: to start one in a pool use `session_start`.
-`POST /v1/messages` is unchanged.
-
-`message_send` of the MCP server now refuses `/`, `!` and `@path` texts by default, and so does
-`session_start` without `replyChat`. `mcpServer.enableSlashCommands`, `enableExclCommands` and
-`enableAtCommands` turn each on ([commands](docs/mcp.md#commands)).
-
-If you alert on `aaso_mcp_gateway_requests_total`: the 503s of a busy gateway now count with the
-result `busy` or `session_limit`, no longer `refused`.
-
-## Upgrading from 0.13.0
-
-Nothing changes for a pool without [`warmSessions`](#warm-sessions). Running Sessions go on, and
-the Agents can keep their wrapper image. The migration adds two columns and changes one index.
-
-## Upgrading from 0.12.0
-
-`mounts` of a `SessionPool` and a `Session` is gone. The old form no longer works, and Kubernetes
-drops it from stored objects without a word. Running Sessions without `mounts` go on. See
-[Volumes of a Session](#volumes-of-a-session) for the new fields.
-
-1. Let living Sessions with `mounts` end, or stop them, and send nothing until the upgrade is
-   done. A living Session keeps its own `mounts`: if it needs a new pod after step 2, the path is
-   mounted twice, it fails and its volumes are deleted. A Session continued after the upgrade
-   starts with an empty `/workspace`, and its old volume is deleted when it ends.
-2. Move each `existingClaim` from the pool to `volumes` and `volumeMounts` of the `Agent`. Take it
-   out of the pool in the same step. This works with 0.12.0 already.
-3. Upgrade the chart, then apply the pools with the new fields at once. The old CRD does not know
-   them, so they cannot go first. A pool that was not edited starts Sessions without a volume.
-
-The volume of a template is now named `<name>` instead of `mount-<name>` in the pod. Change an
-Agent whose sidecar mounts such a volume by the old name.
-
-A text that starts with `!`, from any caller, now runs in the [shell](docs/wrapper.md#shell-commands)
-with the wrapper image of 0.13.0. An older image still types it as text. Look at your
-[webhook templates](docs/triggers.md#login-filter-and-prompts) first.
-
-## Upgrading from 0.11.0
-
-Running Sessions go on. The migration only adds tables and the wrapper protocol stays `4`. Nothing
-changes for a login without `monitorUsage`. An Agent whose login is monitored needs the wrapper
-image of 0.12.0. An older one reports nothing, so its pools never hold. A Session reports from its
-next run on.
-
-A send to a whole room now needs `allowRoomMessages: true` in the sender's `chatRefs` ([chat](docs/chat.md#sending)).
-
-## Upgrading from 0.10.0
-
-Running Sessions go on. There is no migration, the wrapper protocol stays `4` and Agents can keep
-their image. A pool whose room is missing turns `Accepted: False` and keeps its messages. For the
-minute in which the API pods are replaced, `kubectl` and Helm may get `failed calling webhook`
-when they create a Session or delete one of the [guarded kinds](docs/references.md#what-is-locked);
-the operator's own Sessions start as always. Whoever installs the chart now needs the right to make
-a `ValidatingWebhookConfiguration`, and a diff with helm-diff needs `--dry-run=server` to show the
-certificate as it stays.
-
-## Upgrading from 0.9.0
-
-Upgrade the chart first, then set the wrapper image of every `Agent` to `0.10.0`, then turn on
-`chat.enabled` and make rooms, if you want the [chat](#chat). Running Sessions are not touched:
-they have no room, the wrapper protocol stays `4`, and their key, network rule and pod stay as
-they are. The `chatRefs` of a Session cannot be changed, so a running one cannot join a room;
-new ones can. The database migration only adds a table and three indexes, so copies of 0.9.0 run
-beside it. Extra headers of an `AgentMcpServer` may no longer start with `X-Aaso-`.
-
-## Upgrading from 0.8.0
-
-Upgrade the chart first, then set the wrapper image of every `Agent` to `0.9.0`. Running
-Sessions go on: the wrapper protocol stays `4`. An Agent with
-[`selfCommand`](#self-command-and-self-close) and a wrapper image of 0.8.0 gets no tools and no
-error.
-
-## Upgrading from 0.7.0
-
-**Upgrade while nothing is sent, and stop what runs or let it end first.** The upgrade ends running
-Sessions and deletes the finished ones, and there is no way back to 0.7.0 with this database. Then
-upgrade the chart and set the wrapper image of every `Agent` to `0.8.0`.
-
-| On 0.7.0 | After the start of 0.8.0 |
-|---|---|
-| Session with a running pod | **Ended.** Its wrapper speaks protocol 3, the operator 4. The turn is cut, the events saved so far stay in the history with the reason `aborted`, messages that wait are `failed` |
-| Session that starts | A failed start, tried again up to 8 times with the image its Agent names |
-| Waiting event of a pool | Kept, starts as usual |
-| Cut run that waits to be continued | Continued |
-| `Finished` or `Failed` Session kept for a later message | **Deleted** with its volumes, raw transcript and subagent files. Its finished runs stay in the history for the time they had |
-| Message waiting for such a Session | Lost |
-| Ids taken before | Still duplicates |
-| `ttlAfterLastActivity` in a SessionPool | Dropped from the object; `kubectl apply` of a file with it is refused |
-| `--default-ttl` in `controller.extraArgs` | The controller does not start |
-
-What else changes:
-
-- A message no longer brings back an ended Session: it gets 404 (see
-  [docs/triggers.md](docs/triggers.md#alive-or-ended)). Take out `ttlAfterLastActivity` and
-  `controller.defaultTTL`.
-- Old and new copies disagree about ended Sessions while both run.
-- `Webhook` and `Schedule` are new. [Webhooks](docs/triggers.md#webhook) are off until you turn
-  them on.
-
-## Upgrading from 0.6.0
-
-Nothing has to be done. [gVisor](#gvisor) is off until an Agent turns it on. [Upgrading from 0.7.0](#upgrading-from-070) applies too.
-
-## Upgrading from 0.5.0
-
-The filter `ns` of `GET /v1/sessions` is now `namespace`, and a request with `ns` is 400. A
-query of that list that cannot be parsed is 400 too; it used to be ignored. The list is now
-ordered by namespace and name (see [docs/api.md](docs/api.md#sessions)). The
-[MCP server for data](#mcp-server-for-data) is off until you turn it on.
-
-The limit on running Sessions overall is gone, with the chart value `controller.maxSessions` and
-the flag `--max-sessions`. Take the flag out of `controller.extraArgs`: the controller does not
-start with it. Each pool now runs up to its own `maxSessions`, and all pools together have no
-limit, so check the [memory](#memory) of the controller.
 
 ## Memory
 
@@ -441,7 +198,7 @@ apiVersion: any-agents.io/v1alpha1
 kind: Agent
 metadata: {name: support}
 spec:
-  harness: {image: "ghcr.io/szymonrychu/any-agents-session-wrapper:0.15.0"}
+  harness: {image: "ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.0"}
   mcpServerRefs:
     - name: tickets
       allowedTools: [list_tickets, close_ticket]
@@ -563,7 +320,7 @@ metadata: {name: builder}
 spec:
   authRef: claude               # required, an AgentAuth; see Login
   harness:                      # the agent container; image is required
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.15.0
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.0
     resources: {requests: {cpu: "1", memory: 2Gi}}
     # securityContext: {...}
   envs:
@@ -931,12 +688,6 @@ anything else is `other`.
 `operator controller` and `operator api` serve `/healthz` while PostgreSQL is not reachable and
 stay not ready, retrying after 1s doubled up to 15s. Wrong credentials or a failing migration
 are logged as an error and show in the answer of `/readyz`.
-
-## Network rules
-
-The `methods` and `paths` of an egress rule bind only traffic that goes through the proxy,
-which also adds the token. An agent can connect directly to any listed host, without a token,
-and there no method or path rule applies. List a host only if that is acceptable.
 
 ## Develop
 

@@ -59,7 +59,7 @@ metrics adapter, for example KEDA, can scale on it; its label `pool` is `request
 pool is full) is helped by more copies, `session_limit` (one session at its own limit) is not. A
 full `answers` pool makes calls wait and shows only in the gauge.
 
-Upgrading from 0.5.0: see the README of the repository.
+Upgrading from 0.5.0: see `docs/upgrade.md` in the repository.
 
 In a rolling update a stopping copy of the API or the gateway accepts for 5s more and gives
 the requests in flight 60s; a tool call that takes longer is cut off. Open event streams end.

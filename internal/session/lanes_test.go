@@ -170,6 +170,73 @@ func TestMessageClaudeNeverTookIsDroppedOnAnIdleSession(t *testing.T) {
 	h.wait("second completed", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == again.TurnID })
 }
 
+// A prompt claude swallows leaves no hook and no record: the turn fails, so that the text can be
+// sent again, also when a background turn runs meanwhile and stops.
+func TestPromptClaudeNeverTookFailsAndRunsWhenSentAgain(t *testing.T) {
+	const background = `, "self": {"prompt": "<task-notification>done</task-notification>"}`
+	for name, tc := range map[string]struct {
+		self    string
+		earlier bool // a turn before it leaves its marker as the last one
+	}{
+		"opening":                       {},
+		"after a turn":                  {earlier: true},
+		"opening, background turn":      {self: background},
+		"after a turn, background turn": {self: background, earlier: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, scenario("", `{"match": "lost", "swallow": true, "steps": [{"text": "found"}]`+tc.self+`}`),
+				func(c *Config) { c.Timings.QueuedWait = 1500 * time.Millisecond })
+			h.start()
+			if tc.earlier {
+				id := h.submit("an earlier one")
+				h.wait("earlier", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == id })
+			}
+			turnID := h.submit("lost one")
+			failed := h.wait("failed", ofType(events.TurnFailed))
+			if failed.TurnID != turnID || failed.Reason != "not_delivered" {
+				t.Fatalf("failed %+v", failed)
+			}
+			h.waitState(StateReady)
+			again := h.submit("lost one")
+			done := h.wait("completed", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == again })
+			if done.Text != "found" {
+				t.Fatalf("done %+v", done)
+			}
+		})
+	}
+}
+
+// A turn claude took is not failed for answering late.
+func TestPromptClaudeTookIsNotFailedWhileItWorks(t *testing.T) {
+	h := newHarness(t, scenario("", turnOf("slow", false, 0, `{"sleep": 1}`, `{"text": "the end"}`)),
+		func(c *Config) { c.Timings.QueuedWait = 300 * time.Millisecond })
+	h.start()
+	turnID := h.submit("a slow one")
+	done := h.wait("completed", ofType(events.TurnCompleted))
+	if done.TurnID != turnID || h.events.count(events.TurnFailed) != 0 {
+		t.Fatalf("done %+v, events %v", done, h.events.types())
+	}
+}
+
+// claude takes a prompt typed behind a queued shell command only once that command is over.
+func TestPromptBehindAQueuedShellCommandIsNotFailed(t *testing.T) {
+	h := newHarness(t, scenario("", turnOf("first", false, 0, `{"sleep": 1}`, `{"text": "one"}`),
+		`{"match": "^!", "seconds": 1.5, "steps": [{"text": "ran"}]}`),
+		func(c *Config) { c.Timings.QueuedWait = 300 * time.Millisecond })
+	h.start()
+	first := h.submit("the first")
+	h.wait("turn started", ofType(events.TurnStarted))
+	if _, err := h.sess.Deliver("!make", LaneRegular); err != nil {
+		t.Fatal(err)
+	}
+	h.wait("completed", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == first })
+	second := h.submit("the second")
+	h.wait("second completed", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == second })
+	if h.events.count(events.TurnFailed) != 0 {
+		t.Fatalf("events %v", h.events.types())
+	}
+}
+
 func TestDeliverOnReadySessionStartsATurn(t *testing.T) {
 	h := newHarness(t, scenario(""))
 	h.start()

@@ -139,6 +139,9 @@ type turnSpec struct {
 	IgnoreEsc int    `json:"ignore_esc"`
 	// DropQueue discards the text still queued when the turn ends instead of running it.
 	DropQueue bool `json:"drop_queue"`
+	// Swallow loses the first such prompt typed at an idle claude: no hook, no record. With
+	// Self, that turn's prompt runs in its place, as a background task reporting back does.
+	Swallow bool `json:"swallow"`
 	// Local is a command handled by the TUI alone: no transcript, no hooks.
 	Local bool `json:"local"`
 	// Panel leaves a full screen view open that swallows all input until ESC (as /cost does).
@@ -203,6 +206,7 @@ type fake struct {
 	escCh       chan struct{}
 	keyCh       chan string
 	clears      int
+	swallowed   bool // only the input loop uses it
 	queuedRun   bool // the next turn was queued and its hook already ran
 	shell       bool // a "!" command runs
 	tasks       map[string]bool
@@ -584,6 +588,16 @@ func (f *fake) submit(now bool) {
 	}
 	f.stateMu.Lock()
 	busy, later := f.busy, f.shell && !now
+	f.stateMu.Unlock()
+	if spec := f.pick(text); !busy && spec.Swallow && !f.swallowed {
+		f.swallowed = true
+		f.log(map[string]any{"event": "swallowed", "prompt": text})
+		if spec.Self == nil {
+			return
+		}
+		text = spec.Self.Prompt
+	}
+	f.stateMu.Lock()
 	f.busy = true
 	f.stateMu.Unlock()
 	if !busy {

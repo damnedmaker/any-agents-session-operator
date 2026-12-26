@@ -59,7 +59,8 @@ A repeated id is never typed again: it answers `disposition: duplicate` with the
 `message.dropped` names a message to send again under a new id; a turn interrupted before
 claude recorded its text drops it without that event. A
 message typed into a turn that claude has not recorded 10s after the turn's end, with no other
-turn running, is given up with that event too.
+turn running, is given up with that event too. So is the text of a new turn that claude shows
+no prompt hook and no record of within 10s: the turn fails with `not_delivered`.
 
 `disposition` is `started`, `delivered`, `duplicate` or `queued`. A slash command is confirmed
 only when typed to an idle claude that records it: custom commands, skills, `/compact` and

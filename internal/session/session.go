@@ -109,6 +109,7 @@ type turn struct {
 	quiet    bool   // claude answers the shell command neither with text nor with a Stop
 	ref      string // the caller's id of the text, typed as a marker next to the turn's
 	answered bool   // claude showed it works on the turn
+	seen     bool   // claude's prompt hook or record showed the turn's marker
 	started  time.Time
 	retyped  bool     // the prompt was blocked once and typed again
 	messages []string // ids of the messages delivered into the turn
@@ -157,6 +158,7 @@ type Session struct {
 	restarts         int
 	sessionStartSeen bool
 	menuAhead        bool // a command queued into a turn may leave a panel open
+	shellAhead       bool // claude takes no prompt while a shell command queued into a turn runs
 	claudeSID        string
 	retired          map[string]bool // marker ids that may not be submitted again
 	idleSince        time.Time       // older transcript records belong to a turn that already ended
@@ -679,7 +681,7 @@ func (s *Session) onUserPromptSubmit(_ context.Context, p hooks.Payload) error {
 		return hooks.ErrBlock
 	}
 	if turnMarker != "" {
-		s.lastMarker = turnMarker
+		s.markedLocked(turnMarker)
 	}
 	s.reportedLocked(p.Prompt)
 	s.dialogOpen = false
@@ -690,6 +692,14 @@ func (s *Session) onUserPromptSubmit(_ context.Context, p hooks.Payload) error {
 		s.startSelfTurnLocked()
 	}
 	return nil
+}
+
+// markedLocked: claude took the prompt of the turn id.
+func (s *Session) markedLocked(id string) {
+	s.lastMarker = id
+	if s.cur != nil && s.cur.id == id {
+		s.cur.seen = true
+	}
 }
 
 // blockedLocked handles a prompt that held text of an earlier one next to what was typed: the
@@ -846,7 +856,7 @@ func (s *Session) stoppedTurnLocked(p hooks.Payload) *turn {
 	case t == nil:
 	case p.SessionID != "" && p.SessionID != s.knownSID():
 		slog.Info("ignoring stop of another session", "claude_session", p.SessionID)
-	case s.lastMarker != "" && s.lastMarker != t.id:
+	case s.lastMarker != t.id:
 		slog.Info("ignoring stale stop", "marker", s.lastMarker, "turn", t.id)
 	default:
 		return t
@@ -929,7 +939,7 @@ func (s *Session) recordLocked(ev transcript.Event) {
 	switch ev.Kind {
 	case transcript.UserPrompt:
 		if ev.TurnMarker != "" {
-			s.lastMarker = ev.TurnMarker
+			s.markedLocked(ev.TurnMarker)
 		}
 		s.markersReadLocked(ev)
 		s.messageReadLocked(ev.MessageMarker)
@@ -1296,8 +1306,8 @@ func (s *Session) submit(prompt, ref string) (string, error) {
 // typeTurn types the text of the turn that holds the slot.
 func (s *Session) typeTurn(t *turn) error {
 	s.mu.Lock()
-	proc, menu := s.proc, s.menuAhead
-	s.menuAhead = false
+	proc, menu, shell := s.proc, s.menuAhead, s.shellAhead
+	s.menuAhead, s.shellAhead = false, false
 	s.mu.Unlock()
 	if menu {
 		if sent, _ := proc.Escape(nil); sent {
@@ -1315,10 +1325,28 @@ func (s *Session) typeTurn(t *turn) error {
 		s.self.typing = nil
 	}
 	s.mu.Unlock()
-	if t.command != "" {
+	switch {
+	case t.command != "":
 		s.awaitCommand(t)
+	case t.shell == "" && !shell:
+		s.awaitTaken(t)
 	}
 	return nil
+}
+
+// awaitTaken fails t when claude shows neither a prompt hook nor a record of it in time: it
+// swallowed the prompt, and no Stop would end the turn. Its id is retired, so a late submit of
+// the text is blocked.
+func (s *Session) awaitTaken(t *turn) {
+	time.AfterFunc(s.cfg.Timings.QueuedWait, func() {
+		s.flushTranscript()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.cur == t && s.state == StateBusy && !t.seen {
+			slog.Warn("claude never took the prompt", "turn", t.id)
+			s.endTurnLocked(t, outFailed, "", "not_delivered")
+		}
+	})
 }
 
 // Delivery says what Deliver did.
@@ -1425,11 +1453,13 @@ func (s *Session) deliver(turnID, ref, text string, lane Lane) (Delivery, error)
 		}
 	}
 	if command { // claude shows no marker for it: nothing tells whether or when it ran
+		s.mu.Lock()
 		if slash { // the ESC before the next prompt would end a running shell command
-			s.mu.Lock()
 			s.menuAhead = true
-			s.mu.Unlock()
+		} else {
+			s.shellAhead = true
 		}
+		s.mu.Unlock()
 		s.emit(Event{Type: events.MessageQueued, MessageID: m.id, TurnID: t.id, Text: text})
 	}
 	return Delivery{TurnID: t.id, MessageID: m.id, Queued: command}, nil

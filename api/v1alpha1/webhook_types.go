@@ -19,9 +19,20 @@ type WebhookAuth struct {
 }
 
 // +kubebuilder:validation:XValidation:rule="!(has(self.key) && has(self.reuse) && self.reuse)",message="set key or reuse, not both"
+// +kubebuilder:validation:XValidation:rule="has(self.poolRef) != has(self.session)",message="set exactly one of poolRef and session"
+// +kubebuilder:validation:XValidation:rule="!has(self.session) || has(self.auth)",message="session needs auth"
+// +kubebuilder:validation:XValidation:rule="!has(self.session) || !has(self.key) && !(has(self.reuse) && self.reuse)",message="key and reuse go with poolRef"
 type WebhookSpec struct {
-	// PoolRef is a SessionPool of the same namespace.
-	PoolRef ObjectName `json:"poolRef"`
+	// PoolRef is a SessionPool of the same namespace; not with session.
+	PoolRef ObjectName `json:"poolRef,omitempty"`
+	// Session is a Go template over body and header that names a living Session of the namespace.
+	// It gets the event; none is ever started.
+	// +kubebuilder:validation:MaxLength=1024
+	Session string `json:"session,omitempty"`
+	// ID is a Go template over body and header: an event with an id that was taken before is not
+	// taken again.
+	// +kubebuilder:validation:MaxLength=1024
+	ID string `json:"id,omitempty"`
 	// Path is the last part of the address; empty: the uid of the Webhook.
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9]([A-Za-z0-9._-]{0,126}[A-Za-z0-9])?$`
 	Path string `json:"path,omitempty"`

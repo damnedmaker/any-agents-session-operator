@@ -130,7 +130,7 @@ func (w *world) copyOf(schema string) (*queue.Postgres, *Hooks) {
 }
 
 func hook(name string, spec v1alpha1.WebhookSpec) *v1alpha1.Webhook {
-	if spec.PoolRef == "" {
+	if spec.PoolRef == "" && spec.Session == "" {
 		spec.PoolRef = "events"
 	}
 	if spec.Path == "" {
@@ -162,6 +162,15 @@ func serveOne(h *Hooks, r *http.Request) (int, string) {
 	var answer struct{ Trigger string }
 	_ = json.Unmarshal(w.Body.Bytes(), &answer)
 	return w.Code, answer.Trigger
+}
+
+// answered posts without a login and returns the whole answer.
+func answered(h *Hooks, path, body string) (int, map[string]string) {
+	w := httptest.NewRecorder()
+	h.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/hooks/"+path, strings.NewReader(body)))
+	answer := map[string]string{}
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	return w.Code, answer
 }
 
 func (w *world) entry(id string) queue.TriggerEntry {
@@ -562,4 +571,94 @@ func TestAChangedSecret(t *testing.T) {
 	}
 	now = now.Add(31 * time.Second)
 	want("another-one", http.StatusServiceUnavailable)
+}
+
+func TestAnEventForALivingSession(t *testing.T) {
+	w := newWorld(t,
+		hook("keyed", v1alpha1.WebhookSpec{Key: "team/owner"}),
+		hook("direct", v1alpha1.WebhookSpec{Session: " {{ .body.session }} ", ID: "{{ .body.id }}",
+			StartPrompt: "unused", FollowupPrompt: "word {{ .body.word }}"}),
+	)
+	_, started := post(w.h, "keyed", `{"n":1}`, "")
+	name := w.entry(started).Session
+	ref := queue.SessionRef{Namespace: ns, Name: name}
+	event := func(id string) string { return fmt.Sprintf(`{"session":%q,"id":%q,"word":"hi"}`, name, id) }
+
+	code, first := answered(w.h, "direct", event("e1"))
+	again, second := answered(w.h, "direct", event("e1"))
+	if code != http.StatusAccepted || again != http.StatusAccepted || first["trigger"] != second["trigger"] ||
+		first["session"] != name || second["session"] != name {
+		t.Fatalf("%d %v, then %d %v", code, first, again, second)
+	}
+	if e := w.entry(first["trigger"]); e.Outcome != queue.OutcomeSent || e.Session != name || e.Pool != "events" {
+		t.Errorf("sent: %+v", e)
+	}
+	messages, err := w.q.Messages(t.Context(), ref)
+	if err != nil || len(messages) != 1 || messages[0].Text != "word hi" || messages[0].Lane != queue.LaneRegular {
+		t.Fatalf("%+v, %v", messages, err)
+	}
+
+	for name, body := range map[string]string{
+		"no session": `{"id":"e2","word":"hi"}`,
+		"null":       `{"session":null,"id":"e2","word":"hi"}`,
+		"bad name":   `{"session":"Not A Name","id":"e2","word":"hi"}`,
+		"no id":      `{"session":"a","word":"hi"}`,
+		"bad id":     `{"session":"a","id":"a b","word":"hi"}`,
+		"our id":     `{"session":"a","id":"aaso:prompt","word":"hi"}`,
+	} {
+		logged := len(w.entries())
+		if code, _ := answered(w.h, "direct", body); code != http.StatusBadRequest || len(w.entries()) != logged {
+			t.Errorf("%s: %d, %d new entries", name, code, len(w.entries())-logged)
+		}
+	}
+
+	if err := w.q.End(t.Context(), ref, "", "idle"); err != nil {
+		t.Fatal(err)
+	}
+	if code, a := answered(w.h, "direct", event("e1")); code != http.StatusAccepted || a["trigger"] != first["trigger"] {
+		t.Errorf("repeated after the end: %d %v", code, a)
+	}
+	queued, err := w.q.List(t.Context(), queue.PoolRef{Namespace: ns, Name: "events"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := answered(w.h, "direct", event("e3")); code != http.StatusGone {
+		t.Errorf("ended: %d", code)
+	}
+	gone := 0
+	for _, e := range w.entries() {
+		if e.Outcome == queue.OutcomeFailed && e.Reason == "session_ended" && e.Trigger.Name == "direct" {
+			gone++
+		}
+	}
+	after, err := w.q.List(t.Context(), queue.PoolRef{Namespace: ns, Name: "events"})
+	if err != nil || gone != 1 || len(after) != len(queued) {
+		t.Errorf("ended: %d entries, %d then %d items, %v", gone, len(queued), len(after), err)
+	}
+}
+
+func TestARepeatedEventStartsOneSession(t *testing.T) {
+	w := newWorld(t, hook("once", v1alpha1.WebhookSpec{ID: "{{ .body.id }}"}))
+	code, first := answered(w.h, "once", `{"id":"e1","n":1}`)
+	again, second := answered(w.h, "once", `{"id":"e1","n":1}`)
+	items, err := w.q.List(t.Context(), queue.PoolRef{Namespace: ns, Name: "events"})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("%+v, %v", items, err)
+	}
+	name := w.entry(first["trigger"]).Session
+	if code != http.StatusAccepted || again != http.StatusAccepted || first["trigger"] != second["trigger"] ||
+		name == "" || first["session"] != name || second["session"] != name {
+		t.Fatalf("%d %v, then %d %v, session %q", code, first, again, second, name)
+	}
+	// The caller may have lost both answers and ask again after the Session is gone.
+	ref := queue.SessionRef{Namespace: ns, Name: name}
+	if err := w.q.End(t.Context(), ref, "", "idle"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.q.Forget(t.Context(), ref); err != nil {
+		t.Fatal(err)
+	}
+	if code, a := answered(w.h, "once", `{"id":"e1","n":1}`); code != http.StatusAccepted || a["session"] != name {
+		t.Errorf("repeated after the Session is forgotten: %d %v", code, a)
+	}
 }

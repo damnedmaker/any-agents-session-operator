@@ -2,22 +2,29 @@ package webhook
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"text/template"
 	"time"
 
 	"cel.dev/cel-go/cel"
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 	"github.com/szymonrychu/any-agents-session-operator/internal/prompt"
+	"github.com/szymonrychu/any-agents-session-operator/internal/session"
 )
 
 const filterTimeout = 5 * time.Second
+
+var errNoName = errors.New("the event names no session or id")
 
 // Rules are the compiled filter and templates of one Webhook.
 type Rules struct {
 	filter          cel.Program // nil: every event passes
 	start, followup *template.Template
+	session, id     *template.Template // nil: the Webhook has none
 }
 
 // Compile returns an error that names the field, for the status of the Webhook.
@@ -38,7 +45,26 @@ func Compile(s v1alpha1.WebhookSpec) (*Rules, error) {
 			return nil, fmt.Errorf("followupPrompt: %w", err)
 		}
 	}
+	if r.session, err = compileName("session", s.Session); err != nil {
+		return nil, fmt.Errorf("session: %w", err)
+	}
+	if r.id, err = compileName("id", s.ID); err != nil {
+		return nil, fmt.Errorf("id: %w", err)
+	}
 	return r, nil
+}
+
+// compileName compiles a template whose result names something, so a missing field is an error
+// and never text. An empty one is nil.
+func compileName(field, text string) (*template.Template, error) {
+	if text == "" {
+		return nil, nil
+	}
+	t, err := prompt.Compile(field, text)
+	if err != nil {
+		return nil, err
+	}
+	return t.Option("missingkey=error"), nil
 }
 
 func compileFilter(expression string) (cel.Program, error) {
@@ -88,17 +114,48 @@ func (r *Rules) Match(ctx context.Context, body any, header map[string]string) (
 // the event. They see the body without its null fields, so that a field below a null prints as a
 // missing one does. The nulls are dropped from body itself, so Match comes first.
 func (r *Rules) Prompts(body any, header map[string]string) (start, followup string, startErr, followupErr error) {
-	data := map[string]any{"header": header}
 	if body != nil {
 		dropNulls(body)
-		data["body"] = body
 	}
+	data := templateData(body, header)
 	start, startErr = prompt.Fill(r.start, data)
 	if r.followup == r.start {
 		return start, start, startErr, startErr
 	}
 	followup, followupErr = prompt.Fill(r.followup, data)
 	return start, followup, startErr, followupErr
+}
+
+func templateData(body any, header map[string]string) map[string]any {
+	data := map[string]any{"header": header}
+	if body != nil {
+		data["body"] = body
+	}
+	return data
+}
+
+// Names fills session and id, each empty when the Webhook has none, or returns errNoName. A null
+// field counts as a missing one only after Prompts, which drops the nulls.
+func (r *Rules) Names(body any, header map[string]string) (name, id string, err error) {
+	data := templateData(body, header)
+	fill := func(t *template.Template, valid func(string) bool) string {
+		if t == nil {
+			return ""
+		}
+		out, fillErr := prompt.Fill(t, data)
+		out = strings.TrimSpace(out)
+		if fillErr != nil || !valid(out) {
+			err = errNoName
+		}
+		return out
+	}
+	name = fill(r.session, func(s string) bool { return len(validation.IsDNS1123Subdomain(s)) == 0 })
+	// The operator's own ids begin with "aaso:".
+	id = fill(r.id, func(s string) bool { return session.ValidRef(s) && !strings.HasPrefix(s, "aaso:") })
+	if err != nil {
+		return "", "", err
+	}
+	return name, id, nil
 }
 
 // dropNulls removes the null fields in place: a copy of a large body costs too much memory.

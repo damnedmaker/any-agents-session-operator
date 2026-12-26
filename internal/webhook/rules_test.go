@@ -146,3 +146,37 @@ func TestPrompts(t *testing.T) {
 		t.Errorf("256 KiB: %d, %v", len(start), err)
 	}
 }
+
+func TestNames(t *testing.T) {
+	r, err := Compile(v1alpha1.WebhookSpec{StartPrompt: "x",
+		Session: "{{ .body.session }}\n", ID: `{{ index .header "x-id" }}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := map[string]string{"x-id": "a.b:1"}
+	session, id, err := r.Names(map[string]any{"session": "session-1"}, header)
+	if err != nil || session != "session-1" || id != "a.b:1" {
+		t.Errorf("%q %q %v", session, id, err)
+	}
+	for name, c := range map[string]struct {
+		body   any
+		header map[string]string
+	}{
+		"no body":    {nil, header},
+		"no field":   {map[string]any{}, header},
+		"not a name": {map[string]any{"session": "A_b"}, header},
+		"an object":  {map[string]any{"session": map[string]any{}}, header},
+		"no header":  {map[string]any{"session": "s"}, map[string]string{}},
+		"our own id": {map[string]any{"session": "s"}, map[string]string{"x-id": "aaso:prompt"}},
+		"long id":    {map[string]any{"session": "s"}, map[string]string{"x-id": strings.Repeat("a", 129)}},
+	} {
+		if _, _, err := r.Names(c.body, c.header); !errors.Is(err, errNoName) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, spec := range []v1alpha1.WebhookSpec{{StartPrompt: "x", Session: "{{"}, {StartPrompt: "x", ID: "{{"}} {
+		if _, err := Compile(spec); err == nil {
+			t.Errorf("%+v compiled", spec)
+		}
+	}
+}

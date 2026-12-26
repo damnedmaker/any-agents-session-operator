@@ -221,8 +221,12 @@ func (q *Postgres) Claim(ctx context.Context, l Limits) (*Item, error) {
 		if err != nil {
 			return err
 		}
+		// A new item is named by the row of its Session.
 		if i.Session.Name == "" {
-			i.Session = SessionRef{Namespace: i.Pool.Namespace, Name: sessionName(i.ID)}
+			if err := tx.QueryRow(ctx, `SELECT ns, name FROM sessions WHERE id = (SELECT session FROM items WHERE id = $1)`,
+				i.ID).Scan(&i.Session.Namespace, &i.Session.Name); err != nil {
+				return err
+			}
 		}
 		if err := countFirstWait(ctx, tx, i); err != nil {
 			return err
@@ -284,6 +288,15 @@ func (q *Postgres) List(ctx context.Context, p PoolRef) ([]Item, error) {
 
 func (q *Postgres) Get(ctx context.Context, itemID uuid.UUID) (Item, error) {
 	return findItem(ctx, q.db, `WHERE id = $1`, itemID)
+}
+
+func (q *Postgres) Position(ctx context.Context, s SessionRef) (int, error) {
+	i, err := findItem(ctx, q.db, `WHERE state = 'queued' AND session = (SELECT id FROM sessions
+		WHERE ns = $1 AND name = $2`+lastFirst+`)`, s.Namespace, s.Name)
+	if errors.Is(err, ErrNotFound) {
+		return 0, nil
+	}
+	return i.Position, err
 }
 
 func queued(ctx context.Context, tx pgx.Tx, itemID uuid.UUID) (Item, error) {

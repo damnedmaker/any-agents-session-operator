@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -79,6 +78,8 @@ type MessageAnswer struct {
 	Item      uuid.UUID `json:"item,omitzero"` // pool target only: what /v1/queue takes
 	Reason    string    `json:"reason,omitempty"`
 	Trigger   string    `json:"trigger,omitempty"` // the entry in the trigger log
+	// Waiting is the Session of an item that waits, which Session does not name yet.
+	Waiting string `json:"-"`
 }
 
 func entryID(id uuid.UUID) string {
@@ -157,20 +158,12 @@ func (s *Server) historyHours(ctx context.Context, namespace, pool string) (int3
 }
 
 // position is where the Session waits in the queue of its pool, 0 if it does not.
-func (s *Server) position(ctx context.Context, sess *v1alpha1.Session, name string) (int, error) {
+func (s *Server) position(ctx context.Context, sess *v1alpha1.Session, ref queue.SessionRef) (int, error) {
 	if sess != nil {
 		return int(sess.Status.QueuePosition), nil
 	}
-	// A Session that waits for a slot has no object; its name holds the id of its item.
-	id, err := uuid.Parse(strings.TrimPrefix(name, "session-"))
-	if err != nil {
-		return 0, nil
-	}
-	item, err := s.Queue.Get(ctx, id)
-	if errors.Is(err, queue.ErrNotFound) {
-		return 0, nil
-	}
-	return item.Position, err
+	// A Session that waits for a slot has no object.
+	return s.Queue.Position(ctx, ref)
 }
 
 // object is the Session object from the cache, nil if there is none.
@@ -237,7 +230,8 @@ func (s *Server) toPool(ctx context.Context, c Caller, m MessageRequest) (Messag
 	}
 	item := out.Item
 	return MessageAnswer{ID: m.ID, Duplicate: out.Duplicate, State: string(item.State), Position: item.Position,
-		Session: item.Session.Name, Item: item.ID, Reason: item.Reason, Trigger: entryID(out.Log)}, nil
+		Session: item.Session.Name, Item: item.ID, Reason: item.Reason, Trigger: entryID(out.Log),
+		Waiting: out.Session.Name}, nil
 }
 
 // messageAnswer answers for a message of a Session.
@@ -252,7 +246,7 @@ func (s *Server) messageAnswer(ctx context.Context, id string, out queue.Stored)
 	if err != nil {
 		return MessageAnswer{}, err
 	}
-	answer.Position, err = s.position(ctx, sess, answer.Session)
+	answer.Position, err = s.position(ctx, sess, out.Session)
 	return answer, err
 }
 

@@ -59,6 +59,27 @@ func TestStoreByKey(t *testing.T) {
 	}
 }
 
+// The name of a waiting Session is that of its row, whatever its form.
+func TestStoredNameOfAWaitingSession(t *testing.T) {
+	q, _ := newQueue(t)
+	ctx := t.Context()
+	add(t, q, poolA, "ahead", 0)
+	item := add(t, q, poolA, "named", 0)
+	ref := SessionRef{"ns", "a-k3f9x2m7qd"}
+	_, err := q.db.Exec(ctx, `UPDATE sessions SET name = $2 WHERE id = $1`, item.ID, ref.Name)
+	check(t, err)
+	if got := must(q.Position(ctx, ref))(t); got != 2 {
+		t.Fatalf("position %d", got)
+	}
+	must(q.Claim(ctx, wide))(t)
+	if got := must(q.Claim(ctx, wide))(t); got.ID != item.ID || got.Session != ref {
+		t.Fatalf("claimed %+v", got)
+	}
+	if got := must(q.Position(ctx, ref))(t); got != 0 {
+		t.Fatalf("position once claimed %d", got)
+	}
+}
+
 func TestStoreByKeyAtOnce(t *testing.T) {
 	q, schema := newQueue(t)
 	other := open(t, schema)

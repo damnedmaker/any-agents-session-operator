@@ -237,6 +237,48 @@ func TestPromptBehindAQueuedShellCommandIsNotFailed(t *testing.T) {
 	}
 }
 
+// Only the record of a queued shell command counts it off, not that of the one running as the turn
+// and not that of another queued one: claude holds a prompt until the last is over.
+func TestAPromptBehindAQueuedShellCommandHasNoLimit(t *testing.T) {
+	quiet := func(match, seconds string) string {
+		return `{"match": "` + match + `", "seconds": ` + seconds + `, "quiet": true}`
+	}
+	for name, tc := range map[string]struct {
+		first  string
+		queued []string
+		before string // the queued command whose record comes before the prompt
+	}{
+		"behind a shell command turn": {first: "!a", queued: []string{"!b"}},
+		"two queued into one turn":    {first: "the first", queued: []string{"!a", "!b"}, before: "!a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, scenario("", turnOf("first", false, 0, `{"sleep": 1.5}, {"text": "done"}`),
+				quiet("^!a", "0.5"), quiet("^!b", "2.5")), shortWaits(time.Second))
+			h.start()
+			first := h.submit(tc.first)
+			h.wait("turn started", ofType(events.TurnStarted))
+			for _, text := range tc.queued {
+				if _, err := h.sess.Deliver(text, LaneRegular); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.wait("first completed", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == first })
+			if tc.before != "" {
+				h.wait("the record", func(e Event) bool {
+					return e.Type == events.UserMessage && strings.Contains(e.Text, "<bash-input>"+tc.before[1:]+"<")
+				})
+			}
+			id := h.submit("a held one")
+			end := h.wait("the end", func(e Event) bool {
+				return e.TurnID == id && (e.Type == events.TurnCompleted || e.Type == events.TurnFailed)
+			})
+			if end.Type != events.TurnCompleted {
+				t.Fatalf("end %+v", end)
+			}
+		})
+	}
+}
+
 // shortWaits gives up a typed text after d, also the first prompt of a conversation.
 func shortWaits(d time.Duration) func(*Config) {
 	return func(c *Config) { c.Timings.QueuedWait, c.Timings.FirstPromptWait = d, d }

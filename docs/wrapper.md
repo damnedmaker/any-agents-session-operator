@@ -62,7 +62,9 @@ message typed into a turn that claude has not recorded 10s after the turn's end,
 turn running, is given up with that event too. So is the text of a new turn that claude shows
 no prompt hook and no record of within 10s: the turn fails with `not_delivered`. Claude holds a
 prompt until its `SessionStart` hooks are over, so until it took one since its launch, `/clear`
-or `/compact` the limit is 10 minutes. The message after a self-command is typed once more.
+or `/compact` the limit is 10 minutes. A prompt typed behind a queued shell command is not
+checked: claude takes it only after that command. The message after a self-command is typed once
+more.
 
 `disposition` is `started`, `delivered`, `duplicate` or `queued`. A slash command is confirmed
 only when typed to an idle claude that records it: custom commands, skills, `/compact` and

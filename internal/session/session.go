@@ -160,7 +160,7 @@ type Session struct {
 	sessionStartSeen bool
 	promptTaken      bool // claude took a prompt since its launch, /clear or /compact
 	menuAhead        bool // a command queued into a turn may leave a panel open
-	shellAhead       bool // claude takes no prompt while a shell command queued into a turn runs
+	shellAhead       int  // shell commands queued into a turn and not recorded: claude takes no prompt until then
 	claudeSID        string
 	retired          map[string]bool // marker ids that may not be submitted again
 	idleSince        time.Time       // older transcript records belong to a turn that already ended
@@ -470,7 +470,7 @@ func (s *Session) spawn(resume bool) (*pty.Process, error) {
 	s.gen++
 	gen := s.gen
 	s.sessionStartSeen = false
-	s.promptTaken, s.shellAhead = false, false
+	s.promptTaken, s.shellAhead = false, 0
 	s.dialogOpen = false
 	s.mu.Unlock()
 	t := s.cfg.Timings
@@ -962,8 +962,10 @@ func (s *Session) recordLocked(ev transcript.Event) {
 	}
 	s.logLocked(ev)
 	if ev.Kind == transcript.UserPrompt {
-		if strings.HasPrefix(ev.Text, "<bash-stdout>") {
-			s.shellAhead = false
+		// The record of the running shell turn is not that of a queued command.
+		own := s.cur != nil && s.cur.shell != "" && s.cur.covers(ev)
+		if !own && s.shellAhead > 0 && strings.HasPrefix(ev.Text, "<bash-stdout>") {
+			s.shellAhead--
 		}
 		s.shellRecordLocked(ev)
 	}
@@ -1316,8 +1318,8 @@ func (s *Session) submit(prompt, ref string) (string, error) {
 // typeTurn types the text of the turn that holds the slot.
 func (s *Session) typeTurn(t *turn) error {
 	s.mu.Lock()
-	proc, menu, shell := s.proc, s.menuAhead, s.shellAhead
-	s.menuAhead, s.shellAhead = false, false
+	proc, menu, shell := s.proc, s.menuAhead, s.shellAhead > 0
+	s.menuAhead = false
 	s.mu.Unlock()
 	if menu {
 		if sent, _ := proc.Escape(nil); sent {
@@ -1479,7 +1481,7 @@ func (s *Session) deliver(turnID, ref, text string, lane Lane) (Delivery, error)
 		if slash { // the ESC before the next prompt would end a running shell command
 			s.menuAhead = true
 		} else {
-			s.shellAhead = true
+			s.shellAhead++
 		}
 		s.mu.Unlock()
 		s.emit(Event{Type: events.MessageQueued, MessageID: m.id, TurnID: t.id, Text: text})

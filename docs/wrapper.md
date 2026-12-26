@@ -207,7 +207,7 @@ until 1s has passed since the last event, so that the report of the last answer 
 | 4 | `start_timeout` | no `/v1/start` within `WRAPPER_START_TIMEOUT` (15m, `0` waits for ever) |
 | 5 | `interrupted` | SIGTERM cut a running turn or a message short |
 
-With [gVisor](../README.md#gvisor), 128 is the launcher's: gVisor did not start (no events).
+With [gVisor](gvisor.md), 128 is the launcher's: gVisor did not start (no events).
 
 A turn may run as long as it likes unless `WRAPPER_TURN_MAX` (a duration, default `0`: off) says
 otherwise.

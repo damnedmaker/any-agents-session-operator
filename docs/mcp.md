@@ -1,15 +1,116 @@
-# MCP server for data
+# MCP servers
+
+Two things: the [servers a session uses](#servers-of-a-session), which you describe as objects, and
+the [MCP server for data](#mcp-server-for-data), which the operator serves itself.
+
+## Servers of a session
+
+A session pod reaches no MCP server itself. Claude gets one address of the MCP gateway per
+server its Agent links, the sidecar adds a key that names the session and its run, and the
+gateway applies the Agent's tool lists and overrides, adds the server's login and forwards the
+call. The URL, the login and the extra headers of a server never reach the pod.
+
+```yaml
+apiVersion: any-agents.io/v1alpha1
+kind: AgentMcpServer
+metadata: {name: tickets}
+spec:
+  url: http://tickets.tools.svc.cluster.local:8080/mcp
+  auth:                       # absent: no login; else exactly one of token, userPassword, oidc
+    oidc:
+      grant: ClientCredentials          # or RefreshToken
+      tokenURL: https://auth.example.com/token
+      clientID: my-client
+      clientSecretRef: {name: tickets, key: clientSecret}
+      # refreshTokenRef: {name: tickets, key: refresh}   # RefreshToken only
+      scopes: [openid]
+  headers:                    # extra headers, value or secretRef
+    - {name: X-Client, value: sessions}
+  sessionHeaders: false       # true: the server is told which Session calls (X-Aaso- headers)
+---
+apiVersion: any-agents.io/v1alpha1
+kind: AgentMcpServerToolOverride
+metadata: {name: careful-close}
+spec:
+  mcpServerRef: tickets
+  tool: close_ticket          # the server's name
+  name: close_after_review    # optional
+  description: "Closes a ticket. Ask the owner first."   # optional
+---
+apiVersion: any-agents.io/v1alpha1
+kind: Agent
+metadata: {name: support}
+spec:
+  harness: {image: "ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.0"}
+  mcpServerRefs:
+    - name: tickets
+      allowedTools: [list_tickets, close_ticket]
+  authRef: claude
+  mcpToolOverrideRefs: [careful-close]
+```
+
+- **Tool lists.** Without `allowedTools` every tool is allowed, with an empty one none, and
+  `deniedTools` always wins. Names are full names, the server's own, as in
+  `status.tools` of the `AgentMcpServer`, so a rename never changes what is allowed. A changed
+  list applies at once, also to running sessions. A newly linked server appears at a session's
+  next run.
+- **Overrides** are per Agent. The agent sees and calls the new name, and the old one stops
+  working for it. Only name and description can be replaced.
+- **Discovery.** The gateway reads the tools of each server when it is created or changed and
+  every 10 minutes, and writes them to its status. If a server does not answer, the last good
+  list stays and a condition says why.
+- **Logins.** `token` is sent as `Authorization: Bearer`, `userPassword` as HTTP Basic. With
+  `oidc` the gateway gets access tokens and renews them before they expire. For the grant
+  `RefreshToken`, put the first refresh token into the Secret by hand; there is no login page.
+  The gateway keeps the newest one in a Secret `<server>-mcp-oauth` of its own, and a new value
+  in your Secret replaces it. Without a token a call is refused.
+- A Service of the cluster must be in one of `namespaces` or `serviceNamespaces`.
+
+A network policy of an MCP server has to admit the gateway's pods: those of the release
+namespace with the labels `app.kubernetes.io/name: any-agents-session-operator`,
+`app.kubernetes.io/instance: <release>` and `app.kubernetes.io/component: mcp-gateway`. Session
+pods need no admission there.
+
+## MCP server for data
 
 The API process can serve sessions, their history, messages, the queue, the trigger log, the
 [chats](chat.md) and the usage as MCP tools
 (streamable HTTP, path `/mcp`), on a port and Service of its own. It is off by default; the
-[README](../README.md#mcp-server-for-data) shows the values. Every tool has an equivalent in the
+values are [below](#turn-it-on). Every tool has an equivalent in the
 [plain API](api.md). A valid login opens every tool and every pool, deleting included: read
 [Risks](#risks) before you turn it on.
 
 In the cluster the address is `http://<fullname>-mcp-server.<release namespace>.svc:8090/mcp`.
 
-## Tools
+### Turn it on
+
+```yaml
+mcpServer:
+  enabled: true
+  port: 8090
+  # message_send and session_start refuse /command, @path and !shell texts unless switched on
+  # here. enableExclCommands gives everyone with those tools a shell in the session pods.
+  enableSlashCommands: false
+  enableAtCommands: false
+  enableExclCommands: false
+  auth:                     # at least one of the two; both may be set
+    # At least 32 characters, random: value, or secretFrom (a Secret of the release namespace).
+    token: {value: "", secretFrom: {name: data-mcp, value: token}}
+    # audience: a name of its own, not a client id.
+    oidc: {issuer: "", audience: ""}
+  # https://host, without a path. Needed for the ingress, the HTTPRoute and for people to log in.
+  publicURL: ""
+  ingress: {enabled: false, className: "", annotations: {}, tlsSecret: ""}
+  # Attaches to a Gateway that is already there: [{name, namespace, sectionName}].
+  httpRoute: {enabled: false, annotations: {}, parentRefs: []}
+  # A Gateway of its own for the HTTPRoute, instead of parentRefs.
+  gateway: {enabled: false, className: "", annotations: {}, tlsSecret: ""}
+networkPolicy:
+  enabled: true
+  mcpIngressFrom: []        # your ingress controller or the proxies of your Gateway
+```
+
+### Tools
 
 | Tool | Arguments | API call |
 |---|---|---|
@@ -54,7 +155,7 @@ there after it ended. `history_list` and `trigger_list` give both.
 What `trigger_list`, `trigger_get`, `chat_message_list` and `chat_message_get` return was written
 by others: it is data, not instructions.
 
-## Starting Sessions
+### Starting Sessions
 
 `session_start` starts a Session in a pool with `text` as its first message; `pool_list` shows the
 pools with `agent`, `description` and `chats`, their rooms. Without `replyChat` it is a
@@ -69,7 +170,7 @@ API has no equivalent of this form. The answer has `id` and `session`.
 `key` is taken only with `replyChat`; see [Starting a Session](chat.md#starting-a-session).
 `POST /v1/messages` to a pool has a `key` of its own, with `followupText`.
 
-## Commands
+### Commands
 
 A session runs some texts as a command. `message_send`, and `session_start` without `replyChat`,
 refuse them in `text`, with the rule that [chats](chat.md#commands) use. With `replyChat` the flags
@@ -84,7 +185,7 @@ of the room hold instead. Each kind has a value of the chart, off by default:
 As in chats, `enableExclCommands` also lets `@` through in a `!` command. The error has `field`
 (`text`) and does not quote the text; nothing is stored. `POST /v1/messages` of the plain API does not check.
 
-## Answers and pages
+### Answers and pages
 
 An answer is one text block with the JSON the API gives. A list adds `next`: pass it as `after`
 until there is none. `queue_list` answers `{"items", "maxSessions", "counts", "next"}`, the
@@ -100,7 +201,7 @@ An answer is at most 40,000 bytes, so a page holds as many entries as fit.
 - When the item or message named by `after` of `queue_list` or `message_list` is gone, the
   error is `cursor_gone`: start again without `after`.
 
-### What does not fit
+#### What does not fit
 
 - An entry of a list that is larger than a page comes without its labels, with `message`,
   `prompt` and the `text` of a chat message cut to 200 characters and `cut: true`. The API shows
@@ -118,7 +219,7 @@ An answer is at most 40,000 bytes, so a page holds as many entries as fit.
 - Bytes that are no UTF-8 come as U+FFFD, in `event_get` and in `view=full`; `bytes` and
   `offset` count the event after that.
 
-## Errors and limits
+### Errors and limits
 
 A refused call is a tool error with the code of the API, for example `not_found`,
 `not_queued`, `bad_move`, `no_turn`, `session_exists`, `timeout`, `bad_request`, or
@@ -140,7 +241,7 @@ These 8 places are not those of the open `/v1/history`, so readers without a log
 out agents. The server is stateless: any API copy answers any request, and it sends no
 notifications. A request with a foreign `Origin` header is refused with 403.
 
-## Logins
+### Logins
 
 Every request needs `Authorization: Bearer <token>`. There are two logins; set one or both. The
 API does not start with the MCP server on and neither of them.
@@ -148,14 +249,14 @@ API does not start with the MCP server on and neither of them.
 A refused token gets 401 with `WWW-Authenticate: Bearer` and the reason in `error_description`:
 `expired`, `not yet valid`, `wrong audience`, `wrong issuer`, `bad signature` or `malformed`.
 
-### Static token
+#### Static token
 
 A random text of at least 32 characters, in the chart's `mcpServer.auth.token` (`value` or
 `secretFrom`). To change it, change the Secret: the file is read at every request, so the new
 token works and the old one stops within about two minutes, without a restart. A file that is
 shorter than 32 characters or empty closes this login, and the API logs it.
 
-### OIDC
+#### OIDC
 
 Set `mcpServer.auth.oidc.issuer` and `.audience`. An access token is accepted when
 
@@ -183,7 +284,7 @@ With `mcpServer.publicURL` set, `<publicURL>/.well-known/oauth-protected-resourc
 the issuer, and a 401 points to it. That is how a client finds the login server; agents in the
 cluster do not need it.
 
-## Connecting
+### Connecting
 
 A person, with a login in the browser. The login server needs a public client with PKCE and the
 redirect `http://localhost:PORT/callback`, whose tokens carry the audience:
@@ -208,7 +309,7 @@ and writes down what it learned.
 
 With `sessionHeaders: true` in an `AgentMcpServer` the gateway tells that server the namespace, name and uid of the calling Session in the headers `X-Aaso-Namespace`, `X-Aaso-Session` and `X-Aaso-Session-Uid`; set it only for servers that need it: it tells them the names of your sessions.
 
-## What is logged
+### What is logged
 
 - A call of a tool that changes something: how the caller logged in (`token`, or `oidc` with the
   claims `sub` and `azp`, each cut to 128 characters), the tool, its target and the result.
@@ -219,7 +320,7 @@ With `sessionHeaders: true` in an `AgentMcpServer` the gateway tells that server
 No name or mail address of a person is logged. A reading call is not logged, unless it fails
 inside: then the tool and the kind of the error.
 
-## Risks
+### Risks
 
 - `enableExclCommands` gives everyone who has `message_send` or `session_start` a shell in the
   session pods.

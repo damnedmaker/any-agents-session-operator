@@ -60,7 +60,7 @@ file, use it as it is. If you deleted it, either
 The chat starts no Session any more. `allowNewSessions` of `chatRefs` is gone, and Kubernetes drops
 it from stored objects without a word; take it out of your manifests. `chat_send` has no `pool`, and
 `chat_members` lists no pools and no waiting sessions. An agent that starts Sessions needs the tool
-[`session_start`](chat.md#starting-a-session) of the [MCP server](../README.md#mcp-server-for-data), through
+[`session_start`](chat.md#starting-a-session) of the [MCP server](mcp.md#mcp-server-for-data), through
 an `AgentMcpServer` with `sessionHeaders: true`; see [examples/chat.yaml](../examples/chat.yaml).
 `message_send` of the MCP server is for a Session only: to start one in a pool use `session_start`.
 `POST /v1/messages` is unchanged.
@@ -163,14 +163,14 @@ What else changes:
 
 ## From 0.6.0
 
-Nothing has to be done. [gVisor](../README.md#gvisor) is off until an Agent turns it on. [From 0.7.0](#from-070) applies too.
+Nothing has to be done. [gVisor](gvisor.md) is off until an Agent turns it on. [From 0.7.0](#from-070) applies too.
 
 ## From 0.5.0
 
 The filter `ns` of `GET /v1/sessions` is now `namespace`, and a request with `ns` is 400. A
 query of that list that cannot be parsed is 400 too; it used to be ignored. The list is now
 ordered by namespace and name (see [docs/api.md](api.md#sessions)). The
-[MCP server for data](../README.md#mcp-server-for-data) is off until you turn it on.
+[MCP server for data](mcp.md#mcp-server-for-data) is off until you turn it on.
 
 The limit on running Sessions overall is gone, with the chart value `controller.maxSessions` and
 the flag `--max-sessions`. Take the flag out of `controller.extraArgs`: the controller does not

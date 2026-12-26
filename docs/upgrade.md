@@ -1,0 +1,167 @@
+# Upgrade
+
+The project is alpha: the API is `any-agents.io/v1alpha1` and may change without a migration path.
+Read the notes of every release you skip, newest first below, before you upgrade.
+
+Set `image.tag` in `helmfile.values.yaml` to the new release, check out its tag and run
+`helmfile apply` (with helm-diff) or `helmfile sync`. The CRDs are templates of the chart, so this
+updates them too. The wrapper image is named by each `Agent` (`spec.harness.image`): set it
+there, when the notes below say so or to get what a release adds to the wrapper.
+
+## Secrets
+
+`helmfile apply` needs `secrets.yaml` again ([install](install.md#secrets)). Either
+
+- make it again (`make-secrets.sh` with the same flags), which gives a new admin token and MCP
+  gateway key, or
+- keep the Secrets and name them with `secretFrom`. A Secret the release made is removed when
+  its value is, unless it is told to stay first:
+  `kubectl annotate secret NAME helm.sh/resource-policy=keep`. Then drop `secrets.yaml` from
+  `helmfile.yaml` and set, in `helmfile.values.yaml`:
+
+  ```yaml
+  adminToken:
+    secretFrom: {name: aaso-any-agents-session-operator-admin, value: token}
+  mcpGatewayKey:
+    secretFrom: {name: aaso-any-agents-session-operator-mcp-key, value: key}
+  # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
+  ```
+
+## From 0.15.0
+
+- **Sessions are nudged to compact,** on every Agent, also one that was there before:
+  [`selfCompaction`](../README.md#self-compaction) is on by default. With it, an agent may send itself
+  `/compact` with a text, also without `selfCommand`, and Claude compacts by itself only near the
+  model's limit, not at its own default. `selfCompaction.enabled: false` turns all of that off.
+- The wrapper's MCP server `session` is therefore in every such session. An Agent without
+  `selfCommand` that links an MCP server named `session` keeps it and gets no nudges.
+- Set the wrapper image of the new release: an older one ignores the setting.
+- [`context`](api.md#context) is new on sessions and runs. Sessions of an older wrapper
+  image have no `windowTokens` and no sizes of compactions. A migration adds a column to
+  `history` and one to `runs`; the version before runs beside it, but what it counts or records
+  during the upgrade has no context.
+- `firstTokens` is the first context this version saw in a run. It is not the base load (system
+  prompt, tools, memory, first prompt) of a resumed run, which holds the old conversation, or of
+  a run alive during the upgrade.
+
+## From 0.14.0
+
+The chat starts no Session any more. `allowNewSessions` of `chatRefs` is gone, and Kubernetes drops
+it from stored objects without a word; take it out of your manifests. `chat_send` has no `pool`, and
+`chat_members` lists no pools and no waiting sessions. An agent that starts Sessions needs the tool
+[`session_start`](chat.md#starting-a-session) of the [MCP server](../README.md#mcp-server-for-data), through
+an `AgentMcpServer` with `sessionHeaders: true`; see [examples/chat.yaml](../examples/chat.yaml).
+`message_send` of the MCP server is for a Session only: to start one in a pool use `session_start`.
+`POST /v1/messages` is unchanged.
+
+`message_send` of the MCP server now refuses `/`, `!` and `@path` texts by default, and so does
+`session_start` without `replyChat`. `mcpServer.enableSlashCommands`, `enableExclCommands` and
+`enableAtCommands` turn each on ([commands](mcp.md#commands)).
+
+If you alert on `aaso_mcp_gateway_requests_total`: the 503s of a busy gateway now count with the
+result `busy` or `session_limit`, no longer `refused`.
+
+## From 0.13.0
+
+Nothing changes for a pool without [`warmSessions`](../README.md#warm-sessions). Running Sessions go on, and
+the Agents can keep their wrapper image. The migration adds two columns and changes one index.
+
+## From 0.12.0
+
+`mounts` of a `SessionPool` and a `Session` is gone. The old form no longer works, and Kubernetes
+drops it from stored objects without a word. Running Sessions without `mounts` go on. See
+[Volumes of a Session](../README.md#volumes-of-a-session) for the new fields.
+
+1. Let living Sessions with `mounts` end, or stop them, and send nothing until the upgrade is
+   done. A living Session keeps its own `mounts`: if it needs a new pod after step 2, the path is
+   mounted twice, it fails and its volumes are deleted. A Session continued after the upgrade
+   starts with an empty `/workspace`, and its old volume is deleted when it ends.
+2. Move each `existingClaim` from the pool to `volumes` and `volumeMounts` of the `Agent`. Take it
+   out of the pool in the same step. This works with 0.12.0 already.
+3. Upgrade the chart, then apply the pools with the new fields at once. The old CRD does not know
+   them, so they cannot go first. A pool that was not edited starts Sessions without a volume.
+
+The volume of a template is now named `<name>` instead of `mount-<name>` in the pod. Change an
+Agent whose sidecar mounts such a volume by the old name.
+
+A text that starts with `!`, from any caller, now runs in the [shell](wrapper.md#shell-commands)
+with the wrapper image of 0.13.0. An older image still types it as text. Look at your
+[webhook templates](triggers.md#login-filter-and-prompts) first.
+
+## From 0.11.0
+
+Running Sessions go on. The migration only adds tables and the wrapper protocol stays `4`. Nothing
+changes for a login without `monitorUsage`. An Agent whose login is monitored needs the wrapper
+image of 0.12.0. An older one reports nothing, so its pools never hold. A Session reports from its
+next run on.
+
+A send to a whole room now needs `allowRoomMessages: true` in the sender's `chatRefs` ([chat](chat.md#sending)).
+
+## From 0.10.0
+
+Running Sessions go on. There is no migration, the wrapper protocol stays `4` and Agents can keep
+their image. A pool whose room is missing turns `Accepted: False` and keeps its messages. For the
+minute in which the API pods are replaced, `kubectl` and Helm may get `failed calling webhook`
+when they create a Session or delete one of the [guarded kinds](references.md#what-is-locked);
+the operator's own Sessions start as always. Whoever installs the chart now needs the right to make
+a `ValidatingWebhookConfiguration`, and a diff with helm-diff needs `--dry-run=server` to show the
+certificate as it stays.
+
+## From 0.9.0
+
+Upgrade the chart first, then set the wrapper image of every `Agent` to `0.10.0`, then turn on
+`chat.enabled` and make rooms, if you want the [chat](../README.md#chat). Running Sessions are not touched:
+they have no room, the wrapper protocol stays `4`, and their key, network rule and pod stay as
+they are. The `chatRefs` of a Session cannot be changed, so a running one cannot join a room;
+new ones can. The database migration only adds a table and three indexes, so copies of 0.9.0 run
+beside it. Extra headers of an `AgentMcpServer` may no longer start with `X-Aaso-`.
+
+## From 0.8.0
+
+Upgrade the chart first, then set the wrapper image of every `Agent` to `0.9.0`. Running
+Sessions go on: the wrapper protocol stays `4`. An Agent with
+[`selfCommand`](../README.md#self-command-and-self-close) and a wrapper image of 0.8.0 gets no tools and no
+error.
+
+## From 0.7.0
+
+**Upgrade while nothing is sent, and stop what runs or let it end first.** The upgrade ends running
+Sessions and deletes the finished ones, and there is no way back to 0.7.0 with this database. Then
+upgrade the chart and set the wrapper image of every `Agent` to `0.8.0`.
+
+| On 0.7.0 | After the start of 0.8.0 |
+|---|---|
+| Session with a running pod | **Ended.** Its wrapper speaks protocol 3, the operator 4. The turn is cut, the events saved so far stay in the history with the reason `aborted`, messages that wait are `failed` |
+| Session that starts | A failed start, tried again up to 8 times with the image its Agent names |
+| Waiting event of a pool | Kept, starts as usual |
+| Cut run that waits to be continued | Continued |
+| `Finished` or `Failed` Session kept for a later message | **Deleted** with its volumes, raw transcript and subagent files. Its finished runs stay in the history for the time they had |
+| Message waiting for such a Session | Lost |
+| Ids taken before | Still duplicates |
+| `ttlAfterLastActivity` in a SessionPool | Dropped from the object; `kubectl apply` of a file with it is refused |
+| `--default-ttl` in `controller.extraArgs` | The controller does not start |
+
+What else changes:
+
+- A message no longer brings back an ended Session: it gets 404 (see
+  [docs/triggers.md](triggers.md#alive-or-ended)). Take out `ttlAfterLastActivity` and
+  `controller.defaultTTL`.
+- Old and new copies disagree about ended Sessions while both run.
+- `Webhook` and `Schedule` are new. [Webhooks](triggers.md#webhook) are off until you turn
+  them on.
+
+## From 0.6.0
+
+Nothing has to be done. [gVisor](../README.md#gvisor) is off until an Agent turns it on. [From 0.7.0](#from-070) applies too.
+
+## From 0.5.0
+
+The filter `ns` of `GET /v1/sessions` is now `namespace`, and a request with `ns` is 400. A
+query of that list that cannot be parsed is 400 too; it used to be ignored. The list is now
+ordered by namespace and name (see [docs/api.md](api.md#sessions)). The
+[MCP server for data](../README.md#mcp-server-for-data) is off until you turn it on.
+
+The limit on running Sessions overall is gone, with the chart value `controller.maxSessions` and
+the flag `--max-sessions`. Take the flag out of `controller.extraArgs`: the controller does not
+start with it. Each pool now runs up to its own `maxSessions`, and all pools together have no
+limit, so check the [memory](../README.md#memory) of the controller.

@@ -377,5 +377,5 @@ The end of a Session:
   failed starts. Use a `Schedule`, a `Webhook` or `POST /v1/messages`. Agents, pools and the rest
   belong in GitOps as before.
 - `kubectl get session` shows only living Sessions. Why one ended is in the history.
-- [Upgrade from 0.7.0](../README.md#upgrading-from-070) while nothing is sent: old and new copies
+- [Upgrade from 0.7.0](upgrade.md#from-070) while nothing is sent: old and new copies
   disagree about ended Sessions for its duration.

@@ -1,16 +1,27 @@
 # Upgrade
 
 The project is alpha: the API is `any-agents.io/v1alpha1` and may change without a migration path.
-Read the notes of every release you skip, newest first below, before you upgrade.
+A section below is named after the version you upgrade from. Before you upgrade, read the one of
+your version and every one above it. A version without a section has no notes of its own.
 
-Set `image.tag` in `helmfile.values.yaml` to the new release, check out its tag and run
-`helmfile apply` (with helm-diff) or `helmfile sync`. The CRDs are templates of the chart, so this
-updates them too. The wrapper image is named by each `Agent` (`spec.harness.image`): set it
-there, when the notes below say so or to get what a release adds to the wrapper.
+Upgrade with the published chart: its images have its version, while the chart in a checkout of
+a release tag may name an older one. In your clone, set these two lines of the release in
+`helmfile.yaml`:
+
+```yaml
+    chart: oci://ghcr.io/szymonrychu/charts/any-agents-session-operator
+    version: "X.Y.Z"    # the new release
+```
+
+In `helmfile.values.yaml` set `image.tag` to the same version, then run `helmfile apply` (with
+helm-diff) or `helmfile sync`. The CRDs are templates of the chart, so this updates them too. The
+wrapper image is named by each `Agent` (`spec.harness.image`): set it there, when the notes below
+say so or to get what a release adds to the wrapper.
 
 ## Secrets
 
-`helmfile apply` needs `secrets.yaml` again ([install](install.md#secrets)). Either
+`helmfile apply` needs `secrets.yaml` again ([install](install.md#secrets)). If you kept the
+file, use it as it is. If you deleted it, either
 
 - make it again (`make-secrets.sh` with the same flags), which gives a new admin token and MCP
   gateway key, or

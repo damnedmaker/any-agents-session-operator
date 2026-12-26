@@ -112,6 +112,7 @@ type turn struct {
 	seen     bool   // claude's prompt hook or record showed the turn's marker
 	started  time.Time
 	retyped  bool     // the prompt was blocked once and typed again
+	resent   bool     // the next message of a self-command, typed a second time
 	messages []string // ids of the messages delivered into the turn
 	timer    *time.Timer
 	local    *time.Timer // ends a command that claude handles without a Stop
@@ -157,6 +158,7 @@ type Session struct {
 	cur              *turn
 	restarts         int
 	sessionStartSeen bool
+	promptTaken      bool // claude took a prompt since its launch, /clear or /compact
 	menuAhead        bool // a command queued into a turn may leave a panel open
 	shellAhead       bool // claude takes no prompt while a shell command queued into a turn runs
 	claudeSID        string
@@ -468,6 +470,7 @@ func (s *Session) spawn(resume bool) (*pty.Process, error) {
 	s.gen++
 	gen := s.gen
 	s.sessionStartSeen = false
+	s.promptTaken, s.shellAhead = false, false
 	s.dialogOpen = false
 	s.mu.Unlock()
 	t := s.cfg.Timings
@@ -648,6 +651,9 @@ func (s *Session) onSessionStart(_ context.Context, p hooks.Payload) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sessionStartSeen = true
+	if p.Source == "clear" || p.Source == "compact" {
+		s.promptTaken = false
+	}
 	if p.SessionID == "" {
 		return nil
 	}
@@ -683,6 +689,7 @@ func (s *Session) onUserPromptSubmit(_ context.Context, p hooks.Payload) error {
 	if turnMarker != "" {
 		s.markedLocked(turnMarker)
 	}
+	s.promptTaken = true
 	s.reportedLocked(p.Prompt)
 	s.dialogOpen = false
 	switch {
@@ -696,7 +703,7 @@ func (s *Session) onUserPromptSubmit(_ context.Context, p hooks.Payload) error {
 
 // markedLocked: claude took the prompt of the turn id.
 func (s *Session) markedLocked(id string) {
-	s.lastMarker = id
+	s.lastMarker, s.promptTaken = id, true
 	if s.cur != nil && s.cur.id == id {
 		s.cur.seen = true
 	}
@@ -955,6 +962,9 @@ func (s *Session) recordLocked(ev transcript.Event) {
 	}
 	s.logLocked(ev)
 	if ev.Kind == transcript.UserPrompt {
+		if strings.HasPrefix(ev.Text, "<bash-stdout>") {
+			s.shellAhead = false
+		}
 		s.shellRecordLocked(ev)
 	}
 	if ev.Kind == transcript.Interrupted {
@@ -1336,16 +1346,28 @@ func (s *Session) typeTurn(t *turn) error {
 
 // awaitTaken fails t when claude shows neither a prompt hook nor a record of it in time: it
 // swallowed the prompt, and no Stop would end the turn. Its id is retired, so a late submit of
-// the text is blocked.
+// the text is blocked. Nobody else sends the next message of a self-command again, so that one is
+// typed once more.
 func (s *Session) awaitTaken(t *turn) {
-	time.AfterFunc(s.cfg.Timings.QueuedWait, func() {
+	s.mu.Lock()
+	wait := s.cfg.Timings.QueuedWait
+	if !s.promptTaken {
+		wait = s.cfg.Timings.FirstPromptWait
+	}
+	s.mu.Unlock()
+	time.AfterFunc(wait, func() {
 		s.flushTranscript()
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.cur == t && s.state == StateBusy && !t.seen {
-			slog.Warn("claude never took the prompt", "turn", t.id)
-			s.endTurnLocked(t, outFailed, "", "not_delivered")
+		interrupted := s.pending != nil && s.pending.turn == t // which ends the turn itself
+		if s.cur != t || s.state != StateBusy || t.seen || interrupted {
+			return
 		}
+		slog.Warn("claude never took the prompt", "turn", t.id)
+		if strings.HasPrefix(t.ref, events.SelfMessageID) && !t.resent && !s.self.owed {
+			s.self.next, s.self.owed, s.self.resend = t.text, true, true
+		}
+		s.endTurnLocked(t, outFailed, "", "not_delivered")
 	})
 }
 

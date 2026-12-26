@@ -2,6 +2,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -191,7 +192,7 @@ func TestAnUnreadMessageRunsBeforeTheCommand(t *testing.T) {
 // The command waits for the unread message: giving that up has to start it.
 func TestGivingUpAnUnreadMessageRunsTheCommand(t *testing.T) {
 	h := selfHarness(t, []string{`{"match": "^work", "drop_queue": true, "steps": [{"sleep": 0.8}, {"text": "done"}]}`},
-		func(c *Config) { c.Timings.QueuedWait = 300 * time.Millisecond })
+		func(c *Config) { c.Timings.QueuedWait = time.Second })
 	if _, err := h.sess.Deliver("lost", LaneRegular); err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +200,30 @@ func TestGivingUpAnUnreadMessageRunsTheCommand(t *testing.T) {
 	h.wait("dropped", ofType(events.MessageDropped))
 	h.completed(3)
 	h.assertPrompts("work", "lost", "/compact", nextText)
+}
+
+// Nobody sends the message after a command again: the session types a lost one once more.
+func TestALostNextMessageIsTypedOnceMore(t *testing.T) {
+	for name, tc := range map[string]struct{ swallows, typed, completed int }{
+		"lost once":  {swallows: 1, typed: 2, completed: 3},
+		"lost twice": {swallows: 2, typed: 2, completed: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := selfHarness(t, []string{busyTurn,
+				`{"match": "^/reload-skills", "local": true}`,
+				fmt.Sprintf(`{"match": "^go on", "swallow": true, "swallows": %d}`, tc.swallows)},
+				shortWaits(time.Second))
+			h.self("/reload-skills", "go on with 7")
+			h.completed(tc.completed)
+			h.wait("failed", func(Event) bool { return h.events.count(events.TurnFailed) == tc.swallows })
+			time.Sleep(1500 * time.Millisecond) // no further try follows
+			want := []string{"work", "/reload-skills"}
+			for range tc.typed {
+				want = append(want, "go on with 7")
+			}
+			h.assertPrompts(want...)
+		})
+	}
 }
 
 func TestAFailedCommandIsFollowedToo(t *testing.T) {

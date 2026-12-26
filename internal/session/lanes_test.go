@@ -150,7 +150,7 @@ func TestMessageOfAnEarlierTurnIsDroppedWhenALaterTurnEnds(t *testing.T) {
 // is gone, it is given up so that it can be sent again.
 func TestMessageClaudeNeverTookIsDroppedOnAnIdleSession(t *testing.T) {
 	h := newHarness(t, scenario("", `{"match": "quiet", "drop_queue": true, "steps": [{"sleep": 1}, {"text": "the end"}]}`),
-		func(c *Config) { c.Timings.QueuedWait = 300 * time.Millisecond })
+		func(c *Config) { c.Timings.QueuedWait = time.Second })
 	h.start()
 	turnID := h.submit("a quiet one")
 	h.wait("turn started", ofType(events.TurnStarted))
@@ -185,7 +185,7 @@ func TestPromptClaudeNeverTookFailsAndRunsWhenSentAgain(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, scenario("", `{"match": "lost", "swallow": true, "steps": [{"text": "found"}]`+tc.self+`}`),
-				func(c *Config) { c.Timings.QueuedWait = 1500 * time.Millisecond })
+				shortWaits(1500*time.Millisecond))
 			h.start()
 			if tc.earlier {
 				id := h.submit("an earlier one")
@@ -208,8 +208,8 @@ func TestPromptClaudeNeverTookFailsAndRunsWhenSentAgain(t *testing.T) {
 
 // A turn claude took is not failed for answering late.
 func TestPromptClaudeTookIsNotFailedWhileItWorks(t *testing.T) {
-	h := newHarness(t, scenario("", turnOf("slow", false, 0, `{"sleep": 1}`, `{"text": "the end"}`)),
-		func(c *Config) { c.Timings.QueuedWait = 300 * time.Millisecond })
+	h := newHarness(t, scenario("", turnOf("slow", false, 0, `{"sleep": 2}`, `{"text": "the end"}`)),
+		shortWaits(time.Second))
 	h.start()
 	turnID := h.submit("a slow one")
 	done := h.wait("completed", ofType(events.TurnCompleted))
@@ -221,8 +221,8 @@ func TestPromptClaudeTookIsNotFailedWhileItWorks(t *testing.T) {
 // claude takes a prompt typed behind a queued shell command only once that command is over.
 func TestPromptBehindAQueuedShellCommandIsNotFailed(t *testing.T) {
 	h := newHarness(t, scenario("", turnOf("first", false, 0, `{"sleep": 1}`, `{"text": "one"}`),
-		`{"match": "^!", "seconds": 1.5, "steps": [{"text": "ran"}]}`),
-		func(c *Config) { c.Timings.QueuedWait = 300 * time.Millisecond })
+		`{"match": "^!", "seconds": 2.5, "steps": [{"text": "ran"}]}`),
+		shortWaits(time.Second))
 	h.start()
 	first := h.submit("the first")
 	h.wait("turn started", ofType(events.TurnStarted))
@@ -232,6 +232,86 @@ func TestPromptBehindAQueuedShellCommandIsNotFailed(t *testing.T) {
 	h.wait("completed", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == first })
 	second := h.submit("the second")
 	h.wait("second completed", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == second })
+	if h.events.count(events.TurnFailed) != 0 {
+		t.Fatalf("events %v", h.events.types())
+	}
+}
+
+// shortWaits gives up a typed text after d, also the first prompt of a conversation.
+func shortWaits(d time.Duration) func(*Config) {
+	return func(c *Config) { c.Timings.QueuedWait, c.Timings.FirstPromptWait = d, d }
+}
+
+// claude holds a typed prompt until its SessionStart hooks are over: until it took one of the
+// conversation, a late one is not lost.
+func TestAHeldFirstPromptIsNotFailed(t *testing.T) {
+	for name, before := range map[string]string{"opening": "", "after /clear": "/clear", "after a relaunch": "exit"} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, scenario("", `{"match": "held", "hold": 2, "steps": [{"text": "at last"}]}`,
+				turnOf("exit", false, 0, `{"exit": 1}`)),
+				func(c *Config) { c.Timings.QueuedWait = time.Second })
+			h.start()
+			if before != "" {
+				id := h.submit("an earlier one")
+				h.wait("earlier", func(e Event) bool { return e.Type == events.TurnCompleted && e.TurnID == id })
+				h.submit(before)
+				if before == "exit" {
+					h.wait("relaunched", func(Event) bool { return h.events.count(events.SessionStarted) == 2 })
+				}
+				h.waitState(StateReady)
+			}
+			id := h.submit("a held one")
+			end := h.wait("the end", func(e Event) bool {
+				return e.TurnID == id && (e.Type == events.TurnCompleted || e.Type == events.TurnFailed)
+			})
+			if end.Type != events.TurnCompleted {
+				t.Fatalf("end %+v", end)
+			}
+		})
+	}
+}
+
+// claude records a queued shell command once it is over, and a new one has none queued: the next
+// prompt has its limit again.
+func TestAPromptAfterAQueuedShellCommandHasALimit(t *testing.T) {
+	for name, tc := range map[string]struct{ work, after string }{
+		"the command is over": {work: `{"sleep": 0.5}, {"text": "done"}`, after: "<bash-stdout>"},
+		"claude relaunched":   {work: `{"sleep": 0.5}, {"exit": 1}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, scenario("", turnOf("first", false, 0, tc.work), `{"match": "lost", "swallow": true}`),
+				shortWaits(time.Second))
+			h.start()
+			h.submit("the first")
+			h.wait("turn started", ofType(events.TurnStarted))
+			if _, err := h.sess.Deliver("!make", LaneRegular); err != nil {
+				t.Fatal(err)
+			}
+			if tc.after != "" {
+				h.wait("the record", func(e Event) bool {
+					return e.Type == events.UserMessage && strings.HasPrefix(e.Text, tc.after)
+				})
+			} else {
+				h.wait("relaunched", func(Event) bool { return h.events.count(events.SessionStarted) == 2 })
+			}
+			h.waitState(StateReady)
+			id := h.submit("lost one")
+			h.wait("failed", func(e Event) bool { return e.TurnID == id && e.Reason == "not_delivered" })
+		})
+	}
+}
+
+// The timer leaves a turn that is being interrupted to the interrupt: not_delivered would have
+// the cancelled text sent again.
+func TestAnInterruptedPromptIsNotFailedAsNotDelivered(t *testing.T) {
+	h := newHarness(t, scenario("", `{"match": "lost", "swallow": true}`), shortWaits(time.Second),
+		func(c *Config) { c.Timings.InterruptSettle = 2 * time.Second })
+	h.start()
+	h.submit("lost one")
+	if err := h.sess.Interrupt(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h.wait("interrupted", ofType(events.TurnInterrupted))
 	if h.events.count(events.TurnFailed) != 0 {
 		t.Fatalf("events %v", h.events.types())
 	}

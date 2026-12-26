@@ -301,7 +301,7 @@ func TestSameMessageIDStartsOneTurn(t *testing.T) {
 
 func TestAnOpeningMessageClaudeNeverTookIsDropped(t *testing.T) {
 	g := newRig(t, `{"boot": {"min_seconds": 0.1}, "turns": [{"match": "open", "swallow": true}]}`,
-		func(c *Config) { c.Timings.QueuedWait = time.Second })
+		func(c *Config) { c.Timings.QueuedWait, c.Timings.FirstPromptWait = time.Second, time.Second })
 	ev := g.events("")
 	g.start("open the work")
 	dropped := ev.wait(t, "dropped", typed("message.dropped"))

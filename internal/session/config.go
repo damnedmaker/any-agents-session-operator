@@ -28,6 +28,9 @@ type Timings struct {
 	// QueuedWait is how long claude may take to show that it took a typed text: the prompt of a
 	// turn, or a message after the end of the turn it was typed into (10s). Then it is given up.
 	QueuedWait time.Duration
+	// FirstPromptWait replaces QueuedWait for a prompt typed before claude took one since its
+	// launch, /clear or /compact: it holds that one until its SessionStart hooks are over (10m).
+	FirstPromptWait time.Duration
 }
 
 func (t Timings) withDefaults() Timings {
@@ -50,6 +53,7 @@ func (t Timings) withDefaults() Timings {
 	set(&t.KillGrace, 5*time.Second)
 	set(&t.LocalCommandWait, 10*time.Second)
 	set(&t.QueuedWait, 10*time.Second)
+	set(&t.FirstPromptWait, 10*time.Minute)
 	return t
 }
 

@@ -149,10 +149,14 @@ func warmUp(ctx context.Context, tx pgx.Tx, p WarmPool, rows []warmRow) error {
 	}
 	for range n {
 		id := uuid.New()
-		name := sessionName(id)
-		if _, err := tx.Exec(ctx, `INSERT INTO sessions (id, ns, name, pool, warm) VALUES ($1, $2, $3, $4, $5)`,
-			id, p.Pool.Namespace, name, p.Pool.Name, p.Generation); err != nil {
+		name := sessionName(p.Pool.Name)
+		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, ns, name, pool, warm) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT DO NOTHING`, id, p.Pool.Namespace, name, p.Pool.Name, p.Generation)
+		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() == 0 {
+			continue // the name is taken: the next pass makes it
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO items
 			(id, kind, state, pool_ns, pool_name, session_ns, session_name, session, claimed_at)

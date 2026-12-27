@@ -26,7 +26,7 @@ func idle(t *testing.T, q *Postgres) []SessionRef {
 	var out []SessionRef
 	for _, i := range must(q.Active(t.Context()))(t) {
 		if i.Kind == KindWarm && !must(q.Session(t.Context(), i.Session))(t).Ended {
-			if i.State != StateClaimed || i.Session.Name != "session-"+i.ID.String() {
+			if i.State != StateClaimed || !named(i.Pool.Name, i.Session.Name) {
 				t.Fatalf("warm item %+v", i)
 			}
 			out = append(out, i.Session)

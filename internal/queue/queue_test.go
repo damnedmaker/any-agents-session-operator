@@ -189,7 +189,7 @@ func TestOrderAndMoves(t *testing.T) {
 	if first.ID != res.ID || second.ID != low2.ID {
 		t.Fatalf("claimed %q then %q", first.Prompt, second.Prompt)
 	}
-	if second.Session != (SessionRef{"ns", "session-" + low2.ID.String()}) || second.State != StateClaimed || second.ClaimedAt.IsZero() {
+	if second.Session.Namespace != "ns" || !named(poolA.Name, second.Session.Name) || second.State != StateClaimed || second.ClaimedAt.IsZero() {
 		t.Fatalf("claimed item %+v", second)
 	}
 	if got := must(q.Assigned(ctx, second.Session))(t); got == nil || got.ID != low2.ID {

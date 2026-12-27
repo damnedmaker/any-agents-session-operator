@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"strings"
 	"time"
@@ -17,7 +18,11 @@ import (
 // promptID is the id the operator gives the starting prompt, the first message of a Session.
 const promptID = "aaso:prompt"
 
-func sessionName(item uuid.UUID) string { return "session-" + item.String() }
+// sessionName is <pool>-<10 random characters>; the pool is cut so that the whole fits the 52
+// characters of a Session name.
+func sessionName(pool string) string {
+	return strings.TrimRight(pool[:min(len(pool), 41)], ".-") + "-" + strings.ToLower(rand.Text()[:10])
+}
 
 // orNull keeps a zero id out of the database.
 func orNull(id uuid.UUID) *uuid.UUID {
@@ -174,14 +179,14 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e Event) (Stored, error) {
 			}
 		}
 		id := uuid.New()
-		ref := SessionRef{Namespace: e.Pool.Namespace, Name: sessionName(id)}
+		ref := SessionRef{Namespace: e.Pool.Namespace, Name: sessionName(e.Pool.Name)}
 		tag, err := tx.Exec(ctx, `INSERT INTO sessions (id, ns, name, pool, key, trigger) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT DO NOTHING`, id, ref.Namespace, ref.Name, e.Pool.Name, e.Key, e.Trigger)
 		if err != nil {
 			return Stored{}, err
 		}
 		if tag.RowsAffected() == 0 {
-			continue // another caller was first with the key
+			continue // another caller was first with the key, or the name is taken
 		}
 		// The item names its Session when it is claimed: until then there is no object.
 		if _, err := tx.Exec(ctx, `INSERT INTO items

@@ -186,16 +186,19 @@ a turn of its own. Claude Code 2.1.357, the version of the wrapper image, behave
 | `interrupt` | Handed over without waiting for the command. | The request is given up and made again with the message, in the same turn. Tested before any of the answer had arrived. |
 
 So that a message reaches it sooner, Claude Code may move a running shell command to the background.
-The command keeps running and its end starts a turn with `source` `self`. It does so on both lanes;
-`next` left an 8 second command to finish in our run and moved ones of 20 seconds and more.
+The command keeps running; if no turn runs when it ends, its end starts a turn with `source` `self`.
+Claude Code does this on both lanes; `next` left an 8 second command to finish in our run and moved
+ones of 20 seconds and more.
 
-Send the message while the Session runs a tool, then read its [events](#events), with `auth` and
-`api` as in [the first step](install.md):
+Send the message while the Session runs a tool, then read its [events](#events), with `auth`, `api`
+and `name`, the name of the Session, as in [the first step](install.md#ask):
 
 ```sh
-curl -sS -H @<(auth) -d '{"id":"note-1","namespace":"sessions","session":"'$session'","text":"also count them"}' $api/messages
-curl -sS -N -H @<(auth) "$api/events?namespace=sessions&session=$session"
+curl -sS -H @<(auth) -d '{"id":"note-1","namespace":"sessions","session":"'$name'","text":"also count them"}' $api/messages
+curl -sS -N -H @<(auth) "$api/events?namespace=sessions&session=$name"
 ```
+
+Among the events, shortened:
 
 ```
 agent.tool_use    turn_id turn-fe53f4618c06

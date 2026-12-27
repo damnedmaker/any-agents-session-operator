@@ -186,10 +186,10 @@ tools() {
   get() { curl -fsSL --retry 3 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; } # url, file, sum
   get https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 kind \
     aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
-  get https://dl.k8s.io/release/v1.37.0/bin/linux/amd64/kubectl kubectl \
-    6129359f4e1f3848a5572ccb0b26cf28b8ca08cef38c95a765b2f64a2c961a2f
-  get https://get.helm.sh/helm-v4.2.4-linux-amd64.tar.gz helm.tgz \
-    c306b46f719b0a4da32d0f78ee21bf90ce8d602f15b22ab753f0674d1670a7f3
+  get https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl kubectl \
+    dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8
+  get https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz helm.tgz \
+    6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
   tar -xzf helm.tgz linux-amd64/helm
   install -m 0755 kind kubectl linux-amd64/helm /usr/local/bin/
 }

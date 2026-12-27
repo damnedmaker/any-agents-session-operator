@@ -32,6 +32,12 @@ words that must not be pictured. CI uploads them as the artifact `terminal-pictu
 
     CLUSTER_KUBECONFIG=$PWD/pictures.kubeconfig mise run docs:pictures
 
+To refresh the pictures of the docs, download the artifact `terminal-pictures` of a CI run on
+`main`, copy its `.svg` files to `docs/images` and the text of each `.txt` into the code block
+under its picture. Never edit a picture by hand. `scripts/check-pictures.sh` (part of
+`mise run secrets`) fails on an image under `docs` that the task does not write, is missing or is
+on no page.
+
 Cluster test against an installed operator, asks no model (parameters at the top of the script;
 `serviceNamespaces` must list the namespace, a closed API must admit its `history-reader` pods):
 

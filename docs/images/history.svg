@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="563" height="564" viewBox="0 0 563 564">
+<rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
+<g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
+<text x="16" y="28" textLength="468" xml:space="preserve">$ curl -fsS "$api/history?namespace=sessions" | jq .</text>
+<text x="16" y="48" textLength="9" xml:space="preserve">{</text>
+<text x="16" y="68" textLength="99" xml:space="preserve">  "runs": [</text>
+<text x="16" y="88" textLength="45" xml:space="preserve">    {</text>
+<text x="16" y="108" textLength="468" xml:space="preserve">      "uid": "aa412b65-ad53-4437-98b7-40567d2c45d3",</text>
+<text x="16" y="128" textLength="270" xml:space="preserve">      "namespace": "sessions",</text>
+<text x="16" y="148" textLength="396" xml:space="preserve">      "session": "release-notes-3lcoouoaj7",</text>
+<text x="16" y="168" textLength="135" xml:space="preserve">      "run": 1,</text>
+<text x="16" y="188" textLength="279" xml:space="preserve">      "agent": "release-notes",</text>
+<text x="16" y="208" textLength="270" xml:space="preserve">      "pool": "release-notes",</text>
+<text x="16" y="228" textLength="171" xml:space="preserve">      "labels": {},</text>
+<text x="16" y="248" textLength="531" xml:space="preserve">      "prompt": "notes Write the release notes for 1.4.0.",</text>
+<text x="16" y="268" textLength="234" xml:space="preserve">      "reason": "stopped",</text>
+<text x="16" y="288" textLength="441" xml:space="preserve">      "startedAt": "2026-12-27T06:35:52.328404Z",</text>
+<text x="16" y="308" textLength="423" xml:space="preserve">      "endedAt": "2026-12-27T06:36:08.939183Z",</text>
+<text x="16" y="328" textLength="423" xml:space="preserve">      "eraseAt": "2026-12-30T06:36:08.939183Z",</text>
+<text x="16" y="348" textLength="162" xml:space="preserve">      "trigger": {</text>
+<text x="16" y="368" textLength="198" xml:space="preserve">        "kind": "api",</text>
+<text x="16" y="388" textLength="171" xml:space="preserve">        "name": "",</text>
+<text x="16" y="408" textLength="234" xml:space="preserve">        "id": "example-1",</text>
+<text x="16" y="428" textLength="171" xml:space="preserve">        "from": "",</text>
+<text x="16" y="448" textLength="414" xml:space="preserve">        "at": "2026-12-27T06:35:52.318603622Z"</text>
+<text x="16" y="468" textLength="72" xml:space="preserve">      },</text>
+<text x="16" y="488" textLength="234" xml:space="preserve">      "message": "stopped"</text>
+<text x="16" y="508" textLength="45" xml:space="preserve">    }</text>
+<text x="16" y="528" textLength="27" xml:space="preserve">  ]</text>
+<text x="16" y="548" textLength="9" xml:space="preserve">}</text>
+</g>
+</svg>

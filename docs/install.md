@@ -67,6 +67,22 @@ spec:
 
 The API group is `any-agents.io`; `kubectl get any-agents -n sessions` lists every object of it.
 
+The three kinds, here from a test cluster with invented objects named `example` and `release-notes`:
+
+![Terminal: kubectl get lists the AgentAuth example and the Agent release-notes, both accepted, and the SessionPool release-notes with one running Session of at most 2](images/objects.svg)
+
+```text
+$ kubectl -n sessions get agentauths,agents,sessionpools
+NAME                              ACCEPTED   AGE
+agentauth.any-agents.io/example   True       15s
+
+NAME                                ACCEPTED   AGE
+agent.any-agents.io/release-notes   True       15s
+
+NAME                                      QUEUED   RUNNING   WARM   MAX   AGE
+sessionpool.any-agents.io/release-notes   0        1                2     15s
+```
+
 ## Ask
 
 Ask something, with the token the operator made for the pool `quickstart`:

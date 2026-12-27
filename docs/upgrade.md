@@ -38,6 +38,18 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.18.0
+
+Running Sessions go on. There is no migration and the wrapper protocol does not change. The
+PostgreSQL driver (pgx 5.14) changes two things for your database:
+
+- With `sslmode=verify-ca` and no root certificate (`sslrootcert`, `PGSSLROOTCERT` or
+  `~/.postgresql/root.crt`) in `database.url`, the certificate must now name the host, as with
+  `verify-full`. Before, any certificate of a public authority was accepted. If the operator no
+  longer connects, use a URL whose host is in the certificate. Other `sslmode` values and
+  `verify-ca` with a root certificate behave as before.
+- PostgreSQL 14 is no longer supported by the driver. Use 15 or newer.
+
 ## From 0.15.0
 
 - **Sessions are nudged to compact,** on every Agent, also one that was there before:

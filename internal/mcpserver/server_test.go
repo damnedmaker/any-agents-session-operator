@@ -185,7 +185,8 @@ func (q *fakeQueue) Store(_ context.Context, e queue.Event) (queue.Stored, error
 	}
 	item := queue.Item{ID: uuid.New(), Pool: e.Pool, Prompt: e.Prompt, State: queue.StateQueued, DedupID: e.DedupID}
 	q.items = append(q.items, item)
-	return queue.Stored{Outcome: queue.OutcomeStarted, Item: item}, nil
+	return queue.Stored{Outcome: queue.OutcomeStarted, Item: item,
+		Session: queue.SessionRef{Namespace: e.Pool.Namespace, Name: e.Pool.Name + "-k3f9x2m7qd"}}, nil
 }
 
 func (q *fakeQueue) Messages(context.Context, queue.SessionRef) ([]queue.Message, error) {
@@ -511,7 +512,7 @@ func TestEveryToolHasItsAPICall(t *testing.T) {
 					}
 				case "session_start":
 					// It waits for a slot, and is named all the same.
-					if got["state"] != "queued" || got["id"] == "" || got["session"] != fmt.Sprint("session-", got["item"]) {
+					if got["state"] != "queued" || got["id"] == "" || got["session"] != "p-k3f9x2m7qd" {
 						t.Errorf("%v", got)
 					}
 				case "queue_move":

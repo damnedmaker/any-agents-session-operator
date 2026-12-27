@@ -288,6 +288,8 @@ type Queue interface {
 	// List returns the queued items in order, then the claimed ones.
 	List(ctx context.Context, p PoolRef) ([]Item, error)
 	Get(ctx context.Context, itemID uuid.UUID) (Item, error)
+	// Position is where the Session waits in the queue of its pool, 0 if it does not.
+	Position(ctx context.Context, s SessionRef) (int, error)
 	MoveBefore(ctx context.Context, itemID, before uuid.UUID) error
 	MoveFirst(ctx context.Context, itemID uuid.UUID) error
 	Remove(ctx context.Context, itemID uuid.UUID) error

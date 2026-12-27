@@ -30,7 +30,8 @@ spec:
     - {name: work, mountPath: /workspace}
 ```
 
-From a test cluster with invented objects, the resources and volumes of an Agent as they arrive in the pod of a session:
+From a test cluster with invented objects, the resources and volumes of an Agent as they arrive in the pod of a session
+(`/aaso-test` and `/usr/local/bin/claude` belong to the stand-in that answers for Claude in that cluster):
 
 ![The agent container of a session pod with its requests, limit and mounted volumes](images/pod.svg)
 

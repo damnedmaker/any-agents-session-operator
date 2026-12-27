@@ -49,7 +49,8 @@ kubectl -n sessions get secret build-webhook -o jsonpath='{.data.secret}' | base
 The sender signs the body with it (HMAC SHA-256) and puts the signature into the header
 `X-Hub-Signature-256`. It sends to the address that `kubectl -n sessions get wh` shows.
 
-From a test cluster with invented objects, both objects and one event answered with the Session it started:
+From a test cluster with invented objects, both objects and one event answered with the Session it started. The Webhook
+`builds` of this picture logs in with `auth.token` instead of `hmac`, so its event carries a bearer token and no signature:
 
 ![An accepted Schedule and Webhook, and an event answered with the Session it started](images/webhook.svg)
 

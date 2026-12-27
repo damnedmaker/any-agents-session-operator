@@ -31,15 +31,6 @@ finish() {
     k logs -l any-agents.io/session --all-containers --prefix --tail=50
     kubectl -n "$operator" logs -l app.kubernetes.io/component=controller --tail=30
     [[ -z ${session:-} ]] || call "$api/events?namespace=$ns&session=$session&follow=false"
-    echo "DEBUG session=${session:-} api=${api:-}"
-    k get session -o yaml
-    call "$api/sessions/$ns/$session"; echo
-    call "$api/sessions/$ns/$session/messages"; echo
-    curl -sS -i --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$token") "$api/events?namespace=$ns&session=$session&follow=false" | head -40
-    pod=$(k get pod -l any-agents.io/session -o name | head -1)
-    k exec "$pod" -c agent -- sh -c 'curl -s --noproxy "*" localhost:8080/v1/state; echo; find /home/agent /tmp -name "*.jsonl" | xargs cat; ls -l /aaso-test /usr/local/bin/claude; cat /proc/[0-9]*/cmdline | tr "\0" " "'
-    kubectl -n "$operator" logs -l app.kubernetes.io/component=controller --tail=-1 | grep -v '"msg":"Starting'
-    kubectl -n "$operator" logs -l app.kubernetes.io/component=api --tail=40
   } >&2 || true
   [[ -z $forward ]] || kill "$forward" 2>/dev/null || true
   rm -rf "$work"
@@ -137,7 +128,7 @@ call() { curl -fsS --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$tok
 session=
 send() {
   session=$(call "$api/messages" -d '{"id":"example-1","namespace":"sessions","pool":"release-notes","text":"notes Write the release notes for 1.4.0."}' |
-    jq -er .session)
+    jq -r '.session // empty') && [[ -n $session ]] # empty until the pool has claimed it
 }
 answered() { call "$api/events?namespace=$ns&session=$session&follow=false" | grep '"turn.completed"' >/dev/null; }
 wait_for 'Session' send

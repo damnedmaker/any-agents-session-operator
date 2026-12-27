@@ -1,5 +1,50 @@
 # Sessions, webhooks and schedules
 
+Builds on: [step 5](egress.md).
+New here: events that start Sessions: a `Schedule`, then a `Webhook`.
+
+## The step
+
+A prompt every morning, in the pool of [step 1](install.md):
+
+```yaml
+apiVersion: any-agents.io/v1alpha1
+kind: Schedule
+metadata: {name: morning}
+spec:
+  poolRef: quickstart
+  schedule: "0 7 * * *"
+  startPrompt: Say good morning
+```
+
+An idle Session holds the one slot of that pool for an hour, and a run that finds no slot is
+dropped ([what you have to know](#what-you-have-to-know)).
+
+Then the same for an event from outside. It needs `webhook.enabled` ([turn it on](#turn-it-on)) and
+the secret that the sender signs with, a long random value:
+
+```sh
+openssl rand -hex 32 | tr -d '\n' | kubectl -n sessions create secret generic build-webhook --from-file=secret=/dev/stdin
+```
+
+
+```yaml
+apiVersion: any-agents.io/v1alpha1
+kind: Webhook
+metadata: {name: build}
+spec:
+  poolRef: quickstart
+  auth:
+    hmac:
+      secretKeyRef: {name: build-webhook, key: secret}
+  startPrompt: |
+    A build failed: {{ json .body }}
+```
+
+Next: [step 7, sessions that talk to each other](chat.md).
+
+## Senders
+
 A Session starts from a message of the [API](api.md) or the [MCP server](mcp.md), from a
 `Webhook`, from a `Schedule`, from [`session_start`](chat.md#starting-a-session) with a room, or from a `Session`
 object made with `kubectl`. All fields:

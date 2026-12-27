@@ -86,14 +86,14 @@ result `busy` or `session_limit`, no longer `refused`.
 
 ## From 0.13.0
 
-Nothing changes for a pool without [`warmSessions`](../README.md#warm-sessions). Running Sessions go on, and
+Nothing changes for a pool without [`warmSessions`](warm.md). Running Sessions go on, and
 the Agents can keep their wrapper image. The migration adds two columns and changes one index.
 
 ## From 0.12.0
 
 `mounts` of a `SessionPool` and a `Session` is gone. The old form no longer works, and Kubernetes
 drops it from stored objects without a word. Running Sessions without `mounts` go on. See
-[Volumes of a Session](../README.md#volumes-of-a-session) for the new fields.
+[Volumes of a Session](agents.md#volumes-of-a-session) for the new fields.
 
 1. Let living Sessions with `mounts` end, or stop them, and send nothing until the upgrade is
    done. A living Session keeps its own `mounts`: if it needs a new pod after step 2, the path is
@@ -133,7 +133,7 @@ certificate as it stays.
 ## From 0.9.0
 
 Upgrade the chart first, then set the wrapper image of every `Agent` to `0.10.0`, then turn on
-`chat.enabled` and make rooms, if you want the [chat](../README.md#chat). Running Sessions are not touched:
+`chat.enabled` and make rooms, if you want the [chat](chat.md). Running Sessions are not touched:
 they have no room, the wrapper protocol stays `4`, and their key, network rule and pod stay as
 they are. The `chatRefs` of a Session cannot be changed, so a running one cannot join a room;
 new ones can. The database migration only adds a table and three indexes, so copies of 0.9.0 run
@@ -187,4 +187,4 @@ ordered by namespace and name (see [docs/api.md](api.md#sessions)). The
 The limit on running Sessions overall is gone, with the chart value `controller.maxSessions` and
 the flag `--max-sessions`. Take the flag out of `controller.extraArgs`: the controller does not
 start with it. Each pool now runs up to its own `maxSessions`, and all pools together have no
-limit, so check the [memory](../README.md#memory) of the controller.
+limit, so check the [memory](operations.md#memory) of the controller.

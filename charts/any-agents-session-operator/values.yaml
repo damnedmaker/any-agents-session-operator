@@ -92,7 +92,7 @@ controller:
   resources:
     requests: {cpu: 25m, memory: 64Mi}
     # 128Mi and 16Mi per running session, enough while object storage fails: 512Mi is 24
-    # sessions. GOMEMLIMIT follows it. See "Memory" in the README.
+    # sessions. GOMEMLIMIT follows it. See "Memory" in docs/operations.md.
     limits: {memory: 512Mi}
 
 api:
@@ -149,7 +149,7 @@ webhook:
   resources:
     requests: {cpu: 20m, memory: 64Mi}
     # Large events that arrive together took up to 2.6 GiB: with less a flood of them can get a
-    # copy killed. See "Memory" in the README.
+    # copy killed. See "Memory" in docs/operations.md.
     limits: {memory: 3Gi}
 
 # Rooms (AgentsChat) whose sessions message each other, on a port and Service of its own of the

@@ -1,5 +1,12 @@
 # Usage of a login and limits of a pool
 
+Builds on: [warm sessions](warm.md).
+New here: a pool that stops starting Sessions at a usage limit.
+
+The step is [Switch it on](#switch-it-on), with the `AgentAuth` `claude` and the pool `quickstart`
+of [step 1](install.md). Next: [step 9, gVisor](gvisor.md) and the
+[hardening checklist](hardening.md).
+
 The operator can show what a login has used. A pool can stop starting new Sessions at a limit.
 
 - [Switch it on](#switch-it-on)

@@ -1,5 +1,23 @@
 # Warm sessions
 
+Builds on: [step 7](chat.md).
+New here: a Session that is ready before the event.
+
+## The step
+
+One field of the pool of [step 1](install.md):
+
+```yaml
+kind: SessionPool
+metadata: {name: quickstart}
+spec:
+  warmSessions: 1
+```
+
+Next: [usage limits](usage.md), the second half of this step.
+
+## How it works
+
 A pool can keep empty Sessions ready. Their pods run, Claude does not. The next event takes one, so
 it does not wait for the image and the volumes.
 

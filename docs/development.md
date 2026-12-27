@@ -1,0 +1,52 @@
+# Development
+
+`mise run install` sets up the commit hook. `mise run test` searches for secrets first.
+
+From 0.8.0 on a database migration must not break the version before it: both run during an
+upgrade.
+
+The release candidate `vX.Y.Z-rc.N` and the final `vX.Y.Z` are tags on the same commit of `main`,
+so the lines that name the version go into the pull request that brings the change. The release
+candidate is what gets tested; the final version gets only `test/cluster/run.sh`.
+
+The tests need Linux, Docker, `helm` and the envtest binaries:
+
+    mise run test
+
+The slow and the end-to-end tests are in `*_nightly_test.go` files (build tag `nightly`) and run
+only with:
+
+    mise run test:nightly
+
+Without Linux, the parts that need neither Docker nor envtest run in a container:
+
+    docker run --rm -v "$PWD":/src -w /src golang:1.27.5-bookworm go test ./internal/session/ ./internal/wrapper/
+
+Image:
+
+    mise run image
+
+Cluster test against an installed operator, asks no model (parameters at the top of the script;
+`serviceNamespaces` must list the namespace, a closed API must admit its `history-reader` pods):
+
+    NAMESPACE=sessions test/cluster/run.sh
+
+One webhook event per second for a time (default 600 s) with one open event stream, to run beside
+an upgrade or a lost copy; it needs `webhook.enabled`:
+
+    NAMESPACE=sessions test/cluster/steady.sh 600
+
+The nightly makes a kind cluster of its own, upgrades the last release to the tree under traffic,
+runs the cluster cases in phases and the Go tests with the tag `nightly`, and ends non-zero when a
+check failed or was skipped. It needs Docker, `kind`, `kubectl`, `helm`, `jq` and `openssl`, and
+takes close to two hours (phases and parameters at the top of `test/nightly/run.sh`):
+
+    CLUSTER_KUBECONFIG=$PWD/nightly.kubeconfig mise run nightly:all
+
+One phase alone: `nightly:functions`, `nightly:load`, `nightly:failures` or `nightly:gvisor`.
+
+Checks started by hand only, never by CI: `demand:claude` uses the real Claude Code and costs
+tokens; `demand:storage`, `demand:git` and `demand:load` use the stand-in. Each prints what it needs
+(checks and parameters at the top of `test/demand/run.sh`):
+
+    KUBECONFIG=cluster.yaml mise run demand:claude turn-subscription

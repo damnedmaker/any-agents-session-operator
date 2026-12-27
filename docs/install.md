@@ -1,11 +1,18 @@
-# Install
+# Install and ask one question
+
+Builds on: nothing.
+New here: one prompt, one answer, from three objects: `AgentAuth`, `Agent`, `SessionPool`.
 
 The project is alpha: read [the limits](limits.md) first. Later releases: [upgrade](upgrade.md).
 
-Needs: Kubernetes with Cilium, `git`, `helm`, `helmfile`, `kubectl`, `jq`,
+## What you need
+
+Kubernetes with Cilium, `git`, `helm`, `helmfile`, `kubectl`, `jq`,
 `openssl`, a PostgreSQL (the example uses CloudNativePG) and an S3 bucket (the example uses an
 ObjectBucketClaim). The account that installs needs the right on `validatingwebhookconfigurations`; more on that in
 [docs/references.md](references.md#installing).
+
+## Install
 
 The images (`ghcr.io/szymonrychu/any-agents-session-operator`,
 `ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](gvisor.md),
@@ -29,9 +36,40 @@ helmfile sync                                                     # or `apply`, 
 kubectl -n sessions apply -f examples/quickstart.yaml
 ```
 
+The last command applies the three objects of [examples/quickstart.yaml](../examples/quickstart.yaml):
+
+```yaml
+apiVersion: any-agents.io/v1alpha1
+kind: AgentAuth
+metadata:
+  name: claude
+spec:
+  subscription:
+    secretKeyRef: {name: claude-login, key: token}
+---
+apiVersion: any-agents.io/v1alpha1
+kind: Agent
+metadata:
+  name: quickstart
+spec:
+  authRef: claude
+  harness:
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.1
+---
+apiVersion: any-agents.io/v1alpha1
+kind: SessionPool
+metadata:
+  name: quickstart
+spec:
+  agentRef: quickstart
+  maxSessions: 1
+```
+
 The API group is `any-agents.io`; `kubectl get any-agents -n sessions` lists every object of it.
 
-Then ask something, with the token the operator made for the pool `quickstart`:
+## Ask
+
+Ask something, with the token the operator made for the pool `quickstart`:
 
 ```sh
 kubectl -n any-agents-session-operator port-forward svc/aaso-any-agents-session-operator-api 8080 &
@@ -53,6 +91,7 @@ needs it again, or Secrets of your own.
 
 Do not keep the output of `helmfile template`: it holds the Secrets.
 
-Then see [pool tokens](../README.md#pool-tokens) and the other pages linked in the
-[README](../README.md). The chart values are in
+Next: [step 2, watch, stop and read history](history.md).
+
+See also [pool tokens](api.md#pool-tokens). The chart values are in
 [values.yaml](../charts/any-agents-session-operator/values.yaml).

@@ -1,4 +1,23 @@
-# History
+# Watching, stopping and history
+
+Builds on: [step 1](install.md).
+New here: watching a Session, stopping it and reading what it did.
+
+## Watch, stop and read
+
+With the `auth` function, `$api` and `$name` of [step 1](install.md#ask):
+
+```sh
+kubectl -n sessions get session            # phase, run, pool, age of the living ones
+curl -sS -H @<(auth) -X POST $api/sessions/sessions/$name/stop
+curl -sS "$api/history?namespace=sessions&pool=quickstart"   # once it has ended; no login
+```
+
+An entry has `uid` and `run`; `curl -sS $api/history/UID/RUN` gives the events of that run.
+
+Next: [step 3, your own image and volumes](agents.md).
+
+## History
 
 A finished run stays readable at `/v1/history` of the API for the `historyHours` of its pool,
 also when its Session is gone. The addresses, filters and fields are in

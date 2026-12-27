@@ -278,6 +278,8 @@ spec: {agentRef: release-notes, maxSessions: 2, warmSessions: 1}
 YAML
 is_warm() { k get sessions -o json | jq -e '.items[] | select(.spec.poolRef == "triage" and .status.phase == "Warm")'; }
 wait_for 'warm Session' is_warm
+counted() { k get sessionpool triage -o json | jq -e '.status.warm == 1'; }
+wait_for 'count of the warm Session' counted
 shot warm 'kubectl -n sessions get sessionpools,sessions'
 
 # Step 9: the agent container in gVisor.

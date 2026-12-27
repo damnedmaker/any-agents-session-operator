@@ -22,6 +22,7 @@ type selfState struct {
 	owed     bool   // the next message is still to be started
 	quiet    bool   // a nudge alone asked: without next, no message follows
 	typing   *turn  // the turn of the next message until its text is typed
+	resend   bool   // the owed next message was typed once and lost
 }
 
 // SelfCommand holds command until the running turn is over, then runs it as a turn of its own,
@@ -87,8 +88,9 @@ func (s *Session) selfLocked() {
 		if text == "" {
 			text = defaultNext
 		}
-		s.self.next, s.self.owed = "", false
 		t = s.beginLocked(text, events.SelfMessageID+newID("next"), SourceSelf)
+		t.resent = s.self.resend
+		s.self.next, s.self.owed, s.self.resend = "", false, false
 		s.self.typing = t
 	}
 	go func() {

@@ -14,6 +14,26 @@ spec:
   warmSessions: 1
 ```
 
+From a test cluster with invented objects, the pool `triage` with one warm Session:
+
+![A pool with one warm Session beside the pools of running ones](images/warm.svg)
+
+```text
+$ kubectl -n sessions get sessionpools,sessions
+NAME                                      QUEUED   RUNNING   WARM   MAX   AGE
+sessionpool.any-agents.io/builds          0        1                1     27s
+sessionpool.any-agents.io/planners        0        1                1     24s
+sessionpool.any-agents.io/release-notes   0        0                2     46s
+sessionpool.any-agents.io/reviewers       0        1                1     24s
+sessionpool.any-agents.io/triage          0        0         1      2     6s
+
+NAME                                         PHASE     RUN   POOL        AGE
+session.any-agents.io/builds-nhfqetecub      Running   1     builds      24s
+session.any-agents.io/planners-vxze3dioz5    Running   1     planners    15s
+session.any-agents.io/reviewers-mjslxmhyzp   Running   1     reviewers   23s
+session.any-agents.io/triage-4gzcdg4r76      Warm      1     triage      5s
+```
+
 Next: [usage limits](usage.md), the second half of this step.
 
 ## How it works

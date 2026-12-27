@@ -17,6 +17,22 @@ those fields to the objects of the earlier steps and apply them again.
 9. [gVisor](gvisor.md) and the [hardening checklist](hardening.md):
    [gvisor.yaml](../examples/gvisor.yaml)
 
+From a test cluster with invented objects, the objects of step 1:
+
+![The objects of step 1, accepted, with one running Session](images/objects.svg)
+
+```text
+$ kubectl -n sessions get agentauths,agents,sessionpools
+NAME                              ACCEPTED   AGE
+agentauth.any-agents.io/example   True       15s
+
+NAME                                ACCEPTED   AGE
+agent.any-agents.io/release-notes   True       15s
+
+NAME                                      QUEUED   RUNNING   WARM   MAX   AGE
+sessionpool.any-agents.io/release-notes   0        1                2     15s
+```
+
 ## Further
 
 Ideas and limits:

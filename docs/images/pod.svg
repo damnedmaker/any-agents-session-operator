@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="484" viewBox="0 0 860 484">
+<rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
+<g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
+<text x="16" y="28" textLength="801" xml:space="preserve">$ kubectl -n sessions get pod -l any-agents.io/session=release-notes-dwltqhflnc -o json |</text>
+<text x="16" y="48" textLength="828" xml:space="preserve">  jq ".items[0].spec.containers[] | {name, resources, mounts: [.volumeMounts[]?.mountPath]}"</text>
+<text x="16" y="68" textLength="9" xml:space="preserve">{</text>
+<text x="16" y="88" textLength="162" xml:space="preserve">  "name": "agent",</text>
+<text x="16" y="108" textLength="144" xml:space="preserve">  "resources": {</text>
+<text x="16" y="128" textLength="135" xml:space="preserve">    "limits": {</text>
+<text x="16" y="148" textLength="207" xml:space="preserve">      "memory": "512Mi"</text>
+<text x="16" y="168" textLength="54" xml:space="preserve">    },</text>
+<text x="16" y="188" textLength="153" xml:space="preserve">    "requests": {</text>
+<text x="16" y="208" textLength="171" xml:space="preserve">      "cpu": "50m",</text>
+<text x="16" y="228" textLength="207" xml:space="preserve">      "memory": "128Mi"</text>
+<text x="16" y="248" textLength="45" xml:space="preserve">    }</text>
+<text x="16" y="268" textLength="36" xml:space="preserve">  },</text>
+<text x="16" y="288" textLength="117" xml:space="preserve">  "mounts": [</text>
+<text x="16" y="308" textLength="171" xml:space="preserve">    "/etc/aaso-ca",</text>
+<text x="16" y="328" textLength="144" xml:space="preserve">    "/etc/aaso",</text>
+<text x="16" y="348" textLength="207" xml:space="preserve">    "/etc/claude-code",</text>
+<text x="16" y="368" textLength="153" xml:space="preserve">    "/workspace",</text>
+<text x="16" y="388" textLength="162" xml:space="preserve">    "/home/agent",</text>
+<text x="16" y="408" textLength="153" xml:space="preserve">    "/aaso-test",</text>
+<text x="16" y="428" textLength="243" xml:space="preserve">    "/usr/local/bin/claude"</text>
+<text x="16" y="448" textLength="27" xml:space="preserve">  ]</text>
+<text x="16" y="468" textLength="9" xml:space="preserve">}</text>
+</g>
+</svg>

@@ -26,6 +26,22 @@ Send one message to the pool, then a second with another `id` and the text
 `Send hello to the other session of the room team`. To start reviewers from a planner, see
 [examples/chat.yaml](../examples/chat.yaml).
 
+From a test cluster with invented objects, a message one session sent to the room, read with the admin token:
+
+![One message in the room, from a session of one pool to a session of another](images/chat.svg)
+
+```text
+$ curl -fsS -H "Authorization: Bearer $admin" "$api/chats/sessions/feature-x/messages" |
+  jq ".messages[] | {from: .from.pool, to: [.to[].pool], text}"
+{
+  "from": "planners",
+  "to": [
+    "reviewers"
+  ],
+  "text": "Please review the branch of release 1.4.0."
+}
+```
+
 Next: [step 8, warm sessions](warm.md) and [usage limits](usage.md).
 
 ## Rooms

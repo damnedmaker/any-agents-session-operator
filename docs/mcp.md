@@ -24,6 +24,38 @@ spec:
 The chart value `serviceNamespaces` has to list `tools`. [examples/mcp.yaml](../examples/mcp.yaml)
 is the same with a token.
 
+From a test cluster with invented objects, the tools the gateway read from a server (here the operator's own for data):
+
+![The tool names that the status of an AgentMcpServer lists](images/mcp.svg)
+
+```text
+$ kubectl -n sessions get agentmcpserver sessions-data -o json | jq -c ".status.tools[]"
+"chat_list"
+"chat_message_get"
+"chat_message_list"
+"event_get"
+"history_delete"
+"history_get"
+"history_list"
+"message_list"
+"message_send"
+"pool_list"
+"queue_get"
+"queue_list"
+"queue_move"
+"queue_remove"
+"session_delete"
+"session_get"
+"session_interrupt"
+"session_list"
+"session_start"
+"session_stop"
+"trigger_get"
+"trigger_list"
+"usage_list"
+"usage_token_list"
+```
+
 Next: [step 5, one egress rule](egress.md).
 
 ## Overview

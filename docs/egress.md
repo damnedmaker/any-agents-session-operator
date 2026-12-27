@@ -42,4 +42,18 @@ spec:
 All fields: [AgentHttpEgress](reference/agenthttpegress.md). Where each credential is:
 [secrets.md](secrets.md).
 
+From a test cluster with invented objects, the rule and an `Agent` that names it, both accepted:
+
+![The egress rule and the Agent that names it, both accepted](images/egress.svg)
+
+```text
+$ kubectl -n sessions get agenthttpegresses,agents
+NAME                                        ACCEPTED   AGE
+agenthttpegress.any-agents.io/github-read   True       0s
+
+NAME                                ACCEPTED   AGE
+agent.any-agents.io/reader          True       0s
+agent.any-agents.io/release-notes   True       19s
+```
+
 Next: [step 6, a Schedule and a Webhook](triggers.md).

@@ -49,6 +49,24 @@ kubectl -n sessions get secret build-webhook -o jsonpath='{.data.secret}' | base
 The sender signs the body with it (HMAC SHA-256) and puts the signature into the header
 `X-Hub-Signature-256`. It sends to the address that `kubectl -n sessions get wh` shows.
 
+From a test cluster with invented objects, both objects and one event answered with the Session it started. The Webhook
+`builds` of this picture logs in with `auth.token` instead of `hmac`, so its event carries a bearer token and no signature:
+
+![An accepted Schedule and Webhook, and an event answered with the Session it started](images/webhook.svg)
+
+```text
+$ kubectl -n sessions get schedules,webhooks
+curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $hook" -d "{\"job\":\"unit-tests\"}" "$webhooks/hooks/builds"
+NAME                             ACCEPTED   SCHEDULE    NEXT                   AGE
+schedule.any-agents.io/morning   True       0 7 * * *   2026-12-28T07:00:00Z   3s
+
+NAME                           ACCEPTED   URL                                                                                                 AGE
+webhook.any-agents.io/builds   True       http://aaso-any-agents-session-operator-webhook.any-agents-session-operator.svc:8080/hooks/builds   3s
+{"session":"builds-nhfqetecub","trigger":"f64ca0dc-5038-452a-b293-4263ff75131c"}
+
+HTTP 202
+```
+
 Next: [step 7, sessions that talk to each other](chat.md).
 
 ## Senders

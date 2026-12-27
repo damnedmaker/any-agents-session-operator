@@ -3,6 +3,8 @@
 The controller, the API, the MCP gateway and, when enabled, the webhook process, from one image,
 plus the CRDs.
 
+![The objects of the first step, accepted, with one running Session](../../docs/images/objects.svg)
+
 Required values: `image.repository`, `namespaces`, an admin token, `mcpGatewayKey` (random, at
 least 32 characters), a database (or
 `cnpg.enabled`) and object storage (`s3.endpoint` and `s3.bucket` with credentials; or

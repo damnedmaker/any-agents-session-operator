@@ -30,6 +30,36 @@ spec:
     - {name: work, mountPath: /workspace}
 ```
 
+From a test cluster with invented objects, the resources and volumes of an Agent as they arrive in the pod of a session:
+
+![The agent container of a session pod with its requests, limit and mounted volumes](images/pod.svg)
+
+```text
+$ kubectl -n sessions get pod -l any-agents.io/session=release-notes-dwltqhflnc -o json |
+  jq ".items[0].spec.containers[] | {name, resources, mounts: [.volumeMounts[]?.mountPath]}"
+{
+  "name": "agent",
+  "resources": {
+    "limits": {
+      "memory": "512Mi"
+    },
+    "requests": {
+      "cpu": "50m",
+      "memory": "128Mi"
+    }
+  },
+  "mounts": [
+    "/etc/aaso-ca",
+    "/etc/aaso",
+    "/etc/claude-code",
+    "/workspace",
+    "/home/agent",
+    "/aaso-test",
+    "/usr/local/bin/claude"
+  ]
+}
+```
+
 Next: [step 4, one MCP server](mcp.md).
 
 ## The Agent

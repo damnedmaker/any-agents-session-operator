@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="725" height="284" viewBox="0 0 725 284">
+<rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
+<g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
+<text x="16" y="28" textLength="423" xml:space="preserve">$ kubectl -n sessions get sessionpools,sessions</text>
+<text x="16" y="48" textLength="693" xml:space="preserve">NAME                                      QUEUED   RUNNING   WARM   MAX   AGE</text>
+<text x="16" y="68" textLength="693" xml:space="preserve">sessionpool.any-agents.io/builds          0        1                1     27s</text>
+<text x="16" y="88" textLength="693" xml:space="preserve">sessionpool.any-agents.io/planners        0        1                1     24s</text>
+<text x="16" y="108" textLength="693" xml:space="preserve">sessionpool.any-agents.io/release-notes   0        0                2     46s</text>
+<text x="16" y="128" textLength="693" xml:space="preserve">sessionpool.any-agents.io/reviewers       0        1                1     24s</text>
+<text x="16" y="148" textLength="684" xml:space="preserve">sessionpool.any-agents.io/triage          0        0         1      2     6s</text>
+<text x="16" y="168" textLength="0" xml:space="preserve"></text>
+<text x="16" y="188" textLength="684" xml:space="preserve">NAME                                         PHASE     RUN   POOL        AGE</text>
+<text x="16" y="208" textLength="684" xml:space="preserve">session.any-agents.io/builds-nhfqetecub      Running   1     builds      24s</text>
+<text x="16" y="228" textLength="684" xml:space="preserve">session.any-agents.io/planners-vxze3dioz5    Running   1     planners    15s</text>
+<text x="16" y="248" textLength="684" xml:space="preserve">session.any-agents.io/reviewers-mjslxmhyzp   Running   1     reviewers   23s</text>
+<text x="16" y="268" textLength="675" xml:space="preserve">session.any-agents.io/triage-4gzcdg4r76      Warm      1     triage      5s</text>
+</g>
+</svg>

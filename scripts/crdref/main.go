@@ -85,6 +85,7 @@ func run() error {
 		"limits are in [config/crd](../../config/crd). A field without a description has no doc comment\n" +
 		"here; for the fields inside Kubernetes types see the\n" +
 		"[Kubernetes API](https://kubernetes.io/docs/reference/kubernetes-api/).\n\n" +
+		"![The objects of the first step, accepted, with one running Session](../images/objects.svg)\n\n" +
 		strings.Join(index, "")
 	return os.WriteFile(filepath.Join(out, "README.md"), []byte(readme), 0o644)
 }

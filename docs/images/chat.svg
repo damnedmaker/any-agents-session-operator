@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="824" height="204" viewBox="0 0 824 204">
+<rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
+<g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
+<text x="16" y="28" textLength="792" xml:space="preserve">$ curl -fsS -H "Authorization: Bearer $admin" "$api/chats/sessions/feature-x/messages" |</text>
+<text x="16" y="48" textLength="567" xml:space="preserve">  jq ".messages[] | {from: .from.pool, to: [.to[].pool], text}"</text>
+<text x="16" y="68" textLength="9" xml:space="preserve">{</text>
+<text x="16" y="88" textLength="189" xml:space="preserve">  "from": "planners",</text>
+<text x="16" y="108" textLength="81" xml:space="preserve">  "to": [</text>
+<text x="16" y="128" textLength="135" xml:space="preserve">    "reviewers"</text>
+<text x="16" y="148" textLength="36" xml:space="preserve">  ],</text>
+<text x="16" y="168" textLength="486" xml:space="preserve">  "text": "Please review the branch of release 1.4.0."</text>
+<text x="16" y="188" textLength="9" xml:space="preserve">}</text>
+</g>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="824" height="524" viewBox="0 0 824 524">
+<rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
+<g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
+<text x="16" y="28" textLength="792" xml:space="preserve">$ kubectl -n sessions get agentmcpserver sessions-data -o json | jq -c ".status.tools[]"</text>
+<text x="16" y="48" textLength="99" xml:space="preserve">"chat_list"</text>
+<text x="16" y="68" textLength="162" xml:space="preserve">"chat_message_get"</text>
+<text x="16" y="88" textLength="171" xml:space="preserve">"chat_message_list"</text>
+<text x="16" y="108" textLength="99" xml:space="preserve">"event_get"</text>
+<text x="16" y="128" textLength="144" xml:space="preserve">"history_delete"</text>
+<text x="16" y="148" textLength="117" xml:space="preserve">"history_get"</text>
+<text x="16" y="168" textLength="126" xml:space="preserve">"history_list"</text>
+<text x="16" y="188" textLength="126" xml:space="preserve">"message_list"</text>
+<text x="16" y="208" textLength="126" xml:space="preserve">"message_send"</text>
+<text x="16" y="228" textLength="99" xml:space="preserve">"pool_list"</text>
+<text x="16" y="248" textLength="99" xml:space="preserve">"queue_get"</text>
+<text x="16" y="268" textLength="108" xml:space="preserve">"queue_list"</text>
+<text x="16" y="288" textLength="108" xml:space="preserve">"queue_move"</text>
+<text x="16" y="308" textLength="126" xml:space="preserve">"queue_remove"</text>
+<text x="16" y="328" textLength="144" xml:space="preserve">"session_delete"</text>
+<text x="16" y="348" textLength="117" xml:space="preserve">"session_get"</text>
+<text x="16" y="368" textLength="171" xml:space="preserve">"session_interrupt"</text>
+<text x="16" y="388" textLength="126" xml:space="preserve">"session_list"</text>
+<text x="16" y="408" textLength="135" xml:space="preserve">"session_start"</text>
+<text x="16" y="428" textLength="126" xml:space="preserve">"session_stop"</text>
+<text x="16" y="448" textLength="117" xml:space="preserve">"trigger_get"</text>
+<text x="16" y="468" textLength="126" xml:space="preserve">"trigger_list"</text>
+<text x="16" y="488" textLength="108" xml:space="preserve">"usage_list"</text>
+<text x="16" y="508" textLength="162" xml:space="preserve">"usage_token_list"</text>
+</g>
+</svg>

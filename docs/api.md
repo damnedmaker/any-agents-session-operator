@@ -425,7 +425,7 @@ One API copy serves at most 8 of the three reads at once; a further one gets 503
 | Message to a Session (`id`) | One message of its Session; a repeat stores nothing, and answers `duplicate` until 720h after the end. A new Session of the same name starts afresh. |
 | Starting prompt | The first message of its Session, with the guarantees of a message. |
 | Run of a Schedule | Once per planned time. |
-| Delivery of a Webhook | Not deduped: a sender that repeats it starts it twice. |
+| Delivery of a Webhook | Taken once when the Webhook sets [`id`](triggers.md#reuse); without it, a sender that repeats it starts it twice. |
 | Message that is `pending` | Sent until Claude has recorded it. It stays `pending` until then; a pod that may have it is asked, the message is not typed twice. One typed during a long tool call waits for its end, and later messages wait behind it; the `interrupt` lane does not. |
 | Message that is `delivered` | Claude recorded it; a resumed conversation has it. If its run dies before the transcript is saved, it is `pending` again and runs again. |
 | Slash or shell command, as message or prompt | At most once. |

@@ -26,6 +26,12 @@ Image:
 
     mise run image
 
+Terminal pictures for the docs, with their text, in `dist/pictures`: a kind cluster of their own
+with invented objects and the stand-in for Claude Code. `ANY_DOCS_DENYLIST` may name a file of
+words that must not be pictured. CI uploads them as the artifact `terminal-pictures`:
+
+    CLUSTER_KUBECONFIG=$PWD/pictures.kubeconfig mise run docs:pictures
+
 Cluster test against an installed operator, asks no model (parameters at the top of the script;
 `serviceNamespaces` must list the namespace, a closed API must admit its `history-reader` pods):
 

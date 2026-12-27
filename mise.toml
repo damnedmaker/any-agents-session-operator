@@ -121,6 +121,15 @@ run = "test/demand/run.sh git"
 description = "Run the load check (data-load) on one API copy"
 run = "test/demand/run.sh load"
 
+[tasks."docs:pictures"]
+description = "Terminal pictures and their text (dist/pictures) from a kind cluster of their own; needs CLUSTER_KUBECONFIG"
+run = '''
+export CLUSTER_NAME=aaso-pictures
+WORKERS=1 REPLICAS=1 test/cluster/up.sh up
+trap 'test/cluster/up.sh down' EXIT
+scripts/pictures.sh
+'''
+
 [tasks."cluster:up"]
 description = "kind cluster with the operator; needs CLUSTER_KUBECONFIG (parameters in test/cluster/up.sh)"
 run = "test/cluster/up.sh up"

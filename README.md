@@ -65,6 +65,16 @@ curl -sN -H @<(auth) "$api/events?namespace=sessions&session=$name"       # the 
 
 [Step 1](docs/install.md) explains it. Next: [step 2, watch, stop and read history](docs/history.md).
 
+A Session while it runs, here from a test cluster with invented objects (pool `release-notes`):
+
+![Terminal: kubectl get sessions lists one Session of the pool release-notes, phase Running, run 1](docs/images/sessions.svg)
+
+```text
+$ kubectl -n sessions get sessions
+NAME                       PHASE     RUN   POOL            AGE
+release-notes-3lcoouoaj7   Running   1     release-notes   12s
+```
+
 ## When not to use it
 
 - Your cluster has no Cilium.

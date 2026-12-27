@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="590" height="84" viewBox="0 0 590 84">
+<rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
+<g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
+<text x="16" y="28" textLength="306" xml:space="preserve">$ kubectl -n sessions get sessions</text>
+<text x="16" y="48" textLength="558" xml:space="preserve">NAME                       PHASE     RUN   POOL            AGE</text>
+<text x="16" y="68" textLength="558" xml:space="preserve">release-notes-3lcoouoaj7   Running   1     release-notes   12s</text>
+</g>
+</svg>

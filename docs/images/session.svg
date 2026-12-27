@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="599" height="584" viewBox="0 0 599 584">
+<rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
+<g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
+<text x="16" y="28" textLength="567" xml:space="preserve">$ kubectl -n sessions describe session release-notes-3lcoouoaj7</text>
+<text x="16" y="48" textLength="342" xml:space="preserve">Name:         release-notes-3lcoouoaj7</text>
+<text x="16" y="68" textLength="198" xml:space="preserve">Namespace:    sessions</text>
+<text x="16" y="88" textLength="180" xml:space="preserve">Labels:       &lt;none&gt;</text>
+<text x="16" y="108" textLength="180" xml:space="preserve">Annotations:  &lt;none&gt;</text>
+<text x="16" y="128" textLength="324" xml:space="preserve">API Version:  any-agents.io/v1alpha1</text>
+<text x="16" y="148" textLength="189" xml:space="preserve">Kind:         Session</text>
+<text x="16" y="168" textLength="81" xml:space="preserve">Metadata:</text>
+<text x="16" y="188" textLength="387" xml:space="preserve">  Creation Timestamp:  2026-12-27T06:35:52Z</text>
+<text x="16" y="208" textLength="117" xml:space="preserve">  Finalizers:</text>
+<text x="16" y="228" textLength="198" xml:space="preserve">    any-agents.io/slot</text>
+<text x="16" y="248" textLength="225" xml:space="preserve">    any-agents.io/cleanup</text>
+<text x="16" y="268" textLength="198" xml:space="preserve">  Generation:        1</text>
+<text x="16" y="288" textLength="225" xml:space="preserve">  Resource Version:  1768</text>
+<text x="16" y="308" textLength="513" xml:space="preserve">  UID:               aa412b65-ad53-4437-98b7-40567d2c45d3</text>
+<text x="16" y="328" textLength="45" xml:space="preserve">Spec:</text>
+<text x="16" y="348" textLength="243" xml:space="preserve">  Agent Ref:  release-notes</text>
+<text x="16" y="368" textLength="243" xml:space="preserve">  Pool Ref:   release-notes</text>
+<text x="16" y="388" textLength="486" xml:space="preserve">  Prompt:     notes Write the release notes for 1.4.0.</text>
+<text x="16" y="408" textLength="63" xml:space="preserve">Status:</text>
+<text x="16" y="428" textLength="540" xml:space="preserve">  Claude Session ID:    be1676aa-ecb3-4243-8e89-e155c58a7823</text>
+<text x="16" y="448" textLength="531" xml:space="preserve">  Job Name:             release-notes-3lcoouoaj7-aa412b65-1</text>
+<text x="16" y="468" textLength="396" xml:space="preserve">  Last Activity:        2026-12-27T06:36:02Z</text>
+<text x="16" y="488" textLength="225" xml:space="preserve">  Observed Generation:  1</text>
+<text x="16" y="508" textLength="279" xml:space="preserve">  Phase:                Running</text>
+<text x="16" y="528" textLength="315" xml:space="preserve">  Pod IP:               10.210.1.75</text>
+<text x="16" y="548" textLength="225" xml:space="preserve">  Run:                  1</text>
+<text x="16" y="568" textLength="270" xml:space="preserve">Events:                 &lt;none&gt;</text>
+</g>
+</svg>

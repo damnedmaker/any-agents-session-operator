@@ -15,6 +15,105 @@ curl -sS "$api/history?namespace=sessions&pool=quickstart"   # once it has ended
 
 An entry has `uid` and `run`; `curl -sS $api/history/UID/RUN` gives the events of that run.
 
+What this looks like, from a test cluster with invented objects (pool `release-notes`). The living Sessions:
+
+![Terminal: kubectl get sessions lists one Session of the pool release-notes, phase Running, run 1](images/sessions.svg)
+
+```text
+$ kubectl -n sessions get sessions
+NAME                       PHASE     RUN   POOL            AGE
+release-notes-3lcoouoaj7   Running   1     release-notes   12s
+```
+
+One of them described:
+
+![Terminal: kubectl describe of the Session shows its Agent, pool and prompt in the spec, and in the status the Job, pod IP, run 1 and phase Running](images/session.svg)
+
+```text
+$ kubectl -n sessions describe session release-notes-3lcoouoaj7
+Name:         release-notes-3lcoouoaj7
+Namespace:    sessions
+Labels:       <none>
+Annotations:  <none>
+API Version:  any-agents.io/v1alpha1
+Kind:         Session
+Metadata:
+  Creation Timestamp:  2026-12-27T06:35:52Z
+  Finalizers:
+    any-agents.io/slot
+    any-agents.io/cleanup
+  Generation:        1
+  Resource Version:  1768
+  UID:               aa412b65-ad53-4437-98b7-40567d2c45d3
+Spec:
+  Agent Ref:  release-notes
+  Pool Ref:   release-notes
+  Prompt:     notes Write the release notes for 1.4.0.
+Status:
+  Claude Session ID:    be1676aa-ecb3-4243-8e89-e155c58a7823
+  Job Name:             release-notes-3lcoouoaj7-aa412b65-1
+  Last Activity:        2026-12-27T06:36:02Z
+  Observed Generation:  1
+  Phase:                Running
+  Pod IP:               10.210.1.75
+  Run:                  1
+Events:                 <none>
+```
+
+The same Session from the API, with the token of its pool:
+
+![Terminal: curl of the Session in the API answers JSON with agent, pool, phase Running, run 1, no unread messages and the last activity](images/status.svg)
+
+```text
+$ curl -fsS -H "Authorization: Bearer $token" \
+  "$api/sessions/sessions/release-notes-3lcoouoaj7" | jq .
+{
+  "namespace": "sessions",
+  "name": "release-notes-3lcoouoaj7",
+  "uid": "aa412b65-ad53-4437-98b7-40567d2c45d3",
+  "agent": "release-notes",
+  "pool": "release-notes",
+  "phase": "Running",
+  "run": 1,
+  "unread": 0,
+  "lastActivity": "2026-12-27T06:36:02Z"
+}
+```
+
+The history after it was stopped:
+
+![Terminal: curl of the history answers one finished run with its prompt, the reason stopped, start and end times and the api trigger example-1](images/history.svg)
+
+```text
+$ curl -fsS "$api/history?namespace=sessions" | jq .
+{
+  "runs": [
+    {
+      "uid": "aa412b65-ad53-4437-98b7-40567d2c45d3",
+      "namespace": "sessions",
+      "session": "release-notes-3lcoouoaj7",
+      "run": 1,
+      "agent": "release-notes",
+      "pool": "release-notes",
+      "labels": {},
+      "prompt": "notes Write the release notes for 1.4.0.",
+      "reason": "stopped",
+      "startedAt": "2026-12-27T06:35:52.328404Z",
+      "endedAt": "2026-12-27T06:36:08.939183Z",
+      "eraseAt": "2026-12-30T06:36:08.939183Z",
+      "trigger": {
+        "kind": "api",
+        "name": "",
+        "id": "example-1",
+        "from": "",
+        "at": "2026-12-27T06:35:52.318603622Z"
+      },
+      "message": "stopped"
+    }
+  ]
+}
+```
+
 Next: [step 3, your own image and volumes](agents.md).
 
 ## History

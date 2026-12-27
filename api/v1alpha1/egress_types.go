@@ -57,6 +57,7 @@ type HttpEgressSpec struct {
 	Rules []EgressRule `json:"rules"`
 }
 
+// AgentHttpEgress is what a session may reach, and which token goes where.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=aeg,categories=any-agents

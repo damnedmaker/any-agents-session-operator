@@ -9,6 +9,7 @@ type ScheduleSpec struct {
 	// Schedule is five cron fields, or @daily and the like.
 	// +kubebuilder:validation:MinLength=1
 	Schedule string `json:"schedule"`
+	// TimeZone is the zone the fields of Schedule are read in.
 	// +kubebuilder:default="Etc/UTC"
 	TimeZone string `json:"timeZone,omitempty"`
 	// Reuse sends a run to the session of this Schedule while it is alive.
@@ -41,12 +42,14 @@ type ScheduleStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
+// The column Next is a string: a date column prints a time to come as invalid.
+
+// Schedule is a prompt that starts a Session at fixed times.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=sched,categories=any-agents
 // +kubebuilder:printcolumn:name="Accepted",type=string,JSONPath=`.status.conditions[?(@.type=="Accepted")].status`
 // +kubebuilder:printcolumn:name="Schedule",type=string,JSONPath=`.spec.schedule`
-// A string: a date column prints a time to come as invalid.
 // +kubebuilder:printcolumn:name="Next",type=string,JSONPath=`.status.nextScheduleTime`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 type Schedule struct {

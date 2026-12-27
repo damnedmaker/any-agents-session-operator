@@ -1,7 +1,7 @@
 # Login
 
 Every `Agent` names an `AgentAuth` of its namespace in `authRef`, with exactly one of
-`subscription`, `apiKey` and `endpoint`:
+`subscription`, `apiKey` and `endpoint` ([all fields](reference/agentauth.md)):
 
 ```yaml
 apiVersion: any-agents.io/v1alpha1

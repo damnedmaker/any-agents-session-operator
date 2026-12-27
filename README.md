@@ -22,6 +22,9 @@ This project is not made, endorsed or supported by Anthropic.
 | `Schedule` | a prompt that starts a Session at fixed times |
 | `AgentsChat` | a room whose sessions send each other messages |
 
+Every field of these kinds, with type, default and allowed values, is in the
+[object reference](docs/reference/README.md).
+
 How a prompt travels:
 
 1. A client posts `{id, namespace, pool, text}` to `/v1/messages` of the API, or a `Webhook` or a

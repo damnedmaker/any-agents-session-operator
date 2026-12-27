@@ -38,6 +38,17 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.19.0
+
+New Sessions are named `<pool>-<10 random characters>` instead of `session-<uuid>`; a long pool
+name is cut so that the whole fits 52 characters. Existing Sessions keep their names and there is
+no migration.
+
+- Update whatever matches `session-*`: scripts, dashboards, globs over volume folders.
+- From an older version, upgrade to 0.19.0 first, which reads the stored names, and roll it out
+  to all replicas before you go on.
+- Do not roll back past 0.19.0.
+
 ## From 0.18.0
 
 Running Sessions go on. There is no migration and the wrapper protocol does not change. The

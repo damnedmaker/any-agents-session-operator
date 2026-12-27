@@ -315,7 +315,9 @@ spec:
     {{ .body.text }}
 ```
 
-- The message waits for the running turn; it does not interrupt it.
+- The message does not interrupt the running turn: it is read at the next tool boundary inside it,
+  or right after the turn if no tool call follows
+  ([more](api.md#messages-to-a-running-session)).
 - `key` and `reuse` go with `poolRef` only. Without `auth` anyone could write into any Session, so
   `auth` is required.
 - An event that lacks [what `session` or `id` needs](#reuse), or a result that is no name, is 400
@@ -436,7 +438,9 @@ goes to the living Session of the pool that has the key, whoever started it, els
 that has it. It has the same limits, and it is static text: nothing is filled in.
 
 - The living Session gets `followupPrompt`, else `startPrompt`, as a message of the lane `next`: in
-  the middle of a turn it waits for that turn. A new Session starts with `startPrompt`.
+  the middle of a turn it is read at the next tool boundary inside that turn, or right after the turn
+  if no tool call follows ([more](api.md#messages-to-a-running-session)). A new Session starts with
+  `startPrompt`.
 - `reuse: true` picks the Session too, so the CRD refuses it together with `key`.
 - `maxSessions` and `queueMissed` count only when a new Session is needed. A Session that waits for
   a slot is living: the event joins it. With `queueMissed: false` a run while the operator was down

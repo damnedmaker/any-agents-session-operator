@@ -174,6 +174,63 @@ without `Content-Length` counts as 2 MiB. One that does not fit gets 503 `too_ma
 send it again. A refusal is sent once the body, up to 2 MiB of it, was read.
 A read of the history that declares a body gets 400, after at most a second for that body.
 
+### Messages to a running session
+
+A message to a Session that works is typed into its Claude Code. It reaches Claude at the next tool
+boundary, inside the running turn. If no tool call follows, Claude reads it right after the turn, as
+a turn of its own. Claude Code 2.1.357, the version of the wrapper image, behaves like this.
+
+| `lane` | While a shell command runs | While Claude waits for the model's answer |
+|---|---|---|
+| `next` (default) | Read when the call ends. | The answer is finished first; the message is read at a tool boundary it leads to, or after the turn. |
+| `interrupt` | Handed over without waiting for the command. | The request is given up and made again with the message, in the same turn. Tested before any of the answer had arrived. |
+
+So that a message reaches it sooner, Claude Code may move a running shell command to the background.
+The command keeps running; if no turn runs when it ends, its end starts a turn with `source` `self`.
+Claude Code does this on both lanes; `next` left an 8 second command to finish in our run and moved
+ones of 20 seconds and more.
+
+Send the message while the Session runs a tool, then read its [events](#events), with `auth`, `api`
+and `name`, the name of the Session, as in [the first step](install.md#ask):
+
+```sh
+curl -sS -H @<(auth) -d '{"id":"note-1","namespace":"sessions","session":"'$name'","text":"also count them"}' $api/messages
+curl -sS -N -H @<(auth) "$api/events?namespace=sessions&session=$name"
+```
+
+Among the events, shortened:
+
+```
+agent.tool_use    turn_id turn-fe53f4618c06
+agent.tool_result turn_id turn-fe53f4618c06
+message.confirmed turn_id turn-fe53f4618c06
+message.delivered turn_id turn-fe53f4618c06
+turn.completed    turn_id turn-fe53f4618c06
+```
+
+`message.confirmed` says that Claude recorded the text; its `turn_id` is the turn the text was typed
+into. `message.delivered` names the turn that reads it, with `new_turn` when that is another one.
+`message_id` in these events is the operator's own id of the message, not the `id` you sent.
+
+A second message on the `next` lane waits at the operator, `pending`, until Claude has recorded the
+one before it, and is typed then. One on the `interrupt` lane does not wait.
+
+`POST /v1/sessions/{ns}/{name}/interrupt` stops the running turn:
+
+- A message typed into that turn and not yet read runs right after, as a new turn.
+- A message that started that turn and is not yet recorded is closed, `delivered` with `reason`
+  `interrupted`, and not sent again.
+- A `pending` message that was not typed yet is sent afterwards.
+
+Limits:
+
+- A message cannot answer a question or a permission prompt. Sessions run with permission prompts
+  bypassed and without the question and plan mode tools.
+- Text only: no images and no files.
+- A slash command or a [shell command](wrapper.md#shell-commands) sent to a running turn waits for
+  its end, on both lanes. It reports no result of its own: its message is `unconfirmed`, and what it
+  does shows as turns and `user.message` events that do not name it.
+
 ## Triggers
 
 `GET /v1/triggers?namespace=&kind=&name=&pool=&sessionUid=&run=&outcome=&since=&until=&limit=&after=`
@@ -426,12 +483,13 @@ One API copy serves at most 8 of the three reads at once; a further one gets 503
 | Starting prompt | The first message of its Session, with the guarantees of a message. |
 | Run of a Schedule | Once per planned time. |
 | Delivery of a Webhook | Taken once when the Webhook sets [`id`](triggers.md#reuse); without it, a sender that repeats it starts it twice. |
-| Message that is `pending` | Sent until Claude has recorded it. It stays `pending` until then; a pod that may have it is asked, the message is not typed twice. One typed during a long tool call waits for its end, and later messages wait behind it; the `interrupt` lane does not. |
+| Message that is `pending` | Sent until Claude has recorded it. It stays `pending` until then; a pod that may have it is asked, the message is not typed twice. One typed during a tool call is recorded when the call ends, and later messages wait behind it; the `interrupt` lane does not ([more](#messages-to-a-running-session)). |
 | Message that is `delivered` | Claude recorded it; a resumed conversation has it. If its run dies before the transcript is saved, it is `pending` again and runs again. |
 | Slash or shell command, as message or prompt | At most once. |
 
-A message that an interrupt stopped before Claude recorded it is `delivered` with `reason`
-`interrupted` and is not sent again.
+A message that started a turn which an interrupt stopped before Claude recorded it is `delivered`
+with `reason` `interrupted` and is not sent again. One typed into a running turn and not yet read
+runs after the interrupt, as a new turn.
 
 A slash command is never repeated. Custom commands, skills, `/compact` and `/clear` are
 `delivered` once recorded; others (`/cost`, `/model`) leave no record and are `unconfirmed`

@@ -49,6 +49,7 @@ type AuthModels struct {
 	Subagent ModelName `json:"subagent,omitempty"`
 }
 
+// AgentAuth is how Claude logs in.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=aau,categories=any-agents

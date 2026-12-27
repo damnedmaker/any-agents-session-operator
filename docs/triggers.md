@@ -2,7 +2,9 @@
 
 A Session starts from a message of the [API](api.md) or the [MCP server](mcp.md), from a
 `Webhook`, from a `Schedule`, from [`session_start`](chat.md#starting-a-session) with a room, or from a `Session`
-object made with `kubectl`.
+object made with `kubectl`. All fields:
+[Session](reference/session.md), [Webhook](reference/webhook.md),
+[Schedule](reference/schedule.md).
 
 - [Alive or ended](#alive-or-ended)
 - [What triggered a session](#what-triggered-a-session)

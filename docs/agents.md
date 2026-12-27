@@ -1,7 +1,8 @@
 # Agents
 
 An `Agent` describes its session pod with the names a Pod uses; its login is an
-[`AgentAuth`](login.md):
+[`AgentAuth`](login.md). Every field is in the
+[reference](reference/agent.md):
 
 ```yaml
 apiVersion: any-agents.io/v1alpha1

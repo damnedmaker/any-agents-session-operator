@@ -2,6 +2,8 @@
 
 Two things: the [servers a session uses](#servers-of-a-session), which you describe as objects, and
 the [MCP server for data](#mcp-server-for-data), which the operator serves itself.
+All fields: [AgentMcpServer](reference/agentmcpserver.md) and
+[AgentMcpServerToolOverride](reference/agentmcpservertooloverride.md).
 
 ## Servers of a session
 

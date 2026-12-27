@@ -56,6 +56,7 @@ type WebhookStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
+// Webhook is an address for events of a sender, which start Sessions or go to a living one.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=wh,categories=any-agents

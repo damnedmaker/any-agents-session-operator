@@ -80,6 +80,7 @@ type AgentMcpServerStatus struct {
 	ObservedGeneration int64        `json:"observedGeneration,omitempty"`
 }
 
+// AgentMcpServer is an MCP server, its login and extra headers.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=amcp,categories=any-agents
@@ -126,6 +127,7 @@ type McpToolOverrideStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
+// AgentMcpServerToolOverride is another name or description for one tool of a server.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=amto,categories=any-agents

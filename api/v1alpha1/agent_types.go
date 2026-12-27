@@ -110,6 +110,7 @@ type SelfCompaction struct {
 }
 
 type AgentSpec struct {
+	// Harness is the agent container.
 	Harness Harness `json:"harness"`
 	// AuthRef is the AgentAuth Claude logs in with.
 	AuthRef ObjectName `json:"authRef"`
@@ -180,6 +181,7 @@ type AgentSpec struct {
 	// +kubebuilder:validation:MaxItems=64
 	// +listType=set
 	McpToolOverrideRefs []ObjectName `json:"mcpToolOverrideRefs,omitempty"`
+	// EgressRefs are the AgentHttpEgresses of the Sessions of this Agent.
 	// +kubebuilder:validation:MaxItems=16
 	EgressRefs []ObjectName `json:"egressRefs,omitempty"`
 	// +optional
@@ -211,6 +213,7 @@ type AgentLogin struct {
 	Header string   `json:"header,omitempty"`
 }
 
+// Agent is what a session pod looks like, and its login, MCP servers and egress.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=aag,categories=any-agents

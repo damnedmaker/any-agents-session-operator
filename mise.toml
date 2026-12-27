@@ -64,11 +64,12 @@ description = "Build the wrapper image locally"
 run = "docker buildx build --platform linux/amd64 --load -f images/wrapper/Dockerfile -t aaso-wrapper:dev ."
 
 [tasks.generate]
-description = "Regenerate deepcopy, CRDs and RBAC"
+description = "Regenerate deepcopy, CRDs, RBAC and docs/reference"
 run = [
   "go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.23.0 object paths=./api/...",
   "go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.23.0 crd:maxDescLen=0,allowDangerousTypes=true paths=./api/... output:crd:dir=config/crd",
   "go run sigs.k8s.io/controller-tools/cmd/controller-gen@v0.23.0 rbac:roleName=any-agents-session-operator paths=./internal/controller/ paths=./internal/worker/ paths=./internal/schedule/ paths=./cmd/operator/ output:rbac:dir=config/rbac",
+  "go run ./scripts/crdref",
 ]
 
 # The phases of the nightly (test/nightly/run.sh); CLUSTER_KUBECONFIG names the kubeconfig of the

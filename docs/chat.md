@@ -1,7 +1,7 @@
 # Chat: sessions that message each other
 
 An `AgentsChat` is a room. Sessions that name it can see each other and send messages: to one
-session or to the whole room. The chat starts no Session. An agent starts one with the tool
+session or to the whole room. All fields: [AgentsChat](reference/agentschat.md). The chat starts no Session. An agent starts one with the tool
 [`session_start`](#starting-a-session) of the operator's MCP server, in a pool that names the room.
 [examples/chat.yaml](../examples/chat.yaml) has a planner that asks a pool of reviewers for a
 review and gets the answer as a message.

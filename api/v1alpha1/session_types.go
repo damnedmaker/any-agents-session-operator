@@ -41,7 +41,9 @@ type ObjectName string
 // +kubebuilder:validation:XValidation:rule="has(self.poolRef) == has(oldSelf.poolRef) && (!has(self.poolRef) || self.poolRef == oldSelf.poolRef)",message="poolRef is immutable"
 // +kubebuilder:validation:XValidation:rule="has(self.chatRefs) == has(oldSelf.chatRefs) && (!has(self.chatRefs) || self.chatRefs == oldSelf.chatRefs)",message="chatRefs is immutable"
 type SessionSpec struct {
+	// AgentRef is the Agent of the Session.
 	AgentRef ObjectName `json:"agentRef"`
+	// Prompt is the first message.
 	// +kubebuilder:validation:MaxLength=262144
 	Prompt string `json:"prompt,omitempty"`
 	// VolumeClaimTemplates are the volumes of this Session alone.
@@ -50,10 +52,13 @@ type SessionSpec struct {
 	// VolumeMounts are where the agent container has them.
 	// +kubebuilder:validation:MaxItems=16
 	VolumeMounts []corev1.VolumeMount `json:"volumeMounts,omitempty"`
+	// Priority orders the waiting Sessions: higher goes first.
 	Priority     int32                `json:"priority,omitempty"`
 	// +kubebuilder:validation:MaxProperties=64
 	Labels  map[string]LabelValue `json:"labels,omitempty"`
+	// PoolRef is the SessionPool of the Session.
 	PoolRef ObjectName            `json:"poolRef,omitempty"`
+	// Stop ends the Session.
 	Stop    bool                  `json:"stop,omitempty"`
 	// ChatRefs are the rooms the Session is in.
 	// +listType=map
@@ -81,10 +86,13 @@ const (
 
 type SessionStatus struct {
 	Phase           SessionPhase `json:"phase,omitempty"`
+	// Run counts the pods the Session has had.
 	Run             int32        `json:"run,omitempty"`
+	// JobName is the Job of the current run.
 	JobName         string       `json:"jobName,omitempty"`
 	PodIP           string       `json:"podIP,omitempty"`
 	ClaudeSessionID string       `json:"claudeSessionID,omitempty"`
+	// QueuePosition is the place in the queue while the Session waits.
 	QueuePosition   int32        `json:"queuePosition,omitempty"`
 	Unread          int32        `json:"unread,omitempty"`
 	LastActivity    *metav1.Time `json:"lastActivity,omitempty"`
@@ -99,6 +107,7 @@ type SessionStatus struct {
 	Restarts int32 `json:"restarts,omitempty"`
 }
 
+// Session is one conversation.
 // The name is at most 52 characters: it prefixes Job names, which end up in pod labels.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
@@ -124,12 +133,14 @@ type SessionList struct {
 
 // +kubebuilder:validation:XValidation:rule="!has(self.warmSessions) || self.warmSessions <= self.maxSessions",message="warmSessions must not be above maxSessions"
 type SessionPoolSpec struct {
+	// AgentRef is the Agent of the Sessions of the pool.
 	AgentRef ObjectName `json:"agentRef"`
 	// VolumeClaimTemplates and VolumeMounts are copied into the new Sessions of the pool.
 	// +kubebuilder:validation:MaxItems=16
 	VolumeClaimTemplates []VolumeClaimTemplate `json:"volumeClaimTemplates,omitempty"`
 	// +kubebuilder:validation:MaxItems=16
 	VolumeMounts []corev1.VolumeMount `json:"volumeMounts,omitempty"`
+	// MaxSessions is how many Sessions of the pool run at once.
 	// +kubebuilder:validation:Minimum=1
 	MaxSessions int32 `json:"maxSessions"`
 	// WarmSessions is how many empty Sessions the pool keeps ready for its next events.
@@ -171,7 +182,9 @@ type UsageThreshold struct {
 }
 
 type SessionPoolStatus struct {
+	// Queued counts the waiting messages.
 	Queued  int32 `json:"queued"`
+	// Running counts the running Sessions.
 	Running int32 `json:"running"`
 	// Warm counts the empty Sessions whose pod is up.
 	Warm int32 `json:"warm,omitempty"`
@@ -194,6 +207,7 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// SessionPool is an Agent, volumes and a limit of running sessions.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=spool,categories=any-agents

@@ -46,7 +46,7 @@ const (
 	// TurnCompleted: the Stop hook ended the turn (Text is the redacted final text).
 	TurnCompleted Type = "turn.completed"
 	// TurnFailed: the turn ended without a result (Reason: a fatal pattern, claude_exited,
-	// turn_max_duration or session_stopped).
+	// turn_max_duration, not_delivered or session_stopped).
 	TurnFailed Type = "turn.failed"
 	// TurnInterrupted: the turn was interrupted.
 	TurnInterrupted Type = "turn.interrupted"

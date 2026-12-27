@@ -138,7 +138,7 @@ and can be up to 5 s old.
 ## The tools
 
 The agent has them on the MCP server `session` inside the wrapper, with or without
-[`selfCommand`](../README.md#self-command-and-self-close). An Agent whose `claudeSettings` has
+[`selfCommand`](agents.md#self-command-and-self-close). An Agent whose `claudeSettings` has
 `allowedMcpServers` must allow the server `session`, on `127.0.0.1`. While a Session has a room,
 `session` is refused as a name in `mcpServerRefs`.
 

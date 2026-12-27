@@ -9,7 +9,7 @@ It needs Cilium: the network boundary of a session is a `CiliumNetworkPolicy`.
 ## Who reaches what
 
 - The network policies of the operator chart are off by default (`networkPolicy.enabled`).
-- Reading [History](../README.md#history) needs no login: whoever reaches the API port reads the
+- Reading [History](history.md) needs no login: whoever reaches the API port reads the
   prompts, answers and tool outputs of the finished runs of all pools. With the chart's policies
   off, that is every pod of the cluster. Turn them on and list the readers in
   `networkPolicy.apiIngressFrom`, or set `historyHours: 0` on the pools and
@@ -25,17 +25,17 @@ and there no method or path rule applies. List a host only if that is acceptable
 
 ## Isolation
 
-- gVisor is off by default. Without [`gVisor.enabled`](../README.md#gvisor) the agent container is
+- gVisor is off by default. Without [`gVisor.enabled`](gvisor.md) the agent container is
   the only boundary around what the agent runs: there is no gVisor or virtual machine underneath.
 - With it, the agent container runs with seccomp `Unconfined` and AppArmor `Unconfined`, so
   someone who breaks out of gVisor finds more of the kernel open than without gVisor
-  ([what it needs](../README.md#what-it-needs)).
+  ([what it needs](gvisor.md#what-it-needs)).
 
 ## Sessions, tokens and the MCP gateway
 
 - What a living Session uses cannot be deleted, but Kubernetes has no lock over two objects: a
   creation and a deletion within the same milliseconds can [both pass](references.md#what-is-locked).
-- One login of the [MCP server for data](../README.md#mcp-server-for-data) reads and deletes the data of
+- One login of the [MCP server for data](mcp.md#mcp-server-for-data) reads and deletes the data of
   all pools: there are no logins per pool there.
 - Tokens an egress rule or an `AgentAuth` injects are not renewed. A token that expires stays
   expired until someone updates its Secret. Only the logins of an `AgentMcpServer` with `oidc`

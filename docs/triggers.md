@@ -29,7 +29,7 @@ for every sender.
 Session is not idle while a turn, a message or background work runs. A changed value counts within
 30 seconds, also for running Sessions.
 
-**Self-close.** An agent with [`selfCommand`](../README.md#self-command-and-self-close) can end
+**Self-close.** An agent with [`selfCommand`](agents.md#self-command-and-self-close) can end
 its Session itself. Waiting messages are handled first; a new event starts a new Session.
 
 **A message and an ended Session.**

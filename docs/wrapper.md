@@ -102,7 +102,7 @@ dies in between it counts as `delivered` without having run.
 ## Self-commands
 
 `WRAPPER_SELF_COMMAND` is the list of allowed commands as JSON, `[]` for an empty one (see
-[the README](../README.md#self-command-and-self-close)). With it set, the wrapper serves an MCP
+[agents.md](agents.md#self-command-and-self-close)). With it set, the wrapper serves an MCP
 server `session` on a free port of `127.0.0.1` with the tools `self_command` and `self_close`
 (see also [the nudges](#nudges-to-compact), which give `self_command` without it).
 The same server has the [chat tools](#chat-tools).
@@ -125,7 +125,7 @@ compaction after its turn: `session.compacted` carries the `turn_id` of the turn
 
 `WRAPPER_SELF_COMPACTION` is JSON with `minTokens`, `idleAfter`, `urgentIdleAfter` (both in
 nanoseconds), `maxTokens` and `repeatTokens` (see
-[the README](../README.md#self-compaction)). With it set, the wrapper checks every minute, types
+[agents.md](agents.md#self-compaction)). With it set, the wrapper checks every minute, types
 the nudge that is due with a message id `aaso:nudge:<random>` and the source `nudge`, and
 publishes `session.nudged`. The server `session` then has `self_command`, which allows `/compact`
 with a text on top of `WRAPPER_SELF_COMMAND`, and the settings of claude get
@@ -212,7 +212,7 @@ until 1s has passed since the last event, so that the report of the last answer 
 | 4 | `start_timeout` | no `/v1/start` within `WRAPPER_START_TIMEOUT` (15m, `0` waits for ever) |
 | 5 | `interrupted` | SIGTERM cut a running turn or a message short |
 
-With [gVisor](../README.md#gvisor), 128 is the launcher's: gVisor did not start (no events).
+With [gVisor](gvisor.md), 128 is the launcher's: gVisor did not start (no events).
 
 A turn may run as long as it likes unless `WRAPPER_TURN_MAX` (a duration, default `0`: off) says
 otherwise.

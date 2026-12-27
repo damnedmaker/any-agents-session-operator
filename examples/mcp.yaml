@@ -1,6 +1,6 @@
 # An MCP server with a token, on top of quickstart.yaml. The token stays in the Secret my-mcp of
 # the Session namespace: the MCP gateway reads it and adds the header, the session pod never sees
-# it. A network policy of the server has to admit the gateway (README.md, "MCP servers"). Set the
+# it. A network policy of the server has to admit the gateway (docs/mcp.md, "Servers of a session"). Set the
 # wrapper image as in quickstart.yaml.
 apiVersion: any-agents.io/v1alpha1
 kind: AgentMcpServer

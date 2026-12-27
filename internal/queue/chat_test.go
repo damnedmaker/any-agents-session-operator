@@ -382,10 +382,10 @@ func TestLiving(t *testing.T) {
 		t.Fatalf("a message to a warm one: %v", err)
 	}
 
-	want := []Living{
+	want := []Living{ // by name: that of the waiting one starts with its pool, "a-"
+		{Ref: waiting, Pool: "a"},
 		{Ref: SessionRef{"ns", "busy"}, UID: "uid-busy", Pool: "b", Working: true},
 		{Ref: SessionRef{"ns", "quiet"}, UID: "uid-quiet", Pool: "b"},
-		{Ref: waiting, Pool: "a"},
 	}
 	if got := must(q.Living(ctx, "ns"))(t); !slices.Equal(got, want) {
 		t.Fatalf("living %+v", got)

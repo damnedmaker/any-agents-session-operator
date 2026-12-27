@@ -4,18 +4,49 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 func keyed(p PoolRef, id, key, prompt string) Event {
 	return Event{
 		Pool: p, DedupID: id, Key: key, Prompt: prompt, Followup: "more " + prompt,
 		Trigger: Trigger{Kind: "webhook", Name: "hook", ID: id, From: "someone"},
+	}
+}
+
+// named tells whether name is one of a new Session of the pool.
+func named(pool, name string) bool {
+	suffix, ok := strings.CutPrefix(name, pool+"-")
+	return ok && regexp.MustCompile(`^[a-z0-9]{10}$`).MatchString(suffix)
+}
+
+func TestSessionName(t *testing.T) {
+	long := strings.Repeat("p", 40)
+	seen := map[string]bool{}
+	for pool, prefix := range map[string]string{
+		"a":                      "a",
+		"9.b-c":                  "9.b-c",
+		long + "q":               long + "q", // 41 characters still fit
+		long + "qr":              long + "q",
+		long + "-r":              long,
+		long + ".r":              long,
+		strings.Repeat("a-", 80): strings.Repeat("a-", 20) + "a",
+	} {
+		for range 100 {
+			name := sessionName(pool)
+			if len(name) > 52 || len(validation.IsDNS1123Subdomain(name)) > 0 || !named(prefix, name) || seen[name] {
+				t.Fatalf("pool %q: %q", pool, name)
+			}
+			seen[name] = true
+		}
 	}
 }
 
@@ -32,7 +63,7 @@ func TestStoreByKey(t *testing.T) {
 	q, _ := newQueue(t)
 	ctx := t.Context()
 	first := store(t, q, keyed(poolA, "1", "k", "one"))
-	if first.Outcome != OutcomeStarted || first.Session.Name != "session-"+first.Item.ID.String() || first.Item.Session.Name != "" {
+	if first.Outcome != OutcomeStarted || !named(poolA.Name, first.Session.Name) || first.Item.Session.Name != "" {
 		t.Fatalf("first %+v", first)
 	}
 	second := store(t, q, keyed(poolA, "2", "k", "two"))

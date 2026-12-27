@@ -1166,6 +1166,7 @@ func (w *world) enqueue(p queue.PoolRef, prompt string) queue.Item {
 	stored, err := w.queue.Store(context.Background(), queue.Event{Pool: p, Prompt: prompt, DedupID: prompt})
 	must(w.t, err)
 	item := stored.Item
+	item.Session = stored.Session // the item names it only once claimed
 	if stored.Duplicate {
 		w.t.Fatalf("%s: not created", prompt)
 	}
@@ -1185,7 +1186,7 @@ func (w *world) row(s *v1alpha1.Session) {
 }
 
 // name of the Session of an event.
-func name(i queue.Item) string { return "session-" + i.ID.String() }
+func name(i queue.Item) string { return i.Session.Name }
 
 func (w *world) session(name string) v1alpha1.SessionStatus {
 	var s v1alpha1.Session

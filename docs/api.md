@@ -191,7 +191,7 @@ that a Schedule made up stands at its planned time. `limit` (1 to 200, default 5
 {"id": "0192f0c1-...",
  "trigger": {"kind": "webhook", "name": "github-issues", "id": "0192f0c1-...", "from": "", "at": "..."},
  "namespace": "sessions", "outcome": "started", "reason": "",
- "pool": "triage", "session": "session-...", "sessionUid": "...", "run": 1, "eraseAt": "..."}
+ "pool": "triage", "session": "triage-4k2q7mzt5b", "sessionUid": "...", "run": 1, "eraseAt": "..."}
 ```
 
 `sessionUid` and `run` are what `/v1/history/{uid}/{run}` takes. While a new Session waits for a

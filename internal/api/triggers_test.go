@@ -39,7 +39,7 @@ func TestMessagesByKey(t *testing.T) {
 	}
 	joined := h.want(202, "pool-a", "POST", messagesURL, keyed("2"))
 	name, _ := joined["session"].(string)
-	if _, ok := joined["item"]; ok || name != "session-"+first["item"].(string) || joined["state"] != "pending" ||
+	if _, ok := joined["item"]; ok || !strings.HasPrefix(name, "a-") || joined["state"] != "pending" ||
 		joined["position"] != 1.0 || joined["trigger"] == nil || joined["trigger"] == first["trigger"] {
 		t.Fatalf("joined: %v", joined)
 	}

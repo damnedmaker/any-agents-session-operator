@@ -223,7 +223,7 @@ func TestPrometheusSeesExactTotals(t *testing.T) {
 		Spec: v1alpha1.SessionPoolSpec{AgentRef: "a", MaxSessions: 1}}))
 	stored, err := store.Store(ctx, queue.Event{Pool: queue.PoolRef{Namespace: ns, Name: "p"}, Prompt: "work", DedupID: "e1"})
 	check(t, err)
-	name := "session-" + stored.Item.ID.String()
+	name := stored.Session.Name
 	var session v1alpha1.Session
 	phase := func() v1alpha1.SessionPhase {
 		_ = k8s.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, &session)

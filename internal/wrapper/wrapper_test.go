@@ -299,6 +299,24 @@ func TestSameMessageIDStartsOneTurn(t *testing.T) {
 	}
 }
 
+func TestAnOpeningMessageClaudeNeverTookIsDropped(t *testing.T) {
+	g := newRig(t, `{"boot": {"min_seconds": 0.1}, "turns": [{"match": "open", "swallow": true}]}`,
+		func(c *Config) { c.Timings.QueuedWait, c.Timings.FirstPromptWait = time.Second, time.Second })
+	ev := g.events("")
+	g.start("open the work")
+	dropped := ev.wait(t, "dropped", typed("message.dropped"))
+	if dropped.Data["message_id"] != "prompt" || dropped.Data["reason"] != "not_delivered" {
+		t.Fatalf("dropped = %v", dropped.Data)
+	}
+	if state := g.messageState("prompt"); state != "dropped" {
+		t.Fatalf("state = %v", state)
+	}
+	if code, out := g.message("prompt.1", "open the work"); code != 202 || out["disposition"] != "started" {
+		t.Fatalf("again = %d %v", code, out)
+	}
+	ev.wait(t, "completed", typed("turn.completed"))
+}
+
 func TestMessageDuringATurnIsDeliveredIntoIt(t *testing.T) {
 	g := newRig(t, `{"boot": {"min_seconds": 0.1}, "turns": [{"match": "^/cost", "local": true, "panel": true},
 		{"match": "slow", "steps": [{"sleep": 1.5}, {"tool": "Bash", "result": "ok"}, {"text": "slow done"}]}]}`)

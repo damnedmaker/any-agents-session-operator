@@ -5,7 +5,7 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 image=$1 bin=$(cd "$2" && pwd)
-base=${BASE_IMAGE:-golang:1.27.4-bookworm} # needs bash and dmesg
+base=${BASE_IMAGE:-golang:1.27.5-bookworm} # needs bash and dmesg
 name=aaso-gvisor-test-$$ tmp=$(mktemp -d) failed=0
 trap 'docker rm -f "$name" >/dev/null 2>&1; rm -rf "$tmp"' EXIT
 

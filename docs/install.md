@@ -8,7 +8,7 @@ ObjectBucketClaim). The account that installs needs the right on `validatingwebh
 [docs/references.md](references.md#installing).
 
 The images (`ghcr.io/szymonrychu/any-agents-session-operator`,
-`ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](../README.md#gvisor),
+`ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](gvisor.md),
 `ghcr.io/szymonrychu/any-agents-session-gvisor`, `0.18.1`) and the chart
 (`oci://ghcr.io/szymonrychu/charts/any-agents-session-operator`, same version) are published by
 the release. To run your own build, make the images from `images/`.

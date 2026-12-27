@@ -273,8 +273,8 @@ fields are there only when they say something:
 | `session.dead` | `reason` |
 | `session.trimmed` | `reason`, `bytes` cut off an uploaded transcript, `claude_session_id` |
 | `session.compacted` | `text`, the summary that replaced the conversation |
-| `session.nudged` | `reason` (`idle`, `urgent_idle`, `size`), `context_tokens`, `turn_id`: the wrapper asked the agent to [compact](../README.md#self-compaction) |
-| `session.close_requested` | `text`, the explanation the agent gave with [`self_close`](../README.md#self-command-and-self-close) |
+| `session.nudged` | `reason` (`idle`, `urgent_idle`, `size`), `context_tokens`, `turn_id`: the wrapper asked the agent to [compact](agents.md#self-compaction) |
+| `session.close_requested` | `text`, the explanation the agent gave with [`self_close`](agents.md#self-command-and-self-close) |
 | `hook.finished` | `phase` (`start`, `resume`, `stop`), `hook`, `text`, `is_error`, `reason`, `duration_ms` |
 | `turn.started` | `turn_id`, `source` (`user`, `self`: Claude started it, or it is a self-command or the message after it, `nudge`), `text` for a slash command only |
 | `turn.completed` | `turn_id`, `text` (the answer), `duration_ms` |
@@ -327,23 +327,9 @@ a child can show before the call that started it.
 
 ## History
 
-A finished run stays readable for the `historyHours` of its pool, counted from its end, also
-when its Session is gone. The hours are fixed when the run ends: a later change of the pool does
-not move it. A Session without a pool has the hours of `--default-history-hours`. With 0 hours,
-and for a run that ends after its pool was deleted, there is no history. A run whose time is
-over is gone from every read of the history at once. Its data is erased within the next hour if
-its Session is gone; while the Session exists only the entry in the history goes, and its events
-stay readable at `/v1/events` with a token. A run in progress is not listed. A run that never
-started (`boot_failed`, `never_started`) is listed too, with little or no content. A Session that
-was removed from the queue or stopped before its first try has no run.
-
-Reading needs no token; who can reach the API port can read
-(see [README](../README.md#history)).
-
-Deleting a Session (`DELETE /v1/sessions/{ns}/{name}` or `kubectl delete`) erases all its runs.
-The end of a Session does not, a stop included. `DELETE /v1/history/{uid}/{run}` erases one run of
-a Session that is gone. After a `DELETE` of a running Session its earlier runs stay readable until
-its pod is gone.
+Finished runs stay readable here, also when their Session is gone. Reading needs no token. How
+long a run stays, when it is erased and who should reach the port are in
+[history.md](history.md).
 
 ### The list
 

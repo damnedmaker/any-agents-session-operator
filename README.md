@@ -22,6 +22,9 @@ This project is not made, endorsed or supported by Anthropic.
 | `Schedule` | a prompt that starts a Session at fixed times |
 | `AgentsChat` | a room whose sessions send each other messages |
 
+Every field of these kinds, with type, default and allowed values, is in the
+[object reference](docs/reference/README.md).
+
 How a prompt travels:
 
 1. A client posts `{id, namespace, pool, text}` to `/v1/messages` of the API, or a `Webhook` or a
@@ -32,7 +35,7 @@ How a prompt travels:
 4. The transcript is saved to S3 while the session runs. A run that is cut, for example by a lost
    node, is continued by the operator.
 5. A Session that is idle for `idleTimeout` (default 1h) or stopped, or that
-   [closed itself](#self-command-and-self-close), has ended. It takes no more messages, and its object and volumes are deleted. Its history stays.
+   [closed itself](docs/agents.md#self-command-and-self-close), has ended. It takes no more messages, and its object and volumes are deleted. Its history stays.
 
 **Do not keep a `Session` in GitOps.** Its object vanishes at the end, and a tool that keeps the
 cluster equal to git makes it again and runs the work again, for ever. Use a `Schedule`, a
@@ -48,7 +51,8 @@ be deleted: see [docs/references.md](docs/references.md).
 Alpha. It needs Cilium. The chart's network policies are off by default, reading
 [History](#history) needs no login, and [gVisor](#gvisor) is off by default. An agent can reach
 a listed host directly, where the `methods` and `paths` of an egress rule do not apply. Read
-[docs/limits.md](docs/limits.md) before you install.
+[docs/limits.md](docs/limits.md) before you install, then [how agents are
+kept from secrets](docs/secrets.md) and the [hardening checklist](docs/hardening.md).
 
 ## Install
 
@@ -162,71 +166,10 @@ A pool with `maxUsageThreshold` starts no new Session once its login has used th
 
 ## MCP servers
 
-A session pod reaches no MCP server itself. Claude gets one address of the MCP gateway per
-server its Agent links, the sidecar adds a key that names the session and its run, and the
-gateway applies the Agent's tool lists and overrides, adds the server's login and forwards the
-call. The URL, the login and the extra headers of a server never reach the pod.
-
-```yaml
-apiVersion: any-agents.io/v1alpha1
-kind: AgentMcpServer
-metadata: {name: tickets}
-spec:
-  url: http://tickets.tools.svc.cluster.local:8080/mcp
-  auth:                       # absent: no login; else exactly one of token, userPassword, oidc
-    oidc:
-      grant: ClientCredentials          # or RefreshToken
-      tokenURL: https://auth.example.com/token
-      clientID: my-client
-      clientSecretRef: {name: tickets, key: clientSecret}
-      # refreshTokenRef: {name: tickets, key: refresh}   # RefreshToken only
-      scopes: [openid]
-  headers:                    # extra headers, value or secretRef
-    - {name: X-Client, value: sessions}
-  sessionHeaders: false       # true: the server is told which Session calls (X-Aaso- headers)
----
-apiVersion: any-agents.io/v1alpha1
-kind: AgentMcpServerToolOverride
-metadata: {name: careful-close}
-spec:
-  mcpServerRef: tickets
-  tool: close_ticket          # the server's name
-  name: close_after_review    # optional
-  description: "Closes a ticket. Ask the owner first."   # optional
----
-apiVersion: any-agents.io/v1alpha1
-kind: Agent
-metadata: {name: support}
-spec:
-  harness: {image: "ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.1"}
-  mcpServerRefs:
-    - name: tickets
-      allowedTools: [list_tickets, close_ticket]
-  authRef: claude
-  mcpToolOverrideRefs: [careful-close]
-```
-
-- **Tool lists.** Without `allowedTools` every tool is allowed, with an empty one none, and
-  `deniedTools` always wins. Names are full names, the server's own, as in
-  `status.tools` of the `AgentMcpServer`, so a rename never changes what is allowed. A changed
-  list applies at once, also to running sessions. A newly linked server appears at a session's
-  next run.
-- **Overrides** are per Agent. The agent sees and calls the new name, and the old one stops
-  working for it. Only name and description can be replaced.
-- **Discovery.** The gateway reads the tools of each server when it is created or changed and
-  every 10 minutes, and writes them to its status. If a server does not answer, the last good
-  list stays and a condition says why.
-- **Logins.** `token` is sent as `Authorization: Bearer`, `userPassword` as HTTP Basic. With
-  `oidc` the gateway gets access tokens and renews them before they expire. For the grant
-  `RefreshToken`, put the first refresh token into the Secret by hand; there is no login page.
-  The gateway keeps the newest one in a Secret `<server>-mcp-oauth` of its own, and a new value
-  in your Secret replaces it. Without a token a call is refused.
-- A Service of the cluster must be in one of `namespaces` or `serviceNamespaces`.
-
-A network policy of an MCP server has to admit the gateway's pods: those of the release
-namespace with the labels `app.kubernetes.io/name: any-agents-session-operator`,
-`app.kubernetes.io/instance: <release>` and `app.kubernetes.io/component: mcp-gateway`. Session
-pods need no admission there.
+A session pod reaches no MCP server itself: it goes through the MCP gateway, which holds the
+logins and applies the Agent's tool lists. The API can also serve sessions, history and messages
+as MCP tools; that server is off by default, and a valid login to it opens every tool and every
+pool, deleting included. See [docs/mcp.md](docs/mcp.md).
 
 ## Wrapper
 
@@ -235,415 +178,36 @@ Each session pod runs a wrapper that drives Claude Code and serves it to the ope
 
 ## Login
 
-Every `Agent` names an `AgentAuth` of its namespace in `authRef`, with exactly one of
-`subscription`, `apiKey` and `endpoint`:
-
-```yaml
-apiVersion: any-agents.io/v1alpha1
-kind: AgentAuth
-metadata: {name: claude}
-spec:
-  subscription:               # the token of `claude setup-token`
-    secretKeyRef: {name: claude-login, key: token}
----
-apiVersion: any-agents.io/v1alpha1
-kind: AgentAuth
-metadata: {name: api-key}
-spec:
-  apiKey:                     # an Anthropic API key
-    secretKeyRef: {name: anthropic-key, key: token}
----
-apiVersion: any-agents.io/v1alpha1
-kind: AgentAuth
-metadata: {name: own}
-spec:
-  endpoint:                   # your own server
-    url: http://llm.ai.svc:4000
-    header: Authorization     # default, sent as a bearer token; or x-api-key
-    secretKeyRef: {name: llm, key: token}   # optional
-    models:                   # optional
-      default: team/large
-      opus: team/large
-      sonnet: team/medium
-      haiku: team/small
-      subagent: team/medium
-```
-
-The operator makes the egress rule of the login: `POST` to `/v1/messages` and `/v1/messages/*` of
-`api.anthropic.com`, or of the endpoint under the path of its URL. No other path of the login host
-can be reached through the sidecar, and so with the credential, and an own `AgentHttpEgress` rule
-for its host and port is refused. The agent sees a placeholder, and the sidecar puts the value of
-the Secret in. An agent can still spend the credential through the allowed host. `status.login` of
-the `Agent` shows the rule. A missing Secret shows on the `Session` when it starts.
-
-An own endpoint:
-
-- It must speak the Anthropic Messages format. Anthropic does not support other models, and they
-  can break features of Claude Code.
-- Set all five models: Claude also uses the smaller ones, and an unset name asks your endpoint
-  for a Claude model. There is no field for the alias `fable`. `subagent` is a default that an
-  agent definition or Claude's own choice overrides. The suffix `[1m]` asks Claude Code for the
-  long context and is not sent.
-- Its host is a DNS name with a dot. A Service needs its namespace in `serviceNamespaces` or
-  `namespaces`, and its network policy must admit the session pods.
-- Over `http` the credential crosses the network unencrypted.
-- A private CA goes in with `proxy.envs` and `proxy.volumeMounts` of the `Agent`.
-- Without `secretKeyRef` nothing is put in, and the placeholder reaches the endpoint.
-
-With `monitorUsage: true` the operator counts what a subscription or an API key has used. It does
-not work with `endpoint`. See [docs/usage.md](docs/usage.md).
-
-The login comes only from the `AgentAuth`; a `.claude/settings.json` of a cloned project cannot
-change it. So these are refused in `envs` and in `claudeSettings.env`:
-
-- `ANTHROPIC_*`, except `ANTHROPIC_BETAS` and names ending in `_SUPPORTED_CAPABILITIES`
-- `CLAUDE_CODE_USE_*`, except `CLAUDE_CODE_USE_POWERSHELL_TOOL`
-- `CLAUDE_CODE_OAUTH_*`, `CLAUDE_CODE_SUBAGENT_MODEL*`, `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`,
-  `CLAUDE_CODE_EXTRA_BODY`
-
-The variables that lead the agent through the sidecar are refused there too: the proxy, no-proxy
-and CA variables of the operator. A cloned project can still change which model is asked, for
-example with `CLAUDE_CODE_EXTRA_BODY` or `availableModels`, but not the login.
-
-And these in `claudeSettings`: `apiKeyHelper`, `customHeadersHelper`, `policyHelper` and
-`forceLogin*`. With `endpoint.models` also `modelOverrides`, `availableModels` and
-`deniedModels`; with `models.default` also `model`. While the login is monitored also `statusLine`.
+Every `Agent` names an `AgentAuth` in `authRef`: a subscription token, an API key or an endpoint of
+your own. The agent sees a placeholder, and the sidecar puts the value of the Secret in. An agent
+can still spend the credential through the allowed host. See [docs/login.md](docs/login.md).
 
 ## Agents
 
-An `Agent` describes its session pod with the names a Pod uses:
-
-```yaml
-apiVersion: any-agents.io/v1alpha1
-kind: Agent
-metadata: {name: builder}
-spec:
-  authRef: claude               # required, an AgentAuth; see Login
-  harness:                      # the agent container; image is required
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.1
-    resources: {requests: {cpu: "1", memory: 2Gi}}
-    # securityContext: {...}
-  envs:
-    - {name: GIT_AUTHOR_NAME, value: sessions}
-  volumes: [{name: cache, emptyDir: {}}]
-  volumeMounts: [{name: cache, mountPath: /cache}]
-  proxy:                        # the sidecar: image, resources, securityContext, envs, volumeMounts
-    resources: {limits: {memory: 512Mi}}
-  initContainers:
-    - {name: fetch, image: busybox, command: ["true"]}
-  sidecarContainers:
-    - {name: redis, image: redis, ports: [{containerPort: 6379}]}
-  startHooks:
-    - {name: clone, shell: "git clone https://example.com/project.git ."}
-  resumeHooks:
-    - name: update
-      configMapRef: {name: my-hooks, key: update.sh}
-  stopHooks:
-    - {name: push, shell: "git push"}
-  stopMessage: Commit your work and write a short handover.
-  terminationGracePeriodSeconds: 300
-```
-
-Also read as in a Pod: `securityContext`, `nodeSelector`, `tolerations`, `affinity`,
-`topologySpreadConstraints`, `imagePullSecrets`, `priorityClassName`, `serviceAccountName`,
-`schedulerName`, `runtimeClassName`, `labels` and `annotations`. `gVisor` runs the agent
-container inside [gVisor](#gvisor).
-
-- **Proxy.** `proxy.image` wins over the operator's `--proxy-image`. Own `envs` and
-  `volumeMounts` are added. Its user, group, capabilities and privilege escalation are the
-  operator's, and a mount may not cover its configuration, CA or tokens.
-- **Own containers.** `initContainers` and `sidecarContainers` are copied into the pod without
-  any check, after the proxy and in that order; sidecars get `restartPolicy: Always`. They are
-  as trusted as whoever writes the `Agent`: they can read the pod's tokens, use its network and
-  reach the wrapper API. The operator sets nothing for them, so they must set `HTTPS_PROXY`
-  (`http://127.0.0.1:3128`) and the CA (`ca.crt` of the volume `ca-cert`) themselves. They may mount
-  a [volume claim template](#volumes-of-a-session) of the Session by its name. A Session without that
-  template fails.
-- **Hooks.** At most 16 per list and 512 KiB of `shell` per Agent; each has exactly one of
-  `shell` and `configMapRef`, and runs in list order. A `shell` without a shebang runs with
-  `/bin/sh`.
-- **Idle end.** `idleTimeout` (default `1h`, `0` never) is how long Claude may be idle before the
-  Session [ends](docs/triggers.md#alive-or-ended).
-- **Stopping.** `stopMessage` (at most 16 KiB, no slash or shell command) is typed to Claude when the
-  pod is told to stop, and `stopHooks` run within `terminationGracePeriodSeconds` (default
-  180, at least 30). On a hard kill or the loss of the node, nothing runs.
-
-Of how its agent container is isolated, an Agent can change only `runtimeClassName` and
-[`gVisor`](#gvisor). Its `annotations` must start with
-`prometheus.io/`, `checksum/`, `cluster-autoscaler.kubernetes.io/` or `karpenter.sh/`
-(others select AppArmor and seccomp profiles, extra networks or injected sidecars), projected
-service account tokens are refused, and so are environment variables that override the proxy
-or the CA of the operator. An `AgentHttpEgress` rule injects a credential over `http` only
-towards a Service of the cluster.
-
-### Self-command and self-close
-
-An agent can get two tools for its own session, from an MCP server `session` inside the
-wrapper: to run an allowed `/command` in it and go on with its task, and to end it when nothing
-is left to do. Off by default, apart from `/compact` with a text, which
-[self-compaction](#self-compaction) allows. [examples/self-command.yaml](examples/self-command.yaml) has one
-Agent.
-
-```yaml
-kind: Agent
-spec:
-  selfCommand:
-    enabled: true           # default false
-    allowedCommands:        # this is the default
-      - compact *           # any text after it
-      - reload-plugins      # exactly this
-      - reload-skills
-      - self-close          # not a Claude command: allows the tool self_close
-```
-
-- **The list.** `name` allows the bare command, `name *` also any text after it; names are
-  written without `/` and compared exactly. Your list replaces the default. Without `self-close`
-  in it, `self_close` is refused; with an empty list every call is refused. `/exit`, `/quit`,
-  `/login` and `/logout` are refused even when listed.
-- **`self_command`** takes `command`, for example `/compact keep the ticket number`, and
-  optionally `next`. The command runs when the current reply is over, as a turn of its own.
-  Then `next` is typed, or `The command ran. Go on with your task.`, also after a command that
-  failed. `next` is a message: a command is refused there. Several commands run in order,
-  followed by one message, the last `next` given.
-- **Messages** from outside that arrive meanwhile wait, on both lanes, and come after that. One
-  typed into the reply before the call runs before the command.
-- **`self_close`** takes an `explanation`. The reply is finished, waiting messages are handled,
-  and the Session ends at once, also with `idleTimeout: 0`. Background work is ended too. The
-  `stopHooks` run with `AASO_STOP_REASON=self_close`; `stopMessage` is not typed. A new event
-  starts a new Session. The history shows the reason `self_closed`, with the first 4096
-  characters of the explanation as `message`.
-- An interrupt drops waiting commands and the wish to close, but only while a turn runs. Otherwise
-  it is refused with 409 `no_turn` and drops nothing.
-- A changed list applies when the next pod of a session starts.
-- While `enabled` is true, or the Session has a [room](#chat), `session` is refused as a name in
-  `mcpServerRefs`.
-- An Agent whose `claudeSettings` has `allowedMcpServers` must allow the server `session`, on
-  `127.0.0.1`.
-
-What you have to know:
-
-- The list is a guide, not a wall: an agent with a shell can reach the wrapper's port in its own
-  pod and type any command there.
-- A command that opens a panel or asks a question can swallow messages. The wrapper closes these
-  with ESC after 10 s, so that nothing is chosen: `/cost`, `/usage`, `/status`, `/help`,
-  `/tasks`, `/skills`, `/mcp`, `/memory`, `/permissions`, `/hooks`, `/plugin`, `/add-dir`,
-  `/effort`, `/model` (also with a name) and `/autocompact` without a value.
-- `/config` must not be on the list: the ESC does not close it, the next message is lost as key
-  presses, and in the test they switched auto-compact off.
-- `/reload-plugins` changes no MCP tools without `--force`, which needs `reload-plugins *`.
-- `compact *` in a loop keeps a session going for ever. There is no limit.
-- `skill *`, for a skill of your own, also allows more skills in the text behind it.
-- `effort`, `config` and `autocompact` change the settings of the session. With
-  [self-compaction](#self-compaction) on, `autocompact` changes no window: the one of its settings
-  wins.
-- After `self_close` the conversation cannot be continued.
-
-### Self-compaction
-
-A session with a large context is slow and dear, and the agent knows best when to compact and what
-to keep. So the wrapper asks it, by typing a short message into its session. On by default.
-
-```yaml
-kind: Agent
-spec:
-  selfCompaction:
-    enabled: true             # default true
-    minTokens: 200000         # no nudge up to here; at or below it the rules start anew
-    idleAfter: 15m            # asked after this idle time
-    urgentIdleAfter: 45m      # told after this idle time
-    maxTokens: 400000         # above this it is asked also in a running turn
-    repeatTokens: 50000       # the same nudge again only after this much more context
-```
-
-- **The context** is the input, cache read, cache creation and output tokens of the last answer of
-  the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
-  unknown until the next answer, and nothing is sent.
-- **One check a minute,** one nudge at a time. None while a message is being typed or waits, a
-  self-command waits, a question is open or the session is ending.
-- **The agent decides.** It compacts with [`self_command`](#self-command-and-self-close)
-  `/compact <what to keep>`, which is allowed here also without `selfCommand`; every other command
-  still needs it. A nudge that is ignored forces nothing.
-- **Nothing more is typed** after the compaction when the nudge alone started the turn and the
-  agent gave no `next`. In a running task the agent goes on as usual.
-- **The idle end does not move:** a nudge, its answer and its `/compact` do not count for
-  `idleTimeout`. An `idleTimeout` below `idleAfter` or `urgentIdleAfter` ends the session before
-  that nudge.
-- "Cache expiring" after 45 minutes is true for a subscription. With an API key the cache lasts
-  5 minutes unless the Claude setting `promptCacheTtl` is `1h`.
-- **Auto-compaction** stays on as a safety net, with a window of 1M (capped at the model's own),
-  and idle compaction is off. `autoCompactEnabled`, `autoCompactWindow` and `idleCompaction` in
-  `claudeSettings` of the Agent win.
-- Each nudge costs one turn on the full context. The history shows it as `session.nudged` and as a
-  `user.message` of source `nudge`.
-- While it is on and `selfCommand` is off, an MCP server named `session` in `mcpServerRefs` takes
-  the place of the wrapper's: there are no nudges, and the Agent's `Accepted` condition says so.
-- A change applies when the next pod of a session starts.
+An `Agent` describes its session pod with the names a Pod uses: image, resources, environment,
+containers and hooks. Its own init and sidecar containers are not checked and can read the pod's
+tokens. See [docs/agents.md](docs/agents.md), also for how an agent
+[runs commands in its own session or ends it](docs/agents.md#self-command-and-self-close) and for
+[self-compaction](docs/agents.md#self-compaction), which is on by default.
 
 ## Chat
 
 Sessions that name the same `AgentsChat` see each other and send each other messages: to one
 session, or to the whole room if the sender may. A new Session is started with `session_start` of
-the [MCP server](#mcp-server-for-data). Off by default: `chat.enabled` of the chart. [docs/chat.md](docs/chat.md) says how, and what you have
+the [MCP server](docs/mcp.md#mcp-server-for-data). Off by default: `chat.enabled` of the chart. [docs/chat.md](docs/chat.md) says how, and what you have
 to know before you turn it on. [examples/chat.yaml](examples/chat.yaml) has a planner and a
 pool of reviewers.
 
 ## gVisor
 
-One switch runs the agent container, so the wrapper, Claude and all their commands, inside
-[gVisor](https://gvisor.dev): a second, small kernel between them and the kernel of the node.
-Nothing is installed on the nodes. [examples/gvisor.yaml](examples/gvisor.yaml) has one Agent.
-
-```yaml
-kind: Agent
-spec:
-  gVisor:
-    enabled: true        # default false
-    # image: ...         # another gVisor version; default: the operator's
-```
-
-- The default image is the chart's `controller.gvisorImage`.
-- A changed value applies when the next pod of a session starts.
-- `gVisor.enabled` together with `runtimeClassName` or `securityContext.supplementalGroups` is
-  refused.
-- `gVisor.image` is trusted code: its launcher runs outside the sandbox, in the agent container
-  without seccomp and AppArmor.
-- Only the agent container runs in gVisor. The proxy and your own init containers and sidecars
-  stay ordinary containers beside it. The files and processes of the proxy, with the
-  credentials, are not visible from inside.
-- The memory limit of each container counts as before.
-- gVisor uses the pod's own network (host mode): loopback and the Cilium policy work as before.
-  Network calls use the pod's Linux network code instead of gVisor's own, so the isolation is
-  somewhat weaker there.
-- The agent container starts `/usr/bin/tini -- /usr/local/bin/wrapper`. The entrypoint of an own
-  harness image is not used. No volume may be mounted at or below `/aaso`.
-- `/tmp` of the harness image has to be a real folder, not a link.
-
-gVisor makes it much harder to break out of the pod. It does not stop an agent from spending the
-credential through the allowed host, or from sending data out through allowed hosts.
-
-### What it needs
-
-Image volumes: Kubernetes 1.35 or newer, and containerd 2.1 or newer. And:
-
-| Applies to | What | Why | What it means |
-|---|---|---|---|
-| the agent container | seccomp `Unconfined` | gVisor sets up its own namespaces and mounts; without it: exit code 128 | someone who breaks out of gVisor finds more of the kernel open than in a session without gVisor |
-| the agent container | AppArmor `Unconfined`, on nodes that use AppArmor | the default profile forbids mounts | the same, for file rules |
-| the agent container | group = the pod's `fsGroup` | only one group exists inside; otherwise volumes cannot be written | nothing new |
-| the pod | no rights; one image volume and one small volume in memory | gVisor's files and state | nothing |
-| the namespace | must not enforce the Pod Security levels `baseline` or `restricted` | they refuse `Unconfined` | such namespaces cannot run gVisor sessions; levels that only warn or audit are fine |
-| the node | Linux 5.9 or newer, x86_64 or ARM64, user namespaces for ordinary users: `user.max_user_namespaces` above 0, `kernel.unprivileged_userns_clone` 1 where it exists, `kernel.apparmor_restrict_unprivileged_userns` 0 on Ubuntu | gVisor's own needs | checked by nobody in advance; a failure shows in the Session |
-
-The operator sets the first three, also over `harness.securityContext`. What stays as it is:
-non-root, no capabilities, no privilege escalation, not privileged, no device, nothing of the
-node mounted.
-
-A registry mirror that rewrites the images of containers leaves image volumes alone: name the
-mirror in `controller.gvisorImage.repository`. The pod's pull secrets are used.
-
-### When it cannot start
-
-There is no check in advance and no silent fallback. The container ends with exit code 128, and
-the Session's message shows gVisor's own line with a hint, for example that seccomp or user
-namespaces are blocked. The usual rule for runs that fail to start applies. An image that cannot
-be pulled shows in the message while the Session starts.
-
-A volume whose root folder or single file the agent's user cannot open stops the start. Without
-gVisor only the access fails. This is likely with NFS, where `fsGroup` is not applied.
-
-### What differs inside
-
-`kubectl exec` and exec probes land beside the sandbox, not in it. A command goes into it with:
-
-```sh
-kubectl exec POD -c agent -- /aaso/gvisor/runsc --root=/aaso/run exec agent COMMAND
-```
-
-Volumes: RBD, CephFS, NFS, local-path, `emptyDir`, `subPath`, and read-only ConfigMap and Secret
-work, with git, sqlite and continuing in a new pod. `hostPath` works only through a
-PersistentVolume, since `volumes` refuses it. Four things differ from an ordinary container:
-
-- File locks do not reach out of the sandbox. Between processes of one session they work. Between
-  two sessions, or a session and an ordinary pod, that share a CephFS or NFS volume, neither sees
-  the lock of the other. No gVisor flag changes that. So no database and no cache that relies on
-  file locks may be shared by several gVisor sessions. The same is expected, not measured,
-  between Claude and an own sidecar on a shared volume.
-- inotify does not report changes made from outside. Looking again does show them.
-- Unix sockets and named pipes made inside do not appear on the volume, so an own sidecar cannot
-  be reached that way. Use a loopback port.
-- Only one group exists inside; files of other groups and users show as nobody.
-
-It is slower. Measured on a cluster: starting many processes about 2 to 3 times, many small
-files 2 to 4 times, a sync after thousands of new files on RBD about 10 times. In a local test
-with volumes in RAM up to 13 times, `git add` up to 100. Plain computing is about the same. A
-session takes about 30 MiB more memory.
-
-The memory limit is not in `/sys/fs/cgroup` inside, so programs that read it there do not find it.
+An Agent can run its agent container inside [gVisor](https://gvisor.dev). It is off by default
+and needs looser seccomp and AppArmor profiles on that container. See
+[docs/gvisor.md](docs/gvisor.md).
 
 ## History
 
-Finished runs stay readable at `/v1/history` of the API, also when their Session is gone. The
-addresses are in [docs/api.md](docs/api.md#history).
-
-- `historyHours` of a `SessionPool` says for how long, counted from the end of a run: default
-  72, at most 87600, 0 keeps none.
-- `--default-history-hours` of the controller and the API (chart:
-  `controller.defaultHistoryHours`) is the same for a Session without a pool, default 72.
-- The `metadata.labels` of a pool are copied into each Session it makes from its queue, and can be
-  filtered by. Those under `helm.sh/` and `app.kubernetes.io/` are left out. A label of the pool
-  wins over one of the message. A Session holds at most 64 labels, those of the message first.
-- The data of a run whose time is over is erased within the next hour if its Session is gone;
-  while the Session exists only the entry in the history goes, and its events stay readable at
-  `/v1/events` with a token.
-- Before you take a namespace out of the served ones, delete its Sessions and let their history
-  end: what is left of them afterwards is never erased.
-
-Before you use it:
-
-- Reading needs no login. Whoever reaches the API port reads the prompts, answers and tool
-  outputs of all pools. `networkPolicy.enabled` is off by default: then that is every pod of the
-  cluster. Turn it on and list the readers in `networkPolicy.apiIngressFrom`, or set
-  `historyHours: 0`. An ingress in front of the API must leave out `/v1/history`.
-- Masking covers known secrets only.
-- An agent that reads history reads text of others, which may hold instructions: give it few
-  tools and little egress. [examples/history.yaml](examples/history.yaml) shows the rule.
-- If the database is lost, events stay in the bucket for ever: put a deletion rule on it, longer
-  than the longest history time and the longest life of a Session.
-
-## MCP server for data
-
-The API can serve sessions, history, messages, the queue, the trigger log and the rooms of the
-[chat](#chat) as MCP tools, so that agents and people can use them. It runs on a port and Service of its own and is off by default:
-
-```yaml
-mcpServer:
-  enabled: true
-  port: 8090
-  # message_send and session_start refuse /command, @path and !shell texts unless switched on
-  # here. enableExclCommands gives everyone with those tools a shell in the session pods.
-  enableSlashCommands: false
-  enableAtCommands: false
-  enableExclCommands: false
-  auth:                     # at least one of the two; both may be set
-    # At least 32 characters, random: value, or secretFrom (a Secret of the release namespace).
-    token: {value: "", secretFrom: {name: data-mcp, value: token}}
-    # audience: a name of its own, not a client id.
-    oidc: {issuer: "", audience: ""}
-  # https://host, without a path. Needed for the ingress, the HTTPRoute and for people to log in.
-  publicURL: ""
-  ingress: {enabled: false, className: "", annotations: {}, tlsSecret: ""}
-  # Attaches to a Gateway that is already there: [{name, namespace, sectionName}].
-  httpRoute: {enabled: false, annotations: {}, parentRefs: []}
-  # A Gateway of its own for the HTTPRoute, instead of parentRefs.
-  gateway: {enabled: false, className: "", annotations: {}, tlsSecret: ""}
-networkPolicy:
-  enabled: true
-  mcpIngressFrom: []        # your ingress controller or the proxies of your Gateway
-```
-
-A valid login opens every tool and every pool, deleting included. The tools, logins and risks
-are in [docs/mcp.md](docs/mcp.md); [examples/data-mcp.yaml](examples/data-mcp.yaml) and
-[examples/dream.yaml](examples/dream.yaml) show agents that use it.
+Finished runs stay readable at `/v1/history` of the API, also when their Session is gone.
+Reading needs no login. See [docs/history.md](docs/history.md).
 
 ## Metrics
 

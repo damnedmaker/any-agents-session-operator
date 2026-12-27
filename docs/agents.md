@@ -1,0 +1,171 @@
+# Agents
+
+An `Agent` describes its session pod with the names a Pod uses; its login is an
+[`AgentAuth`](login.md). Every field is in the
+[reference](reference/agent.md):
+
+```yaml
+apiVersion: any-agents.io/v1alpha1
+kind: Agent
+metadata: {name: builder}
+spec:
+  authRef: claude               # required, an AgentAuth; see login.md
+  harness:                      # the agent container; image is required
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.1
+    resources: {requests: {cpu: "1", memory: 2Gi}}
+    # securityContext: {...}
+  envs:
+    - {name: GIT_AUTHOR_NAME, value: sessions}
+  volumes: [{name: cache, emptyDir: {}}]
+  volumeMounts: [{name: cache, mountPath: /cache}]
+  proxy:                        # the sidecar: image, resources, securityContext, envs, volumeMounts
+    resources: {limits: {memory: 512Mi}}
+  initContainers:
+    - {name: fetch, image: busybox, command: ["true"]}
+  sidecarContainers:
+    - {name: redis, image: redis, ports: [{containerPort: 6379}]}
+  startHooks:
+    - {name: clone, shell: "git clone https://example.com/project.git ."}
+  resumeHooks:
+    - name: update
+      configMapRef: {name: my-hooks, key: update.sh}
+  stopHooks:
+    - {name: push, shell: "git push"}
+  stopMessage: Commit your work and write a short handover.
+  terminationGracePeriodSeconds: 300
+```
+
+Also read as in a Pod: `securityContext`, `nodeSelector`, `tolerations`, `affinity`,
+`topologySpreadConstraints`, `imagePullSecrets`, `priorityClassName`, `serviceAccountName`,
+`schedulerName`, `runtimeClassName`, `labels` and `annotations`. `gVisor` runs the agent
+container inside [gVisor](gvisor.md).
+
+- **Proxy.** `proxy.image` wins over the operator's `--proxy-image`. Own `envs` and
+  `volumeMounts` are added. Its user, group, capabilities and privilege escalation are the
+  operator's, and a mount may not cover its configuration, CA or tokens.
+- **Own containers.** `initContainers` and `sidecarContainers` are copied into the pod without
+  any check, after the proxy and in that order; sidecars get `restartPolicy: Always`. They are
+  as trusted as whoever writes the `Agent`: they can read the pod's tokens, use its network and
+  reach the wrapper API. The operator sets nothing for them, so they must set `HTTPS_PROXY`
+  (`http://127.0.0.1:3128`) and the CA (`ca.crt` of the volume `ca-cert`) themselves. They may mount
+  a [volume claim template](../README.md#volumes-of-a-session) of the Session by its name.
+  A Session without that template fails.
+- **Hooks.** At most 16 per list and 512 KiB of `shell` per Agent; each has exactly one of
+  `shell` and `configMapRef`, and runs in list order. A `shell` without a shebang runs with
+  `/bin/sh`.
+- **Idle end.** `idleTimeout` (default `1h`, `0` never) is how long Claude may be idle before the
+  Session [ends](triggers.md#alive-or-ended).
+- **Stopping.** `stopMessage` (at most 16 KiB, no slash or shell command) is typed to Claude when the
+  pod is told to stop, and `stopHooks` run within `terminationGracePeriodSeconds` (default
+  180, at least 30). On a hard kill or the loss of the node, nothing runs.
+
+Of how its agent container is isolated, an Agent can change only `runtimeClassName` and
+[`gVisor`](gvisor.md). Its `annotations` must start with
+`prometheus.io/`, `checksum/`, `cluster-autoscaler.kubernetes.io/` or `karpenter.sh/`
+(others select AppArmor and seccomp profiles, extra networks or injected sidecars), projected
+service account tokens are refused, and so are environment variables that override the proxy
+or the CA of the operator. An `AgentHttpEgress` rule injects a credential over `http` only
+towards a Service of the cluster.
+
+## Self-command and self-close
+
+An agent can get two tools for its own session, from an MCP server `session` inside the
+wrapper: to run an allowed `/command` in it and go on with its task, and to end it when nothing
+is left to do. Off by default, apart from `/compact` with a text, which
+[self-compaction](#self-compaction) allows.
+[examples/self-command.yaml](../examples/self-command.yaml) has one Agent.
+
+```yaml
+kind: Agent
+spec:
+  selfCommand:
+    enabled: true           # default false
+    allowedCommands:        # this is the default
+      - compact *           # any text after it
+      - reload-plugins      # exactly this
+      - reload-skills
+      - self-close          # not a Claude command: allows the tool self_close
+```
+
+- **The list.** `name` allows the bare command, `name *` also any text after it; names are
+  written without `/` and compared exactly. Your list replaces the default. Without `self-close`
+  in it, `self_close` is refused; with an empty list every call is refused. `/exit`, `/quit`,
+  `/login` and `/logout` are refused even when listed.
+- **`self_command`** takes `command`, for example `/compact keep the ticket number`, and
+  optionally `next`. The command runs when the current reply is over, as a turn of its own.
+  Then `next` is typed, or `The command ran. Go on with your task.`, also after a command that
+  failed. `next` is a message: a command is refused there. Several commands run in order,
+  followed by one message, the last `next` given.
+- **Messages** from outside that arrive meanwhile wait, on both lanes, and come after that. One
+  typed into the reply before the call runs before the command.
+- **`self_close`** takes an `explanation`. The reply is finished, waiting messages are handled,
+  and the Session ends at once, also with `idleTimeout: 0`. Background work is ended too. The
+  `stopHooks` run with `AASO_STOP_REASON=self_close`; `stopMessage` is not typed. A new event
+  starts a new Session. The history shows the reason `self_closed`, with the first 4096
+  characters of the explanation as `message`.
+- An interrupt drops waiting commands and the wish to close, but only while a turn runs. Otherwise
+  it is refused with 409 `no_turn` and drops nothing.
+- A changed list applies when the next pod of a session starts.
+- While `enabled` is true, or the Session has a [room](chat.md), `session` is refused as a name in
+  `mcpServerRefs`.
+- An Agent whose `claudeSettings` has `allowedMcpServers` must allow the server `session`, on
+  `127.0.0.1`.
+
+What you have to know:
+
+- The list is a guide, not a wall: an agent with a shell can reach the wrapper's port in its own
+  pod and type any command there.
+- A command that opens a panel or asks a question can swallow messages. The wrapper closes these
+  with ESC after 10 s, so that nothing is chosen: `/cost`, `/usage`, `/status`, `/help`,
+  `/tasks`, `/skills`, `/mcp`, `/memory`, `/permissions`, `/hooks`, `/plugin`, `/add-dir`,
+  `/effort`, `/model` (also with a name) and `/autocompact` without a value.
+- `/config` must not be on the list: the ESC does not close it, the next message is lost as key
+  presses, and in the test they switched auto-compact off.
+- `/reload-plugins` changes no MCP tools without `--force`, which needs `reload-plugins *`.
+- `compact *` in a loop keeps a session going for ever. There is no limit.
+- `skill *`, for a skill of your own, also allows more skills in the text behind it.
+- `effort`, `config` and `autocompact` change the settings of the session. With
+  [self-compaction](#self-compaction) on, `autocompact` changes no window: the one of its settings
+  wins.
+- After `self_close` the conversation cannot be continued.
+
+## Self-compaction
+
+A session with a large context is slow and dear, and the agent knows best when to compact and what
+to keep. So the wrapper asks it, by typing a short message into its session. On by default.
+
+```yaml
+kind: Agent
+spec:
+  selfCompaction:
+    enabled: true             # default true
+    minTokens: 200000         # no nudge up to here; at or below it the rules start anew
+    idleAfter: 15m            # asked after this idle time
+    urgentIdleAfter: 45m      # told after this idle time
+    maxTokens: 400000         # above this it is asked also in a running turn
+    repeatTokens: 50000       # the same nudge again only after this much more context
+```
+
+- **The context** is the input, cache read, cache creation and output tokens of the last answer of
+  the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
+  unknown until the next answer, and nothing is sent.
+- **One check a minute,** one nudge at a time. None while a message is being typed or waits, a
+  self-command waits, a question is open or the session is ending.
+- **The agent decides.** It compacts with [`self_command`](#self-command-and-self-close)
+  `/compact <what to keep>`, which is allowed here also without `selfCommand`; every other command
+  still needs it. A nudge that is ignored forces nothing.
+- **Nothing more is typed** after the compaction when the nudge alone started the turn and the
+  agent gave no `next`. In a running task the agent goes on as usual.
+- **The idle end does not move:** a nudge, its answer and its `/compact` do not count for
+  `idleTimeout`. An `idleTimeout` below `idleAfter` or `urgentIdleAfter` ends the session before
+  that nudge.
+- "Cache expiring" after 45 minutes is true for a subscription. With an API key the cache lasts
+  5 minutes unless the Claude setting `promptCacheTtl` is `1h`.
+- **Auto-compaction** stays on as a safety net, with a window of 1M (capped at the model's own),
+  and idle compaction is off. `autoCompactEnabled`, `autoCompactWindow` and `idleCompaction` in
+  `claudeSettings` of the Agent win.
+- Each nudge costs one turn on the full context. The history shows it as `session.nudged` and as a
+  `user.message` of source `nudge`.
+- While it is on and `selfCommand` is off, an MCP server named `session` in `mcpServerRefs` takes
+  the place of the wrapper's: there are no nudges, and the Agent's `Accepted` condition says so.
+- A change applies when the next pod of a session starts.

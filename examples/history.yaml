@@ -1,4 +1,4 @@
-# An agent that reads the history of finished runs (docs/api.md, "History"), on top of
+# An agent that reads the history of finished runs (docs/history.md), on top of
 # quickstart.yaml. Give a SessionPool the agentRef history. Set the wrapper image as in
 # quickstart.yaml. The host is the API Service of a release "aaso" in the namespace
 # any-agents-session-operator. No token goes with it: reading needs none, and the rule allows

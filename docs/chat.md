@@ -1,7 +1,7 @@
 # Chat: sessions that message each other
 
 An `AgentsChat` is a room. Sessions that name it can see each other and send messages: to one
-session or to the whole room. The chat starts no Session. An agent starts one with the tool
+session or to the whole room. All fields: [AgentsChat](reference/agentschat.md). The chat starts no Session. An agent starts one with the tool
 [`session_start`](#starting-a-session) of the operator's MCP server, in a pool that names the room.
 [examples/chat.yaml](../examples/chat.yaml) has a planner that asks a pool of reviewers for a
 review and gets the answer as a message.
@@ -138,7 +138,7 @@ and can be up to 5 s old.
 ## The tools
 
 The agent has them on the MCP server `session` inside the wrapper, with or without
-[`selfCommand`](../README.md#self-command-and-self-close). An Agent whose `claudeSettings` has
+[`selfCommand`](agents.md#self-command-and-self-close). An Agent whose `claudeSettings` has
 `allowedMcpServers` must allow the server `session`, on `127.0.0.1`. While a Session has a room,
 `session` is refused as a name in `mcpServerRefs`.
 

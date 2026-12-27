@@ -146,3 +146,93 @@ func TestPrompts(t *testing.T) {
 		t.Errorf("256 KiB: %d, %v", len(start), err)
 	}
 }
+
+func TestNames(t *testing.T) {
+	r, err := Compile(v1alpha1.WebhookSpec{StartPrompt: "x",
+		Session: "{{ .body.session }}\n", ID: `{{ index .header "x-id" }}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := map[string]string{"x-id": "a.b:1"}
+	session, id, err := r.Names(map[string]any{"session": "session-1"}, header)
+	if err != nil || session != "session-1" || id != "a.b:1" {
+		t.Errorf("%q %q %v", session, id, err)
+	}
+	for name, c := range map[string]struct {
+		body   any
+		header map[string]string
+	}{
+		"no body":    {nil, header},
+		"no field":   {map[string]any{}, header},
+		"not a name": {map[string]any{"session": "A_b"}, header},
+		"an object":  {map[string]any{"session": map[string]any{}}, header},
+		"no header":  {map[string]any{"session": "s"}, map[string]string{}},
+		"our own id": {map[string]any{"session": "s"}, map[string]string{"x-id": "aaso:prompt"}},
+		"long id":    {map[string]any{"session": "s"}, map[string]string{"x-id": strings.Repeat("a", 129)}},
+	} {
+		if _, _, err := r.Names(c.body, c.header); !errors.Is(err, errNoName) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, spec := range []v1alpha1.WebhookSpec{{StartPrompt: "x", Session: "{{"}, {StartPrompt: "x", ID: "{{"}} {
+		if _, err := Compile(spec); err == nil {
+			t.Errorf("%+v compiled", spec)
+		}
+	}
+}
+
+// A name template never renders around what the event lacks: "gh:" would look like a repeat.
+func TestNamesOfAnEventThatLacksAValue(t *testing.T) {
+	header := map[string]string{"x-id": "1", "empty": ""}
+	const raw = `{"a":"","b":" ","n":null,"l":[null,""],"o":{"k":"v"},"t":"x","z":0,"f":false}`
+	names := func(template, raw string) (string, error) {
+		r := compile(t, v1alpha1.WebhookSpec{ID: template})
+		body := parse(t, raw)
+		_, _, _, _ = r.Prompts(body, header) // drops the nulls, as for a real event
+		_, id, err := r.Names(body, header)
+		return id, err
+	}
+
+	for _, template := range []string{
+		`gh:{{ index .header "gone" }}`,
+		`gh:{{ index .header "empty" }}`,
+		`gh:{{ index .header "gone" | print "x" }}`,
+		`gh:{{ index .body "gone" }}`,
+		`gh:{{ index .body "n" }}`,
+		`gh:{{ index .body "o" "gone" }}`,
+		`gh:{{ index .body "l" 0 }}`,
+		`gh:{{ index .body "l" 2 }}`,
+		`gh:{{ json (index .body "l" 0) }}`,
+		`gh:{{ .body.a }}`,
+		`gh:{{ .body.b }}`,
+		`gh:{{ .body.n }}`,
+		`gh:{{ .body.gone }}`,
+		`gh:{{ range .body.l }}{{ . }}{{ end }}`,
+		`gh:{{ if .body.t }}{{ .body.a }}{{ end }}`,
+		`gh:{{ with .body.t }}{{ $.body.a }}{{ end }}`,
+		`gh:{{ define "d" }}{{ .body.a }}{{ end }}{{ template "d" . }}`,
+	} {
+		if id, err := names(template, raw); !errors.Is(err, errNoName) {
+			t.Errorf("%s: %q, %v", template, id, err)
+		}
+	}
+	for _, template := range []string{`gh:{{ .body.a }}`, `{{ index .body "a" }}`} {
+		for _, raw := range []string{`null`, `{}`} {
+			if id, err := names(template, raw); !errors.Is(err, errNoName) {
+				t.Errorf("%s of %s: %q, %v", template, raw, id, err)
+			}
+		}
+	}
+
+	for template, want := range map[string]string{
+		`gh:{{ index .header "x-id" }}`:                        "gh:1",
+		`gh:{{ index .body "o" "k" }}`:                         "gh:v",
+		`gh:{{ .body.z }}.{{ .body.f }}`:                       "gh:0.false",
+		`gh:{{ $v := .body.t }}{{ $v }}`:                       "gh:x",
+		`gh:{{ if .body.a }}{{ .body.a }}{{ else }}0{{ end }}`: "gh:0",
+	} {
+		if id, err := names(template, raw); err != nil || id != want {
+			t.Errorf("%s: %q, %v", template, id, err)
+		}
+	}
+}

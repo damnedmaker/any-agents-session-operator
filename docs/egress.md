@@ -34,7 +34,7 @@ spec:
   egressRefs: [github-read]
 ```
 
-- The sidecar adds the header to the requests the rule allows.
+- A proxy sidecar beside the agent container adds the header to the requests the rule allows.
 - A path is exact, or ends in `/*` to cover everything under it.
 - `methods` and `paths` do not bind a direct connection to the host, which carries no token: see
   [limits](limits.md#network-rules).

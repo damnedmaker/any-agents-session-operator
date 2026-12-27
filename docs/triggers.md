@@ -27,7 +27,6 @@ the secret that the sender signs with, a long random value:
 openssl rand -hex 32 | tr -d '\n' | kubectl -n sessions create secret generic build-webhook --from-file=secret=/dev/stdin
 ```
 
-
 ```yaml
 apiVersion: any-agents.io/v1alpha1
 kind: Webhook
@@ -40,6 +39,15 @@ spec:
   startPrompt: |
     A build failed: {{ json .body }}
 ```
+
+Whoever configures the sender reads the value and gives it to the sender:
+
+```sh
+kubectl -n sessions get secret build-webhook -o jsonpath='{.data.secret}' | base64 --decode
+```
+
+The sender signs the body with it (HMAC SHA-256) and puts the signature into the header
+`X-Hub-Signature-256`. It sends to the address that `kubectl -n sessions get wh` shows.
 
 Next: [step 7, sessions that talk to each other](chat.md).
 

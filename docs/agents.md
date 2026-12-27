@@ -14,7 +14,9 @@ metadata: {name: quickstart}
 spec:
   harness:
     image: registry.example.com/my-wrapper:1.0.0
-    resources: {requests: {cpu: "1", memory: 2Gi}}
+    resources:                # replaces the default requests and limits as a whole
+      requests: {cpu: "1", memory: 2Gi}
+      limits: {memory: 4Gi}
 ---
 kind: SessionPool
 metadata: {name: quickstart}

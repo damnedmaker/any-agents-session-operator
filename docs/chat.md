@@ -12,6 +12,7 @@ a second slot:
 apiVersion: any-agents.io/v1alpha1
 kind: AgentsChat
 metadata: {name: team}
+spec: {}
 ---
 kind: SessionPool
 metadata: {name: quickstart}

@@ -5,7 +5,7 @@ New here: watching a Session, stopping it and reading what it did.
 
 ## Watch, stop and read
 
-With the `auth` function, `$api` and `$name` of [step 1](install.md#ask):
+A `Session` is the object the operator makes from your prompt. With the `auth` function, `$api` and `$name` of [step 1](install.md#ask):
 
 ```sh
 kubectl -n sessions get session            # phase, run, pool, age of the living ones

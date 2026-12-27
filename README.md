@@ -48,7 +48,8 @@ be deleted: see [docs/references.md](docs/references.md).
 Alpha. It needs Cilium. The chart's network policies are off by default, reading
 [History](#history) needs no login, and [gVisor](#gvisor) is off by default. An agent can reach
 a listed host directly, where the `methods` and `paths` of an egress rule do not apply. Read
-[docs/limits.md](docs/limits.md) before you install.
+[docs/limits.md](docs/limits.md) before you install, then [how agents are
+kept from secrets](docs/secrets.md) and the [hardening checklist](docs/hardening.md).
 
 ## Install
 

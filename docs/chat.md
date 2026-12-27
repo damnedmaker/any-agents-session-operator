@@ -1,5 +1,35 @@
 # Chat: sessions that message each other
 
+Builds on: [step 6](triggers.md).
+New here: a room in which Sessions send each other messages.
+
+## The step
+
+[Turn the chat on](#turn-it-on), make a room, and name it in the pool of [step 1](install.md), with
+a second slot:
+
+```yaml
+apiVersion: any-agents.io/v1alpha1
+kind: AgentsChat
+metadata: {name: team}
+spec: {}
+---
+kind: SessionPool
+metadata: {name: quickstart}
+spec:
+  maxSessions: 2
+  chatRefs:
+    - name: team
+```
+
+Send one message to the pool, then a second with another `id` and the text
+`Send hello to the other session of the room team`. To start reviewers from a planner, see
+[examples/chat.yaml](../examples/chat.yaml).
+
+Next: [step 8, warm sessions](warm.md) and [usage limits](usage.md).
+
+## Rooms
+
 An `AgentsChat` is a room. Sessions that name it can see each other and send messages: to one
 session or to the whole room. All fields: [AgentsChat](reference/agentschat.md). The chat starts no Session. An agent starts one with the tool
 [`session_start`](#starting-a-session) of the operator's MCP server, in a pool that names the room.

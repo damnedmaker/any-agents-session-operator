@@ -42,7 +42,7 @@ a Secret of the Session's namespace into the agent container, and the agent then
   and settings you trust. Those of the proxy act on the container that holds the tokens.
 - The fields of a `Session` or a `SessionPool` for volumes take claim templates and their
   mounts only. A claim template can
-  [copy any claim or snapshot of the namespace, or bind a free volume of the cluster](../README.md#volumes-of-a-session),
+  [copy any claim or snapshot of the namespace, or bind a free volume of the cluster](agents.md#volumes-of-a-session),
   with whatever was written into it.
 
 So give write access to `Agent`s only to people who may read the Secrets of that namespace. The

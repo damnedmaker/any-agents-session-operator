@@ -1,5 +1,31 @@
 # Usage of a login and limits of a pool
 
+Builds on: [warm sessions](warm.md).
+New here: a pool that stops starting Sessions at a usage limit.
+
+## The step
+
+Monitor the login of [step 1](install.md), a subscription, and limit its pool:
+
+```yaml
+kind: AgentAuth
+metadata: {name: claude}
+spec:
+  monitorUsage: true
+---
+kind: SessionPool
+metadata: {name: quickstart}
+spec:
+  maxUsageThreshold:
+    enabled: true
+    5h: 80
+    weekly: 90
+```
+
+Next: [step 9, gVisor](gvisor.md) and the [hardening checklist](hardening.md).
+
+## Overview
+
 The operator can show what a login has used. A pool can stop starting new Sessions at a limit.
 
 - [Switch it on](#switch-it-on)

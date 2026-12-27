@@ -2,14 +2,28 @@
 
 Clients talk only to this API, never to session pods. Every `/v1` call needs
 `Authorization: Bearer <token>`: the admin token, or the token of one SessionPool
-(in the Secret `<pool>-token`, made by the operator; a deleted Secret is replaced within a
-minute). A pool token sees its pool, items and Sessions only; everything else answers 404, and the reads
+([pool tokens](#pool-tokens)). A pool token sees its pool, items and Sessions only; everything else answers 404, and the reads
 of the [chats](#chats) and the [usage](#usage) 403.
 There are no query tokens. The one exception: the three reads of `/v1/history` need no token
 and read none, see [History](#history).
 
 The same data and actions are MCP tools on a port of their own, see [mcp.md](mcp.md).
 What a Session is, when it ends, and Webhooks and Schedules are in [triggers.md](triggers.md).
+
+## Pool tokens
+
+The operator makes the access token of each `SessionPool` and puts it into the Secret
+`<pool>-token` (key `token`) of the pool's namespace. The pool's status holds only its hash, and
+the API reads no Secret. The condition `TokenReady` says whether the pool is open.
+
+To replace a token, `kubectl -n sessions delete secret <pool>-token`. The operator makes a new
+one within a minute, and until then the old one may still work. Deleting the pool deletes the
+Secret. A pool [cannot be deleted](references.md#deleting-a-pool) while a Session of it
+lives; messages that still wait for a slot are dropped with it.
+
+Do not put a Secret of your own in its place: the operator cannot see that, and the old token
+goes on working. A Secret of that name that was there before the pool keeps the pool closed
+until you delete it.
 
 ## Endpoints
 
@@ -411,7 +425,7 @@ One API copy serves at most 8 of the three reads at once; a further one gets 503
 | Message to a Session (`id`) | One message of its Session; a repeat stores nothing, and answers `duplicate` until 720h after the end. A new Session of the same name starts afresh. |
 | Starting prompt | The first message of its Session, with the guarantees of a message. |
 | Run of a Schedule | Once per planned time. |
-| Delivery of a Webhook | Not deduped: a sender that repeats it starts it twice. |
+| Delivery of a Webhook | Taken once when the Webhook sets [`id`](triggers.md#reuse); without it, a sender that repeats it starts it twice. |
 | Message that is `pending` | Sent until Claude has recorded it. It stays `pending` until then; a pod that may have it is asked, the message is not typed twice. One typed during a long tool call waits for its end, and later messages wait behind it; the `interrupt` lane does not. |
 | Message that is `delivered` | Claude recorded it; a resumed conversation has it. If its run dies before the transcript is saved, it is `pending` again and runs again. |
 | Slash or shell command, as message or prompt | At most once. |

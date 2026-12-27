@@ -1,5 +1,33 @@
 # MCP servers
 
+Builds on: [step 3](agents.md).
+New here: one MCP server.
+
+## The step
+
+One `AgentMcpServer`, and its name in the `Agent`. The server here needs no login.
+
+```yaml
+apiVersion: any-agents.io/v1alpha1
+kind: AgentMcpServer
+metadata: {name: my-tools}
+spec:
+  url: http://my-tools.tools.svc.cluster.local:8080/mcp
+---
+kind: Agent
+metadata: {name: quickstart}
+spec:
+  mcpServerRefs:
+    - name: my-tools
+```
+
+The chart value `serviceNamespaces` has to list `tools`. [examples/mcp.yaml](../examples/mcp.yaml)
+is the same with a token.
+
+Next: [step 5, one egress rule](egress.md).
+
+## Overview
+
 Two things: the [servers a session uses](#servers-of-a-session), which you describe as objects, and
 the [MCP server for data](#mcp-server-for-data), which the operator serves itself.
 All fields: [AgentMcpServer](reference/agentmcpserver.md) and

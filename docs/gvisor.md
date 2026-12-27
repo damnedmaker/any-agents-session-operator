@@ -1,5 +1,11 @@
 # gVisor
 
+Builds on: [step 8](usage.md).
+New here: a second kernel around the agent container.
+
+The step is one switch in the `Agent` of [step 1](install.md), shown below. Then go through the
+[hardening checklist](hardening.md).
+
 One switch runs the agent container, so the wrapper, Claude and all their commands, inside
 [gVisor](https://gvisor.dev): a second, small kernel between them and the kernel of the node.
 Nothing is installed on the nodes.

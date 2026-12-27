@@ -1,5 +1,8 @@
 # Hardening checklist
 
+Builds on: [gVisor](gvisor.md).
+New here: what to check before others use the installation.
+
 For whoever installs and runs the operator. It does not make the project more than alpha, and it
 does not remove the [limits](limits.md). Why most items matter: [secrets.md](secrets.md).
 

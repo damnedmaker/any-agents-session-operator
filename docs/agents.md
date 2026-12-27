@@ -1,5 +1,39 @@
 # Agents
 
+Builds on: [step 2](history.md).
+New here: your own image, resources and volumes.
+
+## The step
+
+Change the `Agent` of [step 1](install.md) and give its pool a volume. The image is one of your
+own, built on the wrapper image.
+
+```yaml
+kind: Agent
+metadata: {name: quickstart}
+spec:
+  harness:
+    image: registry.example.com/my-wrapper:1.0.0
+    resources:                # replaces the default requests and limits as a whole
+      requests: {cpu: "1", memory: 2Gi}
+      limits: {memory: 4Gi}
+---
+kind: SessionPool
+metadata: {name: quickstart}
+spec:
+  volumeClaimTemplates:
+    - metadata: {name: work}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
+  volumeMounts:
+    - {name: work, mountPath: /workspace}
+```
+
+Next: [step 4, one MCP server](mcp.md).
+
+## The Agent
+
 An `Agent` describes its session pod with the names a Pod uses; its login is an
 [`AgentAuth`](login.md). Every field is in the
 [reference](reference/agent.md):
@@ -48,7 +82,7 @@ container inside [gVisor](gvisor.md).
   as trusted as whoever writes the `Agent`: they can read the pod's tokens, use its network and
   reach the wrapper API. The operator sets nothing for them, so they must set `HTTPS_PROXY`
   (`http://127.0.0.1:3128`) and the CA (`ca.crt` of the volume `ca-cert`) themselves. They may mount
-  a [volume claim template](../README.md#volumes-of-a-session) of the Session by its name.
+  a [volume claim template](#volumes-of-a-session) of the Session by its name.
   A Session without that template fails.
 - **Hooks.** At most 16 per list and 512 KiB of `shell` per Agent; each has exactly one of
   `shell` and `configMapRef`, and runs in list order. A `shell` without a shebang runs with
@@ -66,6 +100,61 @@ Of how its agent container is isolated, an Agent can change only `runtimeClassNa
 service account tokens are refused, and so are environment variables that override the proxy
 or the CA of the operator. An `AgentHttpEgress` rule injects a credential over `http` only
 towards a Service of the cluster.
+
+## Volumes of a Session
+
+A `SessionPool` and a `Session` describe volumes as a StatefulSet does: `volumeClaimTemplates`,
+and `volumeMounts` of the agent container, joined by name. A pool copies both lists into each new
+Session.
+
+```yaml
+kind: SessionPool                       # the same two fields on a Session
+spec:
+  agentRef: builder
+  maxSessions: 2
+  volumeClaimTemplates:
+    - metadata:
+        name: work                      # also labels and annotations
+      spec:                             # the whole spec of a PersistentVolumeClaim
+        accessModes: [ReadWriteOnce]
+        storageClassName: fast
+        resources: {requests: {storage: 10Gi}}
+  volumeMounts:                         # of the agent container, all fields of a Pod's
+    - {name: work, mountPath: /workspace}
+---
+kind: Agent                             # what the pod template is to a StatefulSet
+spec:
+  volumes:                              # a claim you made, shared by all Sessions
+    - {name: cache, persistentVolumeClaim: {claimName: build-cache}}
+  volumeMounts:
+    - {name: cache, mountPath: /cache}
+  sidecarContainers:                    # may mount a template of the pool by its name
+    - {name: index, image: indexer, volumeMounts: [{name: work, mountPath: /src}]}
+```
+
+| Event | The volume of a Session |
+|---|---|
+| New pod after a crash or an upgrade | the same one |
+| The Session ends | deleted; the reclaim policy of the storage class decides about the data |
+| The pool's templates or mounts are changed | living Sessions keep theirs, new ones get the new |
+
+Without a mount there, `/workspace` and `/home/agent` are `emptyDir`s. What is in them is lost with
+the pod.
+
+- Each Session gets its own claim, named `<session>.<template>`.
+- `spec.accessModes` and `spec.resources.requests.storage` are required.
+- A template cannot have the name of a volume of the Agent.
+- It cannot have the name of a volume of the operator either, for example `workspace` or `home`.
+- `volumeMounts` of a pool or a Session name only its own templates.
+- No path is mounted twice, the Agent's mounts included.
+- A pool that breaks a rule about names or mounts is `Accepted: False` and keeps its messages.
+- Both lists cannot be changed on a Session.
+- You can grow the claim of a living Session by hand, if its storage class allows it. The operator
+  does not change a claim that exists.
+
+The spec of the claim is passed on unchecked, `volumeName`, `selector` and `dataSource` included.
+So whoever may create a `Session` or a `SessionPool` can use the operator's right to create claims.
+They can copy any claim or snapshot of the namespace, or bind a free volume of the cluster.
 
 ## Self-command and self-close
 

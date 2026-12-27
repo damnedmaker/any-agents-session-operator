@@ -26,10 +26,12 @@ Webhook is an address for events of a sender, which start Sessions or go to a li
 | `spec.filter` | string |  |  | Filter is one CEL expression over body and header. |
 | `spec.followupPrompt` | string |  |  | FollowupPrompt goes to a living session; empty: StartPrompt. |
 | `spec.historyHours` | integer (int32) |  | `72` | HistoryHours is how long an entry of the trigger log stays; 0: none. |
+| `spec.id` | string |  |  | ID is a Go template over body and header: an event with an id that was taken before is not taken again. |
 | `spec.key` | string |  |  | Key is static text, not with reuse. |
 | `spec.path` | string |  |  | Path is the last part of the address; empty: the uid of the Webhook. |
-| `spec.poolRef` | string | yes |  | PoolRef is a SessionPool of the same namespace. |
+| `spec.poolRef` | string |  |  | PoolRef is a SessionPool of the same namespace; not with session. |
 | `spec.reuse` | boolean |  |  | Reuse sends later events to the session of this Webhook while it is alive. |
+| `spec.session` | string |  |  | Session is a Go template over body and header that names a living Session of the namespace. It gets the event; none is ever started. |
 | `spec.startPrompt` | string | yes |  | StartPrompt is a Go template over body and header. |
 | `status` | object |  |  |  |
 | `status.conditions` | []object |  |  | Kubernetes `meta/v1 Condition`. |

@@ -230,7 +230,11 @@ func takenBefore(ctx context.Context, tx pgx.Tx, p PoolRef, id string) (Stored, 
 	if log != nil {
 		out.Log = *log
 	}
-	if name != nil && !*forgotten {
+	switch {
+	case name == nil:
+	case *forgotten:
+		out.Forgotten = *name
+	default:
 		out.Session = SessionRef{Namespace: p.Namespace, Name: *name}
 	}
 	var err error

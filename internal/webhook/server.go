@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -113,8 +114,15 @@ func (h *Hooks) receive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	trigger, err := h.take(ctx, hook, rules, generation, headers(r.Header, hook.Spec.Auth), body, raw)
-	if err != nil {
+	trigger, name, err := h.take(ctx, hook, rules, generation, headers(r.Header, hook.Spec.Auth), body, raw)
+	switch {
+	case errors.Is(err, errNoName):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	case errors.Is(err, errGone):
+		http.Error(w, err.Error(), http.StatusGone)
+		return
+	case err != nil:
 		// The database's message may quote the event; its code does not.
 		var refused *pgconn.PgError
 		if errors.As(err, &refused) {
@@ -125,10 +133,17 @@ func (h *Hooks) receive(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(map[string]string{"trigger": trigger})
+	answer := map[string]string{"trigger": trigger}
+	if name != "" {
+		answer["session"] = name
+	}
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
-var errBusy = errors.New("the bodies that arrive fill their budget")
+var (
+	errBusy = errors.New("the bodies that arrive fill their budget")
+	errGone = errors.New("the session has ended")
+)
 
 func (h *Hooks) acquire(ctx context.Context, budget *semaphore.Weighted, n int64) bool {
 	ctx, cancel := context.WithTimeout(ctx, h.bodyWait)
@@ -157,8 +172,8 @@ func (m *metered) Read(p []byte) (int, error) {
 }
 
 // take filters the event, makes its prompts and stores it. It returns the id of the log entry,
-// empty when none is kept.
-func (h *Hooks) take(ctx context.Context, hook *v1alpha1.Webhook, rules *Rules, generation int64, header map[string]string, body any, raw []byte) (string, error) {
+// empty when none is kept, and the name of the Session that took the event, empty when none did.
+func (h *Hooks) take(ctx context.Context, hook *v1alpha1.Webhook, rules *Rules, generation int64, header map[string]string, body any, raw []byte) (string, string, error) {
 	id := uuid.New()
 	trigger := queue.Trigger{Kind: "webhook", Name: hook.Name, ID: id.String(), At: h.now()}
 	entry := queue.Log{ID: id, Hours: ptr.Deref(hook.Spec.HistoryHours, defaultHours), Headers: header, Body: raw}
@@ -167,18 +182,46 @@ func (h *Hooks) take(ctx context.Context, hook *v1alpha1.Webhook, rules *Rules, 
 	ok, why := rules.Match(ctx, body, header)
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
-	if !ok {
+	// logged writes the entry of an event that went nowhere.
+	logged := func(outcome queue.Outcome, reason string) (string, error) {
 		err := h.Queue.LogTrigger(ctx, queue.TriggerEntry{
-			Trigger: trigger, Namespace: pool.Namespace, Pool: pool.Name, Outcome: queue.OutcomeFiltered, Reason: why,
+			Trigger: trigger, Namespace: pool.Namespace, Pool: pool.Name, Outcome: outcome, Reason: reason,
 		}, entry)
 		if entry.Hours <= 0 {
 			return "", err
 		}
 		return id.String(), err
 	}
+	if !ok {
+		entryID, err := logged(queue.OutcomeFiltered, why)
+		return entryID, "", err
+	}
 	start, followup, startErr, followupErr := rules.Prompts(body, header)
+	name, dedupID, err := rules.Names(body, header)
+	if err != nil {
+		return "", "", err
+	}
+	if hook.Spec.Session != "" {
+		// followup is the followupPrompt, else the startPrompt.
+		if reason := prompt.Unfit(followup, followupErr); reason != "" {
+			entryID, err := logged(queue.OutcomeFailed, reason)
+			return entryID, "", err
+		}
+		to := queue.SessionRef{Namespace: hook.Namespace, Name: name}
+		stored, err := h.Queue.AddMessage(ctx, to, dedupID, followup, queue.LaneRegular, trigger, entry)
+		if errors.Is(err, queue.ErrNotFound) {
+			if _, err := logged(queue.OutcomeFailed, "session_ended"); err != nil {
+				return "", "", err
+			}
+			return "", "", errGone
+		}
+		if err != nil {
+			return "", "", err
+		}
+		return entryID(stored.Log), name, nil
+	}
 	event := queue.Event{
-		Pool: pool, PoolGeneration: generation, Trigger: trigger, Log: entry,
+		Pool: pool, DedupID: dedupID, PoolGeneration: generation, Trigger: trigger, Log: entry,
 		Prompt: start, PromptReason: prompt.Unfit(start, startErr),
 		Followup: followup, FollowupReason: prompt.Unfit(followup, followupErr),
 		Key: string(hook.Spec.Key),
@@ -187,10 +230,16 @@ func (h *Hooks) take(ctx context.Context, hook *v1alpha1.Webhook, rules *Rules, 
 		event.Key = "webhook/" + hook.Name
 	}
 	stored, err := h.Queue.Store(ctx, event)
-	if stored.Log == uuid.Nil {
-		return "", err
+	// A sender that repeats an event may have lost the name, also of a forgotten Session.
+	return entryID(stored.Log), cmp.Or(stored.Session.Name, stored.Forgotten), err
+}
+
+// entryID is empty when no entry is kept.
+func entryID(log uuid.UUID) string {
+	if log == uuid.Nil {
+		return ""
 	}
-	return stored.Log.String(), err
+	return log.String()
 }
 
 // headers is what the filter, the prompts and the log see: names in lower case, several values

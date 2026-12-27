@@ -120,6 +120,7 @@ type Stored struct {
 	Outcome   Outcome
 	Duplicate bool
 	Session   SessionRef // set also before the object exists
+	Forgotten string     // the name of a duplicate's Session that is forgotten; Session is empty then
 	Item      Item       // of a new session
 	Message   Message    // of a living one
 	Log       uuid.UUID  // zero if no entry is kept

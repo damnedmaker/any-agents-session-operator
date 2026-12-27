@@ -14,10 +14,14 @@ CGO_ENABLED = "0"
 description = "Download Go module dependencies"
 run = ["go mod download", "pre-commit install --allow-missing-config"]
 
+[tasks.gitleaks]
+description = "Search the git history for secrets"
+run = "gitleaks git --redact --no-banner"
+
 [tasks.secrets]
 description = "Search the git history for secrets and check that docs/reference is up to date"
+depends = ["gitleaks"]
 run = [
-  "gitleaks git --redact --no-banner",
   "go run ./scripts/crdref",
   # Here because CI runs this task on every pull request, also on one that changes only docs.
   'git diff --exit-code -- docs/reference && test -z "$(git ls-files --others --exclude-standard docs/reference)"',
@@ -25,7 +29,7 @@ run = [
 
 [tasks.test]
 description = "Run all tests; the controller ones need setup-envtest"
-depends = ["secrets"]
+depends = ["gitleaks"]
 run = 'KUBEBUILDER_ASSETS="$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.25 use 1.37.0 -p path)" go test ./...'
 
 [tasks."test:race"]

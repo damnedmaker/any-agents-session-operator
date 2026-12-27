@@ -22,7 +22,8 @@ token into those that a rule allows.
 - The session pod gets no service account token, and an `Agent` cannot add a projected one.
 - Each run has its own `CiliumNetworkPolicy`: the pod reaches DNS for the listed names, the
   listed hosts, and the MCP gateway or chat where the Session uses them. An
-  `AgentHttpEgress` rule injects over `http` only towards a Service of the cluster.
+  `AgentHttpEgress` rule injects over `http` only towards a Service of the cluster. The
+  `endpoint` of an `AgentAuth` may send its credential over plain `http` to any host.
 
 ## Secrets you can give to the agent
 
@@ -34,17 +35,33 @@ a Secret of the Session's namespace into the agent container, and the agent then
 | `envs[].valueFrom.secretKeyRef` | the value, in its environment |
 | `volumes` with a `secret`, `projected` or `csi` source, and `volumeMounts` | the files |
 | `initContainers`, `sidecarContainers` | whatever they mount or read. They are copied unchecked, can read the pod's tokens too, and can pass them on over the network or a shared volume |
-| `harness.image`, `proxy.image`, `gVisor.image` | these are code you trust: the proxy image holds the tokens |
 
 - This holds for every Secret of the namespace, the one of an `AgentAuth` and the pool tokens
   included. The operator does not compare these fields with the Secrets of its rules.
+- `harness.image`, `proxy.image`, `gVisor.image`, `proxy.envs` and `proxy.volumeMounts` are code
+  and settings you trust. Those of the proxy act on the container that holds the tokens.
 - The fields of a `Session` or a `SessionPool` for volumes take claim templates and their
-  mounts only. A claim can copy [another claim of the namespace](../README.md#volumes-of-a-session),
+  mounts only. A claim template can
+  [copy any claim or snapshot of the namespace, or bind a free volume of the cluster](../README.md#volumes-of-a-session),
   with whatever was written into it.
 
 So give write access to `Agent`s only to people who may read the Secrets of that namespace. The
 same holds for `AgentAuth`, `AgentHttpEgress` and `AgentMcpServer`: their writer chooses both a
 Secret and the host that gets it.
+
+## Who can give an agent orders
+
+A prompt makes the agent act with its credentials, Secrets, volumes and tools. So treat each of
+these as having everything that the `Agent` they reach can read or use:
+
+- whoever may write a `Session` or a `SessionPool`: they choose the `Agent` and the prompt;
+- whoever holds the token of a pool, for that pool, or the admin token or a login of the
+  [MCP server for data](mcp.md#risks), for all pools;
+- whoever may write a `Schedule` or a `Webhook`, and whoever can send that `Webhook` an event or
+  write the text of one that [reaches the prompt](triggers.md#login-filter-and-prompts);
+- an agent with the tool `session_start` or `message_send` of the MCP server for data;
+- the sessions of a [chat](chat.md) room, for each other. With `enableExclCommands` of the
+  `AgentsChat` they have a shell in the pods of the other members.
 
 ## Limits
 
@@ -72,8 +89,9 @@ and error messages:
   `KEY`, `KEYS`, `AUTH` or `AUTHS` (names ending in `_SOCK` are left out);
 - text shaped like an Anthropic, GitHub or GitLab token, a `Bearer` value or a password in a URL.
 
-Everything else passes: a Secret read from a file, a variable with another name, a value that was
-encoded or split, and a token of the sidecar that a host sent back in another shape.
+Everything else passes: a Secret read from a file, a variable with another name, and a value that
+was encoded or split. The wrapper does not know the tokens of the sidecar: one that a host sends
+back is masked only if it matches one of the shapes above.
 
 Not masked at all:
 

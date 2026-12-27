@@ -10,9 +10,11 @@ context=kind-${CLUSTER_NAME:-aaso}
 deny=${ANY_DOCS_DENYLIST:-}
 if [[ -z $deny ]]; then
   echo "pictures: ANY_DOCS_DENYLIST not set, word search skipped" >&2
-elif [[ ! -s $deny ]]; then
-  echo "pictures: ANY_DOCS_DENYLIST is empty or missing" >&2
+elif [[ ! -s $deny || ! -r $deny ]]; then
+  echo "pictures: ANY_DOCS_DENYLIST is empty, missing or unreadable" >&2
   exit 1
+else
+  deny=$(realpath "$deny") # before the cd below
 fi
 
 cd "$(dirname "$0")/.."
@@ -34,14 +36,16 @@ wait_for() { # what, command...
 
 # shot <name> <command>: run the command and draw it with its output.
 shot() {
-  local out text line cols=0 rows y=28 w h
+  local out text line cols=0 rows y=28 w h found=1
   out=$(eval "$2" | expand)
   [[ -n $out ]] || { echo "pictures: $1 printed nothing" >&2; exit 1; }
   text="\$ $2"$'\n'"$out"
-  if [[ -n $deny ]] && grep -qiF -f "$deny" <<<"$text"; then
-    echo "pictures: a denied word is in $1" >&2
-    exit 1
+  if [[ -n $deny ]]; then
+    found=0
+    grep -qiF -f "$deny" <<<"$text" || found=$?
   fi
+  # 1 is the only status of grep that says no word matched.
+  ((found == 1)) || { echo "pictures: a denied word is in $1, or the search failed" >&2; exit 1; }
   printf '%s\n' "$text" >"$work/$1.txt"
   while IFS= read -r line; do ((${#line} <= cols)) || cols=${#line}; done <<<"$text"
   rows=$(wc -l <<<"$text")
@@ -100,7 +104,8 @@ YAML
 k wait --for=condition=Accepted agent/release-notes --timeout=90s
 k wait --for=condition=TokenReady sessionpool/release-notes --timeout=90s
 
-kubectl -n "$operator" port-forward "service/$service" :8080 >"$work/forward" 2>&1 &
+# Not the function above: in the background it is a subshell, and the trap would kill only that.
+command kubectl --kubeconfig "$KC" --context "$context" -n "$operator" port-forward "service/$service" :8080 >"$work/forward" 2>&1 &
 forward=$!
 wait_for 'port-forward' grep -q '^Forwarding from 127' "$work/forward"
 api=http://127.0.0.1:$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$work/forward")/v1
@@ -120,14 +125,14 @@ shot objects 'kubectl -n sessions get agentauths,agents,sessionpools'
 shot sessions 'kubectl -n sessions get sessions'
 shot session "kubectl -n sessions describe session $session"
 # shellcheck disable=SC2016 # $api and $token are shown as typed and expanded by eval
-shot status 'curl -s -H "Authorization: Bearer $token" \
+shot status 'curl -fsS -H "Authorization: Bearer $token" \
   "$api/sessions/sessions/'"$session"'" | jq .'
 
 call -X POST "$api/sessions/$ns/$session/stop" -o /dev/null
 ended() { curl -fsS --max-time 15 "$api/history?namespace=$ns" | jq -e '.runs | length > 0'; }
 wait_for 'finished run in the history' ended
 # shellcheck disable=SC2016
-shot history 'curl -s "$api/history?namespace=sessions" | jq .'
+shot history 'curl -fsS "$api/history?namespace=sessions" | jq .'
 
 # Publish only when every picture was made.
 rm -rf dist/pictures

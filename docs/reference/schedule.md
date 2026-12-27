@@ -4,7 +4,7 @@
 
 `any-agents.io/v1alpha1`, Namespaced.
 
-A string: a date column prints a time to come as invalid. Schedule is a prompt that starts a Session at fixed times.
+Schedule is a prompt that starts a Session at fixed times.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ A string: a date column prints a time to come as invalid. Schedule is a prompt t
 | `spec.reuse` | boolean |  |  | Reuse sends a run to the session of this Schedule while it is alive. |
 | `spec.schedule` | string | yes |  | Schedule is five cron fields, or @daily and the like. |
 | `spec.startPrompt` | string | yes |  | StartPrompt is plain text. |
-| `spec.timeZone` | string |  | `"Etc/UTC"` |  |
+| `spec.timeZone` | string |  | `"Etc/UTC"` | TimeZone is the zone the fields of Schedule are read in. |
 | `status` | object |  |  |  |
 | `status.conditions` | []object |  |  | Kubernetes `meta/v1 Condition`. |
 | `status.conditions[].lastTransitionTime` | string (date-time) | yes |  |  |

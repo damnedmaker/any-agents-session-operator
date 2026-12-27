@@ -19,7 +19,7 @@ Session is one conversation. The name is at most 52 characters: it prefixes Job 
 | `spec.description` | string |  |  | Description is what the list of the members of a room says about the Session. |
 | `spec.labels` | map[string]string |  |  |  |
 | `spec.poolRef` | string |  |  | PoolRef is the SessionPool of the Session. |
-| `spec.priority` | integer (int32) |  |  | Priority orders the waiting Sessions: higher goes first. |
+| `spec.priority` | integer (int32) |  |  | Priority orders the new Sessions that wait: higher goes first; resumed ones go before them. |
 | `spec.prompt` | string |  |  | Prompt is the first message. |
 | `spec.stop` | boolean |  |  | Stop ends the Session. |
 | `spec.volumeClaimTemplates` | []object |  |  | VolumeClaimTemplates are the volumes of this Session alone. |

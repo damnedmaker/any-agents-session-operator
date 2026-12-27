@@ -71,7 +71,7 @@ SessionPool is an Agent, volumes and a limit of running sessions.
 | `status.conditions[].reason` | string | yes |  |  |
 | `status.conditions[].status` | string | yes |  | One of `True`, `False`, `Unknown`. |
 | `status.conditions[].type` | string | yes |  |  |
-| `status.queued` | integer (int32) | yes |  | Queued counts the waiting messages. |
-| `status.running` | integer (int32) | yes |  | Running counts the running Sessions. |
+| `status.queued` | integer (int32) | yes |  | Queued counts what waits for a slot of the pool. |
+| `status.running` | integer (int32) | yes |  | Running counts the running Sessions, without the warm ones. |
 | `status.tokenHash` | string |  |  | TokenHash is the SHA-256 of the pool's token in hex; empty: the pool is closed. |
 | `status.warm` | integer (int32) |  |  | Warm counts the empty Sessions whose pod is up. |

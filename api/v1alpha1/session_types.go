@@ -52,14 +52,14 @@ type SessionSpec struct {
 	// VolumeMounts are where the agent container has them.
 	// +kubebuilder:validation:MaxItems=16
 	VolumeMounts []corev1.VolumeMount `json:"volumeMounts,omitempty"`
-	// Priority orders the waiting Sessions: higher goes first.
-	Priority     int32                `json:"priority,omitempty"`
+	// Priority orders the new Sessions that wait: higher goes first; resumed ones go before them.
+	Priority int32 `json:"priority,omitempty"`
 	// +kubebuilder:validation:MaxProperties=64
-	Labels  map[string]LabelValue `json:"labels,omitempty"`
+	Labels map[string]LabelValue `json:"labels,omitempty"`
 	// PoolRef is the SessionPool of the Session.
-	PoolRef ObjectName            `json:"poolRef,omitempty"`
+	PoolRef ObjectName `json:"poolRef,omitempty"`
 	// Stop ends the Session.
-	Stop    bool                  `json:"stop,omitempty"`
+	Stop bool `json:"stop,omitempty"`
 	// ChatRefs are the rooms the Session is in.
 	// +listType=map
 	// +listMapKey=name
@@ -85,18 +85,18 @@ const (
 )
 
 type SessionStatus struct {
-	Phase           SessionPhase `json:"phase,omitempty"`
+	Phase SessionPhase `json:"phase,omitempty"`
 	// Run counts the pods the Session has had.
-	Run             int32        `json:"run,omitempty"`
+	Run int32 `json:"run,omitempty"`
 	// JobName is the Job of the current run.
-	JobName         string       `json:"jobName,omitempty"`
-	PodIP           string       `json:"podIP,omitempty"`
-	ClaudeSessionID string       `json:"claudeSessionID,omitempty"`
+	JobName         string `json:"jobName,omitempty"`
+	PodIP           string `json:"podIP,omitempty"`
+	ClaudeSessionID string `json:"claudeSessionID,omitempty"`
 	// QueuePosition is the place in the queue while the Session waits.
-	QueuePosition   int32        `json:"queuePosition,omitempty"`
-	Unread          int32        `json:"unread,omitempty"`
-	LastActivity    *metav1.Time `json:"lastActivity,omitempty"`
-	Message         string       `json:"message,omitempty"`
+	QueuePosition int32        `json:"queuePosition,omitempty"`
+	Unread        int32        `json:"unread,omitempty"`
+	LastActivity  *metav1.Time `json:"lastActivity,omitempty"`
+	Message       string       `json:"message,omitempty"`
 	// +listType=map
 	// +listMapKey=type
 	Conditions         []metav1.Condition `json:"conditions,omitempty"`
@@ -182,9 +182,9 @@ type UsageThreshold struct {
 }
 
 type SessionPoolStatus struct {
-	// Queued counts the waiting messages.
-	Queued  int32 `json:"queued"`
-	// Running counts the running Sessions.
+	// Queued counts what waits for a slot of the pool.
+	Queued int32 `json:"queued"`
+	// Running counts the running Sessions, without the warm ones.
 	Running int32 `json:"running"`
 	// Warm counts the empty Sessions whose pod is up.
 	Warm int32 `json:"warm,omitempty"`

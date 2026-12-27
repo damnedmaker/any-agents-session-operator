@@ -111,7 +111,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[].topologyKey` | string | yes |  |  |
 | `spec.annotations` | map[string]string |  |  |  |
 | `spec.authRef` | string | yes |  | AuthRef is the AgentAuth Claude logs in with. |
-| `spec.backgroundMax` | string |  | `"4h"` | Kubernetes `meta/v1 Duration`. |
+| `spec.backgroundMax` | string |  | `"4h"` | BackgroundMax is how long one unfinished background task keeps a Session busy; 0 is no limit. Kubernetes `meta/v1 Duration`. |
 | `spec.claudeSettings` | object |  |  | ClaudeSettings are merged under the managed settings of the operator. |
 | `spec.egressRefs` | []string |  |  | EgressRefs are the AgentHttpEgresses of the Sessions of this Agent. |
 | `spec.envs` | []object |  |  | Envs are environment variables of the agent container. Kubernetes `core/v1 EnvVar`. |
@@ -176,7 +176,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.harness.securityContext.windowsOptions.gmsaCredentialSpecName` | string |  |  |  |
 | `spec.harness.securityContext.windowsOptions.hostProcess` | boolean |  |  |  |
 | `spec.harness.securityContext.windowsOptions.runAsUserName` | string |  |  |  |
-| `spec.idleTimeout` | string |  | `"1h"` | Kubernetes `meta/v1 Duration`. |
+| `spec.idleTimeout` | string |  | `"1h"` | IdleTimeout is how long Claude may be idle before the Session ends; 0 never ends it. Kubernetes `meta/v1 Duration`. |
 | `spec.imagePullSecrets` | []object |  |  | Kubernetes `core/v1 LocalObjectReference`. |
 | `spec.imagePullSecrets[].name` | string |  | `""` |  |
 | `spec.initContainers` | []object |  |  | InitContainers and SidecarContainers are copied into the pod unchecked. Kubernetes `core/v1 Container`. |
@@ -746,7 +746,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.stopHooks[].name` | string | yes |  |  |
 | `spec.stopHooks[].shell` | string |  |  | Shell is the script; without a shebang it runs with /bin/sh. |
 | `spec.stopMessage` | string |  | `"Stop now. Finish or park your work and write a short handover."` | StopMessage is typed to Claude when the pod is told to stop. |
-| `spec.terminationGracePeriodSeconds` | integer (int64) |  | `180` |  |
+| `spec.terminationGracePeriodSeconds` | integer (int64) |  | `180` | TerminationGracePeriodSeconds is how long a pod that is told to stop has, stopHooks included. |
 | `spec.tolerations` | []object |  |  | Kubernetes `core/v1 Toleration`. |
 | `spec.tolerations[].effect` | string |  |  |  |
 | `spec.tolerations[].key` | string |  |  |  |

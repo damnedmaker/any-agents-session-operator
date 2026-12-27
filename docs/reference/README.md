@@ -3,8 +3,9 @@
 # Object reference
 
 Every field of every kind, made from the CRDs and the Go types. The validation rules and
-limits are in [config/crd](../../config/crd). Fields inside Kubernetes types have no
-description here: see the [Kubernetes API](https://kubernetes.io/docs/reference/kubernetes-api/).
+limits are in [config/crd](../../config/crd). A field without a description has no doc comment
+here; for the fields inside Kubernetes types see the
+[Kubernetes API](https://kubernetes.io/docs/reference/kubernetes-api/).
 
 - [AgentAuth](agentauth.md)
 - [AgentHttpEgress](agenthttpegress.md)

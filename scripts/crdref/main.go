@@ -82,8 +82,9 @@ func run() error {
 	slices.Sort(index)
 	readme := header + "# Object reference\n\n" +
 		"Every field of every kind, made from the CRDs and the Go types. The validation rules and\n" +
-		"limits are in [config/crd](../../config/crd). Fields inside Kubernetes types have no\n" +
-		"description here: see the [Kubernetes API](https://kubernetes.io/docs/reference/kubernetes-api/).\n\n" +
+		"limits are in [config/crd](../../config/crd). A field without a description has no doc comment\n" +
+		"here; for the fields inside Kubernetes types see the\n" +
+		"[Kubernetes API](https://kubernetes.io/docs/reference/kubernetes-api/).\n\n" +
 		strings.Join(index, "")
 	return os.WriteFile(filepath.Join(out, "README.md"), []byte(readme), 0o644)
 }

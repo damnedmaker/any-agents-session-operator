@@ -141,6 +141,7 @@ type AgentSpec struct {
 	// StopMessage is typed to Claude when the pod is told to stop.
 	// +kubebuilder:default="Stop now. Finish or park your work and write a short handover."
 	StopMessage string `json:"stopMessage,omitempty"`
+	// TerminationGracePeriodSeconds is how long a pod that is told to stop has, stopHooks included.
 	// +kubebuilder:default=180
 	// +kubebuilder:validation:Minimum=30
 	TerminationGracePeriodSeconds *int64                            `json:"terminationGracePeriodSeconds,omitempty"`
@@ -157,8 +158,10 @@ type AgentSpec struct {
 	RuntimeClassName              *string                           `json:"runtimeClassName,omitempty"`
 	Labels                        map[string]string                 `json:"labels,omitempty"`
 	Annotations                   map[string]string                 `json:"annotations,omitempty"`
+	// IdleTimeout is how long Claude may be idle before the Session ends; 0 never ends it.
 	// +kubebuilder:default="1h"
 	IdleTimeout metav1.Duration `json:"idleTimeout,omitempty"`
+	// BackgroundMax is how long one unfinished background task keeps a Session busy; 0 is no limit.
 	// +kubebuilder:default="4h"
 	BackgroundMax metav1.Duration `json:"backgroundMax,omitempty"`
 	// TurnMax limits one turn; 0 does not.

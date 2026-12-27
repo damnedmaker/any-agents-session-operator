@@ -22,7 +22,20 @@ ns=sessions operator=any-agents-session-operator
 service=aaso-$operator-api
 work=$(mktemp -d)
 forward=
-trap '[[ -z $forward ]] || kill "$forward" 2>/dev/null || true; rm -rf "$work"' EXIT
+finish() {
+  local status=$?
+  # What the cluster says, before the mise task removes it. It holds invented objects only.
+  ((status == 0)) || {
+    k get sessions,pods -o wide
+    k describe pods
+    k logs -l any-agents.io/session --all-containers --prefix --tail=50
+    kubectl -n "$operator" logs -l app.kubernetes.io/component=controller --tail=30
+    [[ -z ${session:-} ]] || call "$api/events?namespace=$ns&session=$session&follow=false"
+  } >&2 || true
+  [[ -z $forward ]] || kill "$forward" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap finish EXIT
 # Every kubectl of this script, also a pictured one, reaches the kind cluster only.
 kubectl() { command kubectl --kubeconfig "$KC" --context "$context" "$@"; }
 k() { kubectl --request-timeout=30s -n "$ns" "$@"; }

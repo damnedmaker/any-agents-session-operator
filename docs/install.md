@@ -67,7 +67,7 @@ spec:
 
 The API group is `any-agents.io`; `kubectl get any-agents -n sessions` lists every object of it.
 
-The three kinds, here from a test cluster with invented objects named `example` and `release-notes`:
+The three kinds, here from a test cluster with invented objects named `example` and `release-notes`, with one Session already running:
 
 ![Terminal: kubectl get lists the AgentAuth example and the Agent release-notes, both accepted, and the SessionPool release-notes with one running Session of at most 2](images/objects.svg)
 

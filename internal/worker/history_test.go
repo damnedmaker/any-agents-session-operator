@@ -112,6 +112,7 @@ func TestAFinishedRunIsInTheHistory(t *testing.T) {
 	})
 	must(t, err)
 	item := stored.Item
+	item.Session = stored.Session
 	w.operate()
 
 	w.eventually("the turn", func() bool {
@@ -712,6 +713,7 @@ func TestPoolLabelsFit(t *testing.T) {
 	stored, err := w.queue.Store(context.Background(), queue.Event{Pool: p, Prompt: "one", DedupID: "one", Labels: message})
 	must(t, err)
 	item := stored.Item
+	item.Session = stored.Session
 	w.operate()
 	w.eventually("the session", func() bool { return w.get(name(item), &v1alpha1.Session{}) == nil })
 	if got := w.object(name(item)).Spec.Labels; !maps.Equal(got, want) {

@@ -33,6 +33,7 @@ func (w *world) event(p queue.PoolRef, prompt string) queue.Stored {
 	stored, err := w.queue.Store(context.Background(), queue.Event{Pool: p, Prompt: prompt, DedupID: prompt,
 		Labels: map[string]string{"from": "message"}, PoolGeneration: pool.Generation})
 	must(w.t, err)
+	stored.Item.Session = stored.Session // the item names it only once claimed
 	return stored
 }
 

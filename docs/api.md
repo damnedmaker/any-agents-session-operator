@@ -273,8 +273,8 @@ fields are there only when they say something:
 | `session.dead` | `reason` |
 | `session.trimmed` | `reason`, `bytes` cut off an uploaded transcript, `claude_session_id` |
 | `session.compacted` | `text`, the summary that replaced the conversation |
-| `session.nudged` | `reason` (`idle`, `urgent_idle`, `size`), `context_tokens`, `turn_id`: the wrapper asked the agent to [compact](../README.md#self-compaction) |
-| `session.close_requested` | `text`, the explanation the agent gave with [`self_close`](../README.md#self-command-and-self-close) |
+| `session.nudged` | `reason` (`idle`, `urgent_idle`, `size`), `context_tokens`, `turn_id`: the wrapper asked the agent to [compact](agents.md#self-compaction) |
+| `session.close_requested` | `text`, the explanation the agent gave with [`self_close`](agents.md#self-command-and-self-close) |
 | `hook.finished` | `phase` (`start`, `resume`, `stop`), `hook`, `text`, `is_error`, `reason`, `duration_ms` |
 | `turn.started` | `turn_id`, `source` (`user`, `self`: Claude started it, or it is a self-command or the message after it, `nudge`), `text` for a slash command only |
 | `turn.completed` | `turn_id`, `text` (the answer), `duration_ms` |

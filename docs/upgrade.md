@@ -53,7 +53,7 @@ PostgreSQL driver (pgx 5.14) changes two things for your database:
 ## From 0.15.0
 
 - **Sessions are nudged to compact,** on every Agent, also one that was there before:
-  [`selfCompaction`](../README.md#self-compaction) is on by default. With it, an agent may send itself
+  [`selfCompaction`](agents.md#self-compaction) is on by default. With it, an agent may send itself
   `/compact` with a text, also without `selfCommand`, and Claude compacts by itself only near the
   model's limit, not at its own default. `selfCompaction.enabled: false` turns all of that off.
 - The wrapper's MCP server `session` is therefore in every such session. An Agent without
@@ -143,7 +143,7 @@ beside it. Extra headers of an `AgentMcpServer` may no longer start with `X-Aaso
 
 Upgrade the chart first, then set the wrapper image of every `Agent` to `0.9.0`. Running
 Sessions go on: the wrapper protocol stays `4`. An Agent with
-[`selfCommand`](../README.md#self-command-and-self-close) and a wrapper image of 0.8.0 gets no tools and no
+[`selfCommand`](agents.md#self-command-and-self-close) and a wrapper image of 0.8.0 gets no tools and no
 error.
 
 ## From 0.7.0

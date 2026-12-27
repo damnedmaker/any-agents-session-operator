@@ -54,7 +54,8 @@ Secret and the host that gets it.
 A prompt makes the agent act with its credentials, Secrets, volumes and tools. So treat each of
 these as having everything that the `Agent` they reach can read or use:
 
-- whoever may write a `Session` or a `SessionPool`: they choose the `Agent` and the prompt;
+- whoever may write a `Session`: they choose the `Agent` and the prompt; or a `SessionPool`: they
+  choose the `Agent`, volumes and rooms its Sessions get;
 - whoever holds the token of a pool, for that pool, or the admin token or a login of the
   [MCP server for data](mcp.md#risks), for all pools;
 - whoever may write a `Schedule` or a `Webhook`, and whoever can send that `Webhook` an event or

@@ -102,6 +102,9 @@ spec:
                 maximum: 87600
                 minimum: 0
                 type: integer
+              id:
+                maxLength: 1024
+                type: string
               key:
                 maxLength: 256
                 minLength: 1
@@ -119,17 +122,26 @@ spec:
                 type: string
               reuse:
                 type: boolean
+              session:
+                maxLength: 1024
+                type: string
               startPrompt:
                 maxLength: 262144
                 minLength: 1
                 type: string
             required:
-            - poolRef
             - startPrompt
             type: object
             x-kubernetes-validations:
             - message: set key or reuse, not both
               rule: '!(has(self.key) && has(self.reuse) && self.reuse)'
+            - message: set exactly one of poolRef and session
+              rule: has(self.poolRef) != has(self.session)
+            - message: session needs auth
+              rule: '!has(self.session) || has(self.auth)'
+            - message: key and reuse go with poolRef
+              rule: '!has(self.session) || !has(self.key) && !(has(self.reuse) &&
+                self.reuse)'
           status:
             properties:
               conditions:

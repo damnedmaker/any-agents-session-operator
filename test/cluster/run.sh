@@ -263,8 +263,18 @@ spec:
   path: aaso-test
   auth: {hmac: {secretKeyRef: {name: aaso-test-hook, key: secret}}}
   startPrompt: "webhook {{ .body.word }}"
+---
+apiVersion: any-agents.io/v1alpha1
+kind: Webhook
+metadata: {name: aaso-test-session, labels: {aaso-test: "true"}}
+spec:
+  session: "{{ .body.session }}"
+  id: "{{ .body.id }}"
+  path: aaso-test-session
+  auth: {hmac: {secretKeyRef: {name: aaso-test-hook, key: secret}}}
+  startPrompt: "webhook {{ .body.word }}"
 YAML
-    k wait --for=condition=Accepted webhook/aaso-test --timeout=120s >&2 || return
+    k wait --for=condition=Accepted webhook/aaso-test webhook/aaso-test-session --timeout=120s >&2 || return
   fi
 
   # The last ready copy: history-load fills every stream place of the first (api_pod_ip).

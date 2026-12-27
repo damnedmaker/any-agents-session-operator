@@ -113,8 +113,8 @@ func (h *Hooks) owner(ctx context.Context, path string) (*v1alpha1.Webhook, erro
 	return &w, nil
 }
 
-// check returns the rules of w and the generation of its pool, or a *refusal when it takes no
-// event.
+// check returns the rules of w and the generation of its pool (0 without a poolRef), or a
+// *refusal when it takes no event.
 func (h *Hooks) check(ctx context.Context, w *v1alpha1.Webhook) (*Rules, int64, error) {
 	owner, err := h.owner(ctx, pathOf(w))
 	if err != nil {
@@ -124,12 +124,14 @@ func (h *Hooks) check(ctx context.Context, w *v1alpha1.Webhook) (*Rules, int64, 
 		return nil, 0, &refusal{reasonPathTaken, "an older Webhook has the path"}
 	}
 	var pool v1alpha1.SessionPool
-	err = h.Client.Get(ctx, types.NamespacedName{Namespace: w.Namespace, Name: string(w.Spec.PoolRef)}, &pool)
-	switch {
-	case apierrors.IsNotFound(err):
-		return nil, 0, &refusal{"PoolNotFound", fmt.Sprintf("SessionPool %q is not there", w.Spec.PoolRef)}
-	case err != nil:
-		return nil, 0, err
+	if w.Spec.Session == "" {
+		err = h.Client.Get(ctx, types.NamespacedName{Namespace: w.Namespace, Name: string(w.Spec.PoolRef)}, &pool)
+		switch {
+		case apierrors.IsNotFound(err):
+			return nil, 0, &refusal{"PoolNotFound", fmt.Sprintf("SessionPool %q is not there", w.Spec.PoolRef)}
+		case err != nil:
+			return nil, 0, err
+		}
 	}
 	if w.Spec.Auth != nil {
 		if _, err := h.secret(ctx, w); err != nil {
@@ -143,7 +145,7 @@ func (h *Hooks) check(ctx context.Context, w *v1alpha1.Webhook) (*Rules, int64, 
 		c = compiled{generation: w.Generation}
 		c.rules, c.err = Compile(w.Spec)
 		// Without reuse and key the followupPrompt is never used, so it must not fail an event.
-		if c.err == nil && !w.Spec.Reuse && w.Spec.Key == "" {
+		if c.err == nil && !w.Spec.Reuse && w.Spec.Key == "" && w.Spec.Session == "" {
 			c.rules.followup = c.rules.start
 		}
 		h.rules[w.UID] = c

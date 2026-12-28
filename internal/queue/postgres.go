@@ -20,8 +20,8 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// ErrNoUndo is returned by Undo when the last migration has no undo step in this build.
-var ErrNoUndo = errors.New("no undo step")
+// ErrUndoRefused is returned by Undo, which then has changed nothing.
+var ErrUndoRefused = errors.New("undo refused")
 
 // A migration NNNN_name.sql is undone by NNNN_name.down.sql beside it.
 const undoSuffix = ".down.sql"
@@ -60,19 +60,18 @@ func Open(ctx context.Context, c Config) (*Postgres, error) {
 	return q, nil
 }
 
-// Undo reverses the last applied migration and returns its name. It does not migrate first. A
-// copy of this build that starts afterwards applies the migration again.
-func Undo(ctx context.Context, c Config) (string, error) {
+// Undo reverses the migration name, which must be the last applied one. It does not migrate
+// first. A copy of this build that starts afterwards applies the migration again.
+func Undo(ctx context.Context, c Config, name string) error {
 	q, err := connect(ctx, c)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer q.Close()
-	name, err := q.undo(ctx, migrations)
-	if err != nil {
-		return "", fmt.Errorf("queue: undo: %w", err)
+	if err := q.undo(ctx, migrations, name); err != nil {
+		return fmt.Errorf("queue: %w", err)
 	}
-	return name, nil
+	return nil
 }
 
 func connect(ctx context.Context, c Config) (*Postgres, error) {
@@ -145,14 +144,18 @@ func (q *Postgres) migrate(ctx context.Context, source fs.FS) error {
 	})
 }
 
-func (q *Postgres) undo(ctx context.Context, source fs.FS) (name string, err error) {
-	err = q.migrating(ctx, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT name FROM migrations ORDER BY name DESC LIMIT 1`).Scan(&name); err != nil {
+func (q *Postgres) undo(ctx context.Context, source fs.FS, name string) error {
+	return q.migrating(ctx, func(tx pgx.Tx) error {
+		var last string
+		if err := tx.QueryRow(ctx, `SELECT name FROM migrations ORDER BY name DESC LIMIT 1`).Scan(&last); err != nil {
 			return err
+		}
+		if name != last {
+			return fmt.Errorf("%w: the last applied migration is %s, not %s", ErrUndoRefused, last, name)
 		}
 		sql, err := fs.ReadFile(source, "migrations/"+strings.TrimSuffix(name, ".sql")+undoSuffix)
 		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w for %s", ErrNoUndo, name)
+			return fmt.Errorf("%w: %s has no undo step", ErrUndoRefused, name)
 		}
 		if err != nil {
 			return err
@@ -163,7 +166,6 @@ func (q *Postgres) undo(ctx context.Context, source fs.FS) (name string, err err
 		_, err = tx.Exec(ctx, `DELETE FROM migrations WHERE name = $1`, name)
 		return err
 	})
-	return name, err
 }
 
 // locked serializes claims and reordering across processes.

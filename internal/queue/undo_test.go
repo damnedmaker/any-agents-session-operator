@@ -3,7 +3,6 @@ package queue
 import (
 	"errors"
 	"io/fs"
-	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,41 +11,25 @@ import (
 // The last migration that came before undo steps were required.
 const lastWithoutUndo = "0012_context.sql"
 
-func missingUndo(t *testing.T, source fs.FS) (missing []string) {
+// shape lists the columns, constraints and indexes of the schema, without its name.
+func shape(t *testing.T, q *Postgres) (lines string) {
 	t.Helper()
-	files, err := fs.Glob(source, "migrations/*.sql")
-	check(t, err)
-	for _, f := range files {
-		name := strings.TrimPrefix(f, "migrations/")
-		if strings.HasSuffix(name, undoSuffix) || name <= lastWithoutUndo {
-			continue
-		}
-		sql, err := fs.ReadFile(source, strings.TrimSuffix(f, ".sql")+undoSuffix)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal(err)
-		}
-		if strings.TrimSpace(string(sql)) == "" {
-			missing = append(missing, name)
-		}
-	}
-	return missing
+	check(t, q.db.QueryRow(t.Context(), `SELECT string_agg(line, E'\n' ORDER BY line) FROM (
+		SELECT concat_ws(' ', table_name, column_name, udt_name, is_nullable, column_default) AS line
+			FROM information_schema.columns WHERE table_schema = $1
+		UNION ALL SELECT concat_ws(' ', conrelid::regclass, conname, pg_get_constraintdef(oid))
+			FROM pg_constraint WHERE connamespace IN (SELECT oid FROM pg_namespace WHERE nspname = $1)
+		UNION ALL SELECT indexdef FROM pg_indexes WHERE schemaname = $1) AS s`, q.schema).Scan(&lines))
+	return strings.ReplaceAll(lines, q.schema+".", "")
 }
 
-func TestEveryNewMigrationHasUndo(t *testing.T) {
-	if m := missingUndo(t, migrations); m != nil {
-		t.Errorf("add an undo step (NNNN_name%s) for %v", undoSuffix, m)
-	}
-	without := fstest.MapFS{"migrations/0001_old.sql": {}, "migrations/9999_new.sql": {}}
-	if m := missingUndo(t, without); !slices.Equal(m, []string{"9999_new.sql"}) {
-		t.Errorf("a new migration without an undo step: %v", m)
-	}
-}
-
-// Every migration that has an undo step goes down and up again over stored rows. A made-up last
-// one keeps this true while there is none.
+// Every new migration goes down to the schema of before and up again over stored rows; one without
+// an undo step stops the way down. A made-up last one keeps this true while there is none.
+// A new migration adds rows of its own here.
 func TestUndoAndUpAgain(t *testing.T) {
 	q, _ := newQueue(t)
 	stored := add(t, q, poolA, "kept", 1)
+	before := fstest.MapFS{}
 	source := fstest.MapFS{
 		"migrations/9999_test.sql":      {Data: []byte(`ALTER TABLE items ADD COLUMN extra int NOT NULL DEFAULT 1`)},
 		"migrations/9999_test.down.sql": {Data: []byte(`ALTER TABLE items DROP COLUMN extra`)},
@@ -55,41 +38,44 @@ func TestUndoAndUpAgain(t *testing.T) {
 	check(t, err)
 	for _, f := range files {
 		source[f] = &fstest.MapFile{Data: must(fs.ReadFile(migrations, f))(t)}
-	}
-	extra := func() (n int) {
-		check(t, q.db.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.columns
-			WHERE table_schema = $1 AND table_name = 'items' AND column_name = 'extra'`, q.schema).Scan(&n))
-		return n
-	}
-	kept := func() {
-		t.Helper()
-		if got := must(q.Get(t.Context(), stored.ID))(t); got.Prompt != "kept" || got.State != StateQueued {
-			t.Fatalf("stored item: %+v", got)
+		if strings.TrimPrefix(f, "migrations/") <= lastWithoutUndo {
+			before[f] = source[f]
 		}
+	}
+	old, err := connect(t.Context(), Config{DSN: dsn, Schema: q.schema + "_before"})
+	check(t, err)
+	t.Cleanup(old.Close)
+	check(t, old.migrate(t.Context(), before))
+	last := func() (name string) {
+		check(t, q.db.QueryRow(t.Context(), `SELECT max(name) FROM migrations`).Scan(&name))
+		return name
 	}
 
 	check(t, q.migrate(t.Context(), source))
-	var undone []string
+	up := shape(t, q)
+	check(t, q.undo(t.Context(), source, "9999_test.sql"))
+	if err := q.undo(t.Context(), source, "9999_test.sql"); !errors.Is(err, ErrUndoRefused) {
+		t.Fatalf("undone twice: %v", err)
+	}
 	for {
-		name, err := q.undo(t.Context(), source)
-		if errors.Is(err, ErrNoUndo) {
+		err := q.undo(t.Context(), source, last())
+		if errors.Is(err, ErrUndoRefused) {
 			break
 		}
 		check(t, err)
-		undone = append(undone, name)
 	}
-	if len(undone) == 0 || undone[0] != "9999_test.sql" || extra() != 0 {
-		t.Fatalf("undone %v, column left: %d", undone, extra())
+	if name := last(); name != lastWithoutUndo {
+		t.Fatalf("down stopped at %s: no undo step (NNNN_name%s)", name, undoSuffix)
 	}
-	var last string
-	check(t, q.db.QueryRow(t.Context(), `SELECT max(name) FROM migrations`).Scan(&last))
-	if last != lastWithoutUndo {
-		t.Fatalf("down stopped at %s", last)
+	if got, want := shape(t, q), shape(t, old); got != want {
+		t.Fatalf("schema after down:\n%s\nbefore up:\n%s", got, want)
 	}
 
 	check(t, q.migrate(t.Context(), source))
-	if extra() != 1 {
-		t.Fatal("not up again")
+	if got := shape(t, q); got != up {
+		t.Fatalf("schema up again:\n%s\nfirst time:\n%s", got, up)
 	}
-	kept()
+	if got := must(q.Get(t.Context(), stored.ID))(t); got.Prompt != "kept" || got.State != StateQueued {
+		t.Fatalf("stored item: %+v", got)
+	}
 }

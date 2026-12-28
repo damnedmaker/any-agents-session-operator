@@ -45,7 +45,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: operator controller|api|mcp-gateway|webhook [flags], or migrate-down")
+		return errors.New("usage: operator controller|api|mcp-gateway|webhook [flags], or migrate-down <migration>")
 	}
 	switch args[0] {
 	case "controller":

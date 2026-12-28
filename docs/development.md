@@ -6,7 +6,9 @@ From 0.8.0 on a database migration must not break the version before it: both ru
 upgrade.
 
 A new migration `NNNN_name.sql` comes with its undo step `NNNN_name.down.sql` in the same folder;
-the queue tests fail without it, and run down and up again over stored rows. See
+the queue tests fail without it. They also fail when undoing all new migrations does not give back
+the columns, constraints and indexes of before, and they migrate up again afterwards. Each new
+migration adds its own rows to `TestUndoAndUpAgain`, which checks that rows survive. See
 [operations](operations.md#undo-a-database-migration).
 
 The release candidate `vX.Y.Z-rc.N` and the final `vX.Y.Z` are tags on the same commit of `main`,

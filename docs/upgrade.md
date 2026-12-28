@@ -38,6 +38,17 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.21.0
+
+**Breaking:** a `Webhook` without `auth` is refused. It takes no event, a sender gets 503 and its
+condition `Accepted` is `False` with the reason `NoAuth`. Upgrade the chart first (the old CRD does
+not know `none`), then give every such Webhook `auth.hmac` or `auth.token`, or
+`auth: {none: {}}` to leave it open on purpose. List them with:
+
+```sh
+kubectl get webhooks -A -o json | jq -r '.items[] | select(.spec.auth == null) | .metadata.namespace + "/" + .metadata.name'
+```
+
 ## From 0.19.0
 
 New Sessions are named `<pool>-<10 random characters>` instead of `session-<uuid>`; a long pool

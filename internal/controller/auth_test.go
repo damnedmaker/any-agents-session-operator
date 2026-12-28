@@ -95,8 +95,14 @@ func TestTriggerKeyRules(t *testing.T) {
 		"poolRef and session":  func(s *v1alpha1.WebhookSpec) { s.PoolRef = "p" },
 		"neither":              func(s *v1alpha1.WebhookSpec) { s.Session = "" },
 		"session without auth": func(s *v1alpha1.WebhookSpec) { s.Auth = nil },
-		"session with key":     func(s *v1alpha1.WebhookSpec) { s.Key = "team/owner" },
-		"session with reuse":   func(s *v1alpha1.WebhookSpec) { s.Reuse = true },
+		"session with auth none": func(s *v1alpha1.WebhookSpec) {
+			s.Auth = &v1alpha1.WebhookAuth{None: &v1alpha1.WebhookNoAuth{}}
+		},
+		"none beside a token": func(s *v1alpha1.WebhookSpec) {
+			s.Auth = &v1alpha1.WebhookAuth{Token: auth.Token, None: &v1alpha1.WebhookNoAuth{}}
+		},
+		"session with key":   func(s *v1alpha1.WebhookSpec) { s.Key = "team/owner" },
+		"session with reuse": func(s *v1alpha1.WebhookSpec) { s.Reuse = true },
 	} {
 		spec := direct
 		change(&spec)

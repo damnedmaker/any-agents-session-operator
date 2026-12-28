@@ -59,7 +59,7 @@ func (h *Hooks) receive(w http.ResponseWriter, r *http.Request) {
 	about := []any{"namespace", hook.Namespace, "webhook", hook.Name}
 	rules, generation, err := h.check(ctx, hook)
 	var secret string
-	if err == nil && hook.Spec.Auth != nil {
+	if err == nil && login(hook.Spec.Auth) != nil {
 		secret, err = h.secret(ctx, hook)
 	}
 	if err != nil {

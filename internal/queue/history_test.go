@@ -119,6 +119,8 @@ func TestListRuns(t *testing.T) {
 		"namespace":  {RunFilter{Namespace: "y"}, []string{"4", "3"}},
 		"agent":      {RunFilter{Agent: "b"}, []string{"3"}},
 		"pool":       {RunFilter{Pool: "p"}, []string{"3", "1"}},
+		"pool token": {RunFilter{Pools: []PoolRef{{"x", "p"}}}, []string{"1"}},
+		"no pool":    {RunFilter{Pools: []PoolRef{}}, nil},
 		"label":      {RunFilter{Labels: map[string]string{"team": "t"}}, []string{"2", "1"}},
 		"two labels": {RunFilter{Labels: map[string]string{"team": "t", "ticket": "1"}}, []string{"1"}},
 		"since":      {RunFilter{Since: base.Add(5 * time.Minute)}, []string{"7", "6"}},

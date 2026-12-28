@@ -198,7 +198,7 @@ YAML
   }
   ha_back() { op delete networkpolicy "aaso-test-ha-away-$1" >&2 || fail "$1 stays cut off"; }
   ha_unread() { # uid/run: not readable, although the API itself answers
-    curl -fsS --max-time 10 "$API/history?limit=1" >/dev/null 2>&1 && ! curl -fsS --max-time 10 "$API/history/$1" >/dev/null 2>&1
+    curl -fsS --max-time 10 -H @<(admin_auth) "$API/history?limit=1" >/dev/null 2>&1 && ! curl -fsS --max-time 10 -H @<(admin_auth) "$API/history/$1" >/dev/null 2>&1
   }
   ha_hook_since() { # time, jq condition on the code
     ha_seen "any(.[]; .k == \"hook\" and .at > $1 and (.code $2))"
@@ -209,8 +209,8 @@ YAML
     ha_up
     ha_control
     ha_gate
-    past=$(curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=$churn&limit=1" | jq -r '.runs[0] | "\(.uid)/\(.run)"')
-    check "control: the run $past is not readable" curl -fsS --max-time 15 -o /dev/null "$API/history/$past"
+    past=$(curl -fsS --max-time 15 -H @<(admin_auth) "$API/history?namespace=$NAMESPACE&pool=$churn&limit=1" | jq -r '.runs[0] | "\(.uid)/\(.run)"')
+    check "control: the run $past is not readable" curl -fsS --max-time 15 -o /dev/null -H @<(admin_auth) "$API/history/$past"
     # More than the pool takes at once: some are accepted and still wait when the stores go.
     k exec "$HA_POD" -- touch /tmp/burst || fail 'no burst'
     wait_for 60 'the burst accepted' ha_seen '[.[] | select(.k == "msg" and .t == "p" and .n > 100000 and .code == "202")] | length == 8'

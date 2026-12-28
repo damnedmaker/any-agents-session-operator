@@ -86,11 +86,11 @@ events() {
     sed -n 's/^data: //p' <<<"$out"
     return
   fi
-  out=$(curl -fsS --max-time 30 "$API/history?namespace=$NAMESPACE&pool=$pool&limit=200") || return
+  out=$(curl -fsS --max-time 30 -H @<(auth) "$API/history?namespace=$NAMESPACE&pool=$pool&limit=200") || return
   while read -r uid number <&3; do
     after=
     while :; do
-      page=$(curl -fsS --max-time 60 "$API/history/$uid/$number?view=full${after:+&after=$after}") || return
+      page=$(curl -fsS --max-time 60 -H @<(auth) "$API/history/$uid/$number?view=full${after:+&after=$after}") || return
       jq -c '.events[]' <<<"$page" || return
       after=$(jq -r '.next // empty' <<<"$page")
       [[ -n $after ]] || break

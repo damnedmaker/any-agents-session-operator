@@ -102,7 +102,7 @@ Not masked at all:
 - the headers and body of a Webhook event in the [trigger log](api.md), apart from the header
   with the login. In the `prompt` of the history only token shapes are masked.
 
-**Reading the history needs no login**, and the network policies of the chart are off by default.
+**Reading the history needs the admin token or the token of the pool**: give them to readers only.
 See [history.md](history.md).
 
 ## Who else reads Secrets

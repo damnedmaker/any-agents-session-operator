@@ -149,7 +149,7 @@ YAML
   }
 
   run_listed() {
-    found=$(curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=$pool" |
+    found=$(curl -fsS --max-time 15 -H @<(admin_auth) "$API/history?namespace=$NAMESPACE&pool=$pool" |
       jq -ce --arg s "$session" 'first(.runs[] | select(.session == $s and .run == 1))')
   }
   in_log() { jq -es "${@:2}" "any(.[]; $1)" <<<"$log" >/dev/null; } # jq condition, jq arguments
@@ -176,7 +176,7 @@ YAML
     check "control: the task has no process: $got" test "${got#alive: sleep 60}" != "$got"
     check 'the pod was not deleted' k delete pod "$(session_pod)" --wait=false
     wait_for 120 'run 1 in the history: was the log saved before the pod ended?' run_listed
-    log=$(curl -fsS --max-time 15 "$API/history/$(jq -r '"\(.uid)/\(.run)"' <<<"$found")?view=full" | jq -c '.events[]')
+    log=$(curl -fsS --max-time 15 -H @<(admin_auth) "$API/history/$(jq -r '"\(.uid)/\(.run)"' <<<"$found")?view=full" | jq -c '.events[]')
     said="handover $run: aaso-test says stop"
     check 'the stop message was not typed' in_log '.type == "user.message" and .source == "stop"'
     check 'the handover answer is no agent.message' in_log '.type == "agent.message" and .agent_id == null and .text == $t' --arg t "$said"

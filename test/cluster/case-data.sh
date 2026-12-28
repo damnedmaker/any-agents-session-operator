@@ -61,7 +61,7 @@ else
     got=$(reported)
     check "control: session_delete of the writing Agent: $got" test "$got" = deleted
     wait_for 180 'end of the deleted Session' gone "$victim"
-    check 'the deleted Session left a history' test "$(curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=aaso-test-victim" |
+    check 'the deleted Session left a history' test "$(curl -fsS --max-time 15 -H @<(admin_auth) "$API/history?namespace=$NAMESPACE&pool=aaso-test-victim" |
       jq --arg s "$victim" '[.runs[] | select(.session == $s)] | length')" = 0
   }
 
@@ -75,7 +75,7 @@ else
     # shellcheck disable=SC2086 # a list of labels
     check 'the pod was not labelled' k label pod "$probe" $READER_LABELS
     for address in "${apis[@]}"; do
-      wait_for 90 "answer of $address to a pod of apiIngressFrom" outside_gets "$probe" '200 0' "http://$address:8080/v1/history"
+      wait_for 90 "answer of $address to a pod of apiIngressFrom" outside_gets "$probe" '401 0' "http://$address:8080/v1/history"
       n=$((n + 1))
     done
     for address in "${mcps[@]}"; do

@@ -194,8 +194,8 @@ crds:
 # the controller and the gateway admits metricsFrom only. The port of mcpServer admits the pods of
 # the MCP gateway and mcpIngressFrom (an ingress controller, the proxies of a Gateway). The
 # webhook admits webhookIngressFrom only; empty admits nobody.
-# WARNING: GET /v1/history of the API needs no login. While this is off, every pod of the cluster
-# can read the prompts, answers and tool outputs of all pools. See docs/history.md.
+# While this is off, every pod of the cluster reaches the API port and only its tokens keep it out,
+# also from the history. See docs/history.md.
 networkPolicy:
   enabled: false
   apiIngressFrom: []

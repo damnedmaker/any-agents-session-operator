@@ -9,11 +9,11 @@ It needs Cilium: the network boundary of a session is a `CiliumNetworkPolicy`.
 ## Who reaches what
 
 - The network policies of the operator chart are off by default (`networkPolicy.enabled`).
-- Reading [History](history.md) needs no login: whoever reaches the API port reads the
-  prompts, answers and tool outputs of the finished runs of all pools. With the chart's policies
-  off, that is every pod of the cluster. Turn them on and list the readers in
+- Reading [History](history.md) needs a token. The admin token reads the prompts, answers and tool
+  outputs of the finished runs of all pools, a pool token those of its pool. With the chart's
+  policies off, every pod of the cluster can reach the port. Turn them on and list the readers in
   `networkPolicy.apiIngressFrom`, or set `historyHours: 0` on the pools and
-  `controller.defaultHistoryHours: 0`. An ingress in front of the API must leave out `/v1/history`.
+  `controller.defaultHistoryHours: 0`.
 - With those policies off, every pod of the cluster reaches the ports of the MCP
   gateway, its metrics included; a call still needs a session's key.
 

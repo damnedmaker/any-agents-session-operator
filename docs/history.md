@@ -10,10 +10,10 @@ A `Session` is the object the operator makes from your prompt. With the `auth` f
 ```sh
 kubectl -n sessions get session            # phase, run, pool, age of the living ones
 curl -sS -H @<(auth) -X POST $api/sessions/sessions/$name/stop
-curl -sS "$api/history?namespace=sessions&pool=quickstart"   # once it has ended; no login
+curl -sS -H @<(auth) "$api/history?namespace=sessions&pool=quickstart"   # once it has ended
 ```
 
-An entry has `uid` and `run`; `curl -sS $api/history/UID/RUN` gives the events of that run.
+An entry has `uid` and `run`; `curl -sS -H @<(auth) $api/history/UID/RUN` gives the events of that run.
 
 What this looks like, from a test cluster with invented objects (pool `release-notes`). The living Sessions:
 
@@ -85,7 +85,7 @@ The history after it was stopped:
 ![Terminal: curl of the history answers one finished run with its prompt, the reason stopped, start and end times and the api trigger example-1](images/history.svg)
 
 ```text
-$ curl -fsS "$api/history?namespace=sessions" | jq .
+$ curl -fsS -H "Authorization: Bearer $admin" "$api/history?namespace=sessions" | jq .
 {
   "runs": [
     {
@@ -123,8 +123,9 @@ also when its Session is gone. The addresses, filters and fields are in
 [api.md](api.md#history). The [MCP server for data](mcp.md#mcp-server-for-data) reads it too.
 [examples/history.yaml](../examples/history.yaml) has an agent that reads it.
 
-**Reading needs no login.** Whoever reaches the API port reads the prompts, answers and tool
-outputs of all pools.
+**Reading needs a token.** The admin token reads the prompts, answers and tool outputs of every
+run. The token of a `SessionPool` reads the runs of its pool only, and none of a Session without a
+pool.
 
 ## How long
 
@@ -158,10 +159,9 @@ outputs of all pools.
 
 ## Before you use it
 
-- `networkPolicy.enabled` is off by default: then every pod of the cluster can read. Turn it on
+- `networkPolicy.enabled` is off by default: then every pod of the cluster can try tokens. Turn it on
   and list the readers in `networkPolicy.apiIngressFrom`, or set `historyHours: 0` on the pools
-  and `controller.defaultHistoryHours: 0`; runs that already ended keep their time. An ingress in
-  front of the API must leave out `/v1/history`.
+  and `controller.defaultHistoryHours: 0`; runs that already ended keep their time.
 - Masking covers known secrets only.
 - An agent that reads history reads text of others, which may hold instructions: give it few
   tools and little egress. [examples/history.yaml](../examples/history.yaml) shows the rule.

@@ -735,8 +735,7 @@ func TestASessionFromItsPromptToItsEnd(t *testing.T) {
 		var content struct {
 			Events []struct{ Type, Text string }
 		}
-		// No token is needed for the history.
-		if status := read("", http.MethodGet, fmt.Sprintf("/v1/history/%s/%d", uid, run), "", &content); status != http.StatusOK {
+		if status := read(token, http.MethodGet, fmt.Sprintf("/v1/history/%s/%d", uid, run), "", &content); status != http.StatusOK {
 			t.Fatalf("history of run %d: %d", run, status)
 		}
 		for _, e := range content.Events {
@@ -765,7 +764,7 @@ func TestASessionFromItsPromptToItsEnd(t *testing.T) {
 			return false
 		}
 		var content map[string]any
-		return read("", http.MethodGet, "/v1/history/"+scheduled.Triggers[0].SessionUID+"/1", "", &content) == http.StatusOK
+		return read(token, http.MethodGet, "/v1/history/"+scheduled.Triggers[0].SessionUID+"/1", "", &content) == http.StatusOK
 	})
 	if e := scheduled.Triggers[0]; len(scheduled.Triggers) != 1 || e.Outcome != queue.OutcomeStarted || !e.Trigger.At.Equal(due) {
 		t.Errorf("triggers of the schedule: %+v", scheduled.Triggers)
@@ -860,7 +859,7 @@ func TestASessionFromItsPromptToItsEnd(t *testing.T) {
 	}
 	listed := func() int {
 		var list runs
-		read("", http.MethodGet, "/v1/history?pool=q", "", &list)
+		read(token, http.MethodGet, "/v1/history?pool=q", "", &list)
 		return len(slices.DeleteFunc(list.Runs, func(r struct{ Session string }) bool { return r.Session != session }))
 	}
 	if len(objects()) == 0 || listed() == 0 {

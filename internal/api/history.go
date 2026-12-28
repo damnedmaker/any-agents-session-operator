@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,7 @@ import (
 )
 
 const (
-	// maxHistory bounds the reads of the history at once: anyone who reaches the port may ask.
+	// maxHistory bounds the reads of the history at once.
 	maxHistory  = 8
 	historyTime = 30 * time.Second
 
@@ -163,11 +164,19 @@ func (s *Server) runFilter(q RunQuery) (queue.RunFilter, error) {
 	return f, nil
 }
 
-// Runs lists the history, newest first.
-func (s *Server) Runs(ctx context.Context, q RunQuery) (RunList, error) {
+// Runs lists the history the caller may read, newest first: the admin all of it, the token of a
+// pool the runs of that pool.
+func (s *Server) Runs(ctx context.Context, c Caller, q RunQuery) (RunList, error) {
+	pools, all, err := s.tokenPools(ctx, c)
+	if err != nil {
+		return RunList{}, err
+	}
 	f, err := s.runFilter(q)
 	if err != nil {
 		return RunList{}, err
+	}
+	if !all {
+		f.Pools = pools
 	}
 	page := f.Limit
 	f.Limit++ // the one more tells whether a page follows
@@ -194,7 +203,7 @@ func (s *Server) Runs(ctx context.Context, q RunQuery) (RunList, error) {
 	return out, nil
 }
 
-func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, c Caller) error {
 	params, err := queryOf(r)
 	if err != nil {
 		return err
@@ -210,7 +219,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
 		}
 		q.Limit = &n
 	}
-	out, err := s.Runs(r.Context(), q)
+	out, err := s.Runs(r.Context(), c, q)
 	if err != nil {
 		return err
 	}
@@ -229,6 +238,20 @@ func (s *Server) run(ctx context.Context, uid string, n int32) (queue.Run, error
 	return run, err
 }
 
+// readable is run for a caller that may read it: the admin, or the holder of the token of the
+// pool it ran in. To another it is not there.
+func (s *Server) readable(ctx context.Context, c Caller, uid string, n int32) (queue.Run, error) {
+	pools, all, err := s.tokenPools(ctx, c)
+	if err != nil {
+		return queue.Run{}, err
+	}
+	run, err := s.run(ctx, uid, n)
+	if err == nil && !all && !slices.Contains(pools, queue.PoolRef{Namespace: run.Namespace, Name: run.Pool}) {
+		return queue.Run{}, errNotFound
+	}
+	return run, err
+}
+
 // pathRun is the run in the path, -1, which no row has, for one that is no int32.
 func pathRun(r *http.Request) int32 {
 	n, err := strconv.ParseInt(r.PathValue("run"), 10, 32)
@@ -243,7 +266,7 @@ func runKey(r queue.Run) archive.SessionKey {
 }
 
 // RunEvents returns one page of the events of a run.
-func (s *Server) RunEvents(ctx context.Context, uid string, run int32, q history.Query) (history.Page, error) {
+func (s *Server) RunEvents(ctx context.Context, c Caller, uid string, run int32, q history.Query) (history.Page, error) {
 	switch q.View {
 	case "":
 		q.View = history.Short
@@ -251,7 +274,7 @@ func (s *Server) RunEvents(ctx context.Context, uid string, run int32, q history
 	default:
 		return history.Page{}, errBadRequest
 	}
-	row, err := s.run(ctx, uid, run)
+	row, err := s.readable(ctx, c, uid, run)
 	if err != nil {
 		return history.Page{}, err
 	}
@@ -272,7 +295,7 @@ func (s *Server) RunEvents(ctx context.Context, uid string, run int32, q history
 	return page, err
 }
 
-func (s *Server) getRun(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) getRun(w http.ResponseWriter, r *http.Request, c Caller) error {
 	params, err := queryOf(r)
 	if err != nil {
 		return err
@@ -288,7 +311,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) error {
 		}
 		q.After = seq
 	}
-	page, err := s.RunEvents(r.Context(), r.PathValue("uid"), pathRun(r), q)
+	page, err := s.RunEvents(r.Context(), c, r.PathValue("uid"), pathRun(r), q)
 	if err != nil {
 		return err
 	}
@@ -296,23 +319,23 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) error {
 }
 
 // RunEvent returns one event of a run in full.
-func (s *Server) RunEvent(ctx context.Context, uid string, run int32, seq int64) (json.RawMessage, error) {
+func (s *Server) RunEvent(ctx context.Context, c Caller, uid string, run int32, seq int64) (json.RawMessage, error) {
 	if seq < 0 {
 		return nil, errNotFound
 	}
-	row, err := s.run(ctx, uid, run)
+	row, err := s.readable(ctx, c, uid, run)
 	if err != nil {
 		return nil, err
 	}
 	return history.Event(ctx, s.Archive, runKey(row), int(row.Run), seq)
 }
 
-func (s *Server) getRunEvent(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) getRunEvent(w http.ResponseWriter, r *http.Request, c Caller) error {
 	seq, err := strconv.ParseInt(r.PathValue("seq"), 10, 64)
 	if err != nil {
 		seq = -1
 	}
-	event, err := s.RunEvent(r.Context(), r.PathValue("uid"), pathRun(r), seq)
+	event, err := s.RunEvent(r.Context(), c, r.PathValue("uid"), pathRun(r), seq)
 	if err != nil {
 		return err
 	}

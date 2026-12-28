@@ -207,7 +207,8 @@ kind: AgentHttpEgress
 metadata: {name: aaso-test-api, labels: {aaso-test: "true"}}
 spec:
   rules:
-    - {host: $api_service.$OPERATOR_NAMESPACE.svc.cluster.local, port: 8080, scheme: http, methods: [GET], paths: [/v1/history]}
+    - {host: $api_service.$OPERATOR_NAMESPACE.svc.cluster.local, port: 8080, scheme: http, methods: [GET], paths: [/v1/history],
+       inject: {name: Authorization, prefix: "Bearer ", secretKeyRef: {name: aaso-test-token, key: token}}}
 ---
 apiVersion: any-agents.io/v1alpha1
 kind: Agent
@@ -388,7 +389,7 @@ case_resume() {
 
 # shellcheck disable=SC2154 # found is set by entry
 history_has() { # jq condition on an event, jq arguments
-  curl -fsS --max-time 15 "$API/history/$(jq -r '"\(.uid)/\(.run)"' <<<"$found")?view=full" |
+  curl -fsS --max-time 15 -H @<(admin_auth) "$API/history/$(jq -r '"\(.uid)/\(.run)"' <<<"$found")?view=full" |
     jq -e "${@:2}" "any(.events[]; $1)" >/dev/null
 }
 # shellcheck disable=SC2016 # a jq program

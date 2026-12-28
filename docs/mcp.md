@@ -355,8 +355,7 @@ A JSON-RPC batch is refused with 400 `bad_request`: send one message per request
 | Request body | 2 MiB. A refusal is sent once it was read. |
 | Answer | 40,000 bytes |
 
-These 8 places are not those of the open `/v1/history`, so readers without a login cannot lock
-out agents. The server is stateless: any API copy answers any request, and it sends no
+These 8 places are not those of `/v1/history`, so its readers cannot lock out agents. The server is stateless: any API copy answers any request, and it sends no
 notifications. A request with a foreign `Origin` header is refused with 403.
 
 ### Logins

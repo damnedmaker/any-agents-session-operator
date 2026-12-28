@@ -77,7 +77,7 @@ YAML
     NAMESPACE=$NAMESPACE bash -c 'kubectl() { command kubectl -n "$NAMESPACE" "$@"; }'$'\n'"$script" hook "$@" >&2
   }
   lock_history() {
-    found=$(curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=aaso-test-lock" |
+    found=$(curl -fsS --max-time 15 -H @<(admin_auth) "$API/history?namespace=$NAMESPACE&pool=aaso-test-lock" |
       jq -ce --arg s "$session" 'first(.runs[] | select(.session == $s and .reason == "stopped"))')
   }
 

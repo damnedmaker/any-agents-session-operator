@@ -40,6 +40,13 @@ file, use it as it is. If you deleted it, either
 
 ## From 0.21.0
 
+**Breaking:** reading the [history](history.md) needs a token: `GET /v1/history` and the reads of a
+run answer 401 without one. The admin token reads every run, a pool token the runs of its pool
+only; runs of a Session without a pool are for the admin. A client of the history must send
+`Authorization: Bearer <token>`. For an agent that reads over HTTP, let its `AgentHttpEgress` rule
+add the token ([examples/history.yaml](../examples/history.yaml)). The
+[MCP server for data](mcp.md#mcp-server-for-data) has its own login and does not change.
+
 **Breaking:** a `Webhook` without `auth` is refused. It takes no event, a sender gets 503 and its
 condition `Accepted` is `False` with the reason `NoAuth`. Upgrade the chart first (the old CRD does
 not know `none`), then give every such Webhook `auth.hmac` or `auth.token`, or

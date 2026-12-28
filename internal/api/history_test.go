@@ -48,12 +48,14 @@ func (h *harness) get(token, path string) (int, string) {
 	return res.StatusCode, string(body)
 }
 
-func TestOnlyHistoryReadsAreOpen(t *testing.T) {
+func TestHistoryNeedsALogin(t *testing.T) {
 	h := newHarness(t)
 	run := h.record(goneRun)
 	reads := []string{"/v1/history", run, run + "/1"}
 	for _, path := range reads {
-		h.want(200, "", "GET", path, nil)
+		h.want(401, "", "GET", path, nil)
+		h.want(401, "made-up", "GET", path, nil)
+		h.want(200, adminToken, "GET", path, nil)
 	}
 	for _, route := range []string{
 		"POST /v1/messages",
@@ -79,12 +81,44 @@ func TestOnlyHistoryReadsAreOpen(t *testing.T) {
 			t.Errorf("%v", out)
 		}
 	}
-	h.want(200, "", "GET", run+"/1", nil)
+	h.want(200, adminToken, "GET", run+"/1", nil)
 	h.want(204, adminToken, "DELETE", run, nil)
-	h.want(404, "", "GET", run, nil)
-	h.want(404, "", "GET", run+"/1", nil)
-	if out := h.want(200, "", "GET", "/v1/history", nil); len(out["runs"].([]any)) != 0 {
+	h.want(404, adminToken, "GET", run, nil)
+	h.want(404, adminToken, "GET", run+"/1", nil)
+	if out := h.want(200, adminToken, "GET", "/v1/history", nil); len(out["runs"].([]any)) != 0 {
 		t.Errorf("still listed: %v", out)
+	}
+}
+
+func TestAPoolTokenReadsItsOwnRunsOnly(t *testing.T) {
+	h := newHarness(t)
+	own := h.record(queue.Run{UID: "uid-own", Session: "own", Run: 1, Pool: "a"})
+	other := h.record(queue.Run{UID: "uid-b", Session: "b", Run: 1, Pool: "b"})
+	none := h.record(goneRun)
+	elsewhere := h.record(queue.Run{UID: "uid-far", Namespace: "far", Session: "far", Run: 1, Pool: "a"})
+	uids := func(token, query string) (out []string) {
+		t.Helper()
+		for _, run := range h.want(200, token, "GET", "/v1/history?"+query, nil)["runs"].([]any) {
+			out = append(out, run.(map[string]any)["uid"].(string))
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := uids("pool-a", ""); !slices.Equal(got, []string{"uid-own"}) {
+		t.Errorf("own pool: %v", got)
+	}
+	if got := uids("pool-a", "pool=b"); len(got) != 0 {
+		t.Errorf("wrong pool: %v", got)
+	}
+	if got := uids(adminToken, ""); !slices.Equal(got, []string{"uid-b", "uid-far", "uid-gone", "uid-own"}) {
+		t.Errorf("admin: %v", got)
+	}
+	for _, suffix := range []string{"", "/1"} {
+		h.want(200, "pool-a", "GET", own+suffix, nil)
+		for _, run := range []string{other, none, elsewhere} {
+			h.want(404, "pool-a", "GET", run+suffix, nil)
+			h.want(200, adminToken, "GET", run+suffix, nil)
+		}
 	}
 }
 
@@ -94,19 +128,19 @@ func TestDeleteOfARunWhoseSessionExists(t *testing.T) {
 	if out := h.want(409, adminToken, "DELETE", run, nil); out["error"] != "session_exists" {
 		t.Errorf("%v", out)
 	}
-	if out := h.want(200, "", "GET", run, nil); len(out["events"].([]any)) != 2 {
+	if out := h.want(200, adminToken, "GET", run, nil); len(out["events"].([]any)) != 2 {
 		t.Errorf("erased: %v", out)
 	}
 	// The name is taken by another Session now.
 	old := h.record(queue.Run{UID: "uid-old", Session: "s-a", Run: 1})
 	h.want(204, adminToken, "DELETE", old, nil)
-	h.want(404, "", "GET", old, nil)
+	h.want(404, adminToken, "GET", old, nil)
 }
 
 // listed answers the UIDs of a list and its next.
 func (h *harness) listed(query string) ([]string, string) {
 	h.t.Helper()
-	out := h.want(200, "", "GET", "/v1/history?"+query, nil)
+	out := h.want(200, adminToken, "GET", "/v1/history?"+query, nil)
 	uids := []string{}
 	for _, r := range out["runs"].([]any) {
 		uids = append(uids, r.(map[string]any)["uid"].(string))
@@ -138,7 +172,7 @@ func TestListOverHTTP(t *testing.T) {
 	if want := []string{"u4", "u3", "u2", "u1", "u0"}; !slices.Equal(got, want) {
 		t.Errorf("pages %v, want %v", got, want)
 	}
-	out := h.want(200, "", "GET", "/v1/history?agent=other", nil)
+	out := h.want(200, adminToken, "GET", "/v1/history?agent=other", nil)
 	entry := out["runs"].([]any)[0].(map[string]any)
 	ended := entry["endedAt"].(string)
 	for _, field := range []string{
@@ -169,7 +203,7 @@ func TestListOverHTTP(t *testing.T) {
 		// What cannot be parsed must not list unfiltered: Go takes at most 10000 parameters.
 		"label=a=50%", "limit=1;limit=9999", strings.Repeat("label=a=b&", 10000) + "label=a=b",
 	} {
-		h.want(400, "", "GET", "/v1/history?"+query, nil)
+		h.want(400, adminToken, "GET", "/v1/history?"+query, nil)
 	}
 	h.server.Namespaces = []string{"lab"}
 	if uids, _ := h.listed(""); !slices.Equal(uids, []string{"u2"}) {
@@ -178,8 +212,8 @@ func TestListOverHTTP(t *testing.T) {
 	if uids, _ := h.listed("namespace=team"); len(uids) != 0 {
 		t.Errorf("not served: %v", uids)
 	}
-	h.want(404, "", "GET", "/v1/history/u0/1", nil)
-	h.want(404, "", "GET", "/v1/history/u0/1/1", nil)
+	h.want(404, adminToken, "GET", "/v1/history/u0/1", nil)
+	h.want(404, adminToken, "GET", "/v1/history/u0/1/1", nil)
 	h.want(404, adminToken, "DELETE", "/v1/history/u0/1", nil)
 }
 
@@ -212,7 +246,7 @@ func TestContentOverHTTP(t *testing.T) {
 	run := "/v1/history/" + k.UID + "/1"
 	page := func(query string) []string {
 		t.Helper()
-		code, body := h.get("", run+"?"+query)
+		code, body := h.get(adminToken, run+"?"+query)
 		var out struct {
 			Events []json.RawMessage `json:"events"`
 		}
@@ -243,13 +277,13 @@ func TestContentOverHTTP(t *testing.T) {
 		t.Errorf("short: %v", got)
 	}
 	for _, query := range []string{"view=x", "after=x", "after=-1", "view=full;after=1"} {
-		h.want(400, "", "GET", run+"?"+query, nil)
+		h.want(400, adminToken, "GET", run+"?"+query, nil)
 	}
-	if code, body := h.get("", run+"/2"); code != http.StatusOK || strings.TrimSpace(body) != full[1] {
+	if code, body := h.get(adminToken, run+"/2"); code != http.StatusOK || strings.TrimSpace(body) != full[1] {
 		t.Errorf("one event: %d %s", code, body)
 	}
 	for _, path := range []string{run + "/3", run + "/x", "/v1/history/" + k.UID + "/x", "/v1/history/%00/1"} {
-		h.want(404, "", "GET", path, nil)
+		h.want(404, adminToken, "GET", path, nil)
 	}
 }
 
@@ -283,6 +317,7 @@ func TestHistoryPlaces(t *testing.T) {
 	for range 8 {
 		go func() {
 			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, h.url+run, nil)
+			req.Header.Set("Authorization", "Bearer "+adminToken)
 			if res, err := http.DefaultClient.Do(req); err == nil {
 				_ = res.Body.Close()
 			}
@@ -290,7 +325,7 @@ func TestHistoryPlaces(t *testing.T) {
 		wait(a.entered)
 	}
 	for _, path := range []string{"/v1/history", run, run + "/1"} {
-		if out := h.want(503, "", "GET", path, nil); out["error"] != "too_many_requests" {
+		if out := h.want(503, adminToken, "GET", path, nil); out["error"] != "too_many_requests" {
 			t.Errorf("%v", out)
 		}
 	}
@@ -299,7 +334,7 @@ func TestHistoryPlaces(t *testing.T) {
 	h.want(204, adminToken, "DELETE", other, nil)
 	a.release <- struct{}{}
 	for end := time.Now().Add(time.Minute); ; time.Sleep(20 * time.Millisecond) {
-		code, _ := h.get("", "/v1/history")
+		code, _ := h.get(adminToken, "/v1/history")
 		if code == http.StatusOK {
 			return
 		}

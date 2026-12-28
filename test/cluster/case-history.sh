@@ -30,7 +30,7 @@ else
     wait_for 150 'finished run in the history' entry idle
     source_session=$session source_uid=$(jq -r .uid <<<"$found")
   }
-  still_there() { curl -fsS --max-time 15 -o /dev/null "$API/history/$source_uid/1"; }
+  still_there() { curl -fsS --max-time 15 -o /dev/null -H @<(admin_auth) "$API/history/$source_uid/1"; }
   reader() { # name: an Agent whose pods the API admits, with a rule to the history
     apply <<YAML || fail 'the egress rule was not applied'
 apiVersion: any-agents.io/v1alpha1
@@ -38,7 +38,8 @@ kind: AgentHttpEgress
 metadata: {name: aaso-test-$1, labels: {aaso-test: "true"}}
 spec:
   rules:
-    - {host: $(api_host), port: 8080, scheme: http, methods: [GET], paths: [/v1/history, "/v1/history/*"]}
+    - {host: $(api_host), port: 8080, scheme: http, methods: [GET], paths: [/v1/history, "/v1/history/*"],
+       inject: {name: Authorization, prefix: "Bearer ", secretKeyRef: {name: aaso-test-token, key: token}}}
 YAML
     own_agent "$1" aaso-test <<YAML
 idleTimeout: 20s
@@ -56,8 +57,8 @@ YAML
     check 'the run is gone' still_there
   }
   case_history_agent_proxy() { agent_reads proxy 'get=200 delete=403 sessions=403'; }
-  # Past the proxy the reads need no token, all else does.
-  case_history_agent_direct() { agent_reads direct 'get=200 delete=401 sessions=401'; }
+  # Past the proxy there is no token, so nothing is read.
+  case_history_agent_direct() { agent_reads direct 'get=401 delete=401 sessions=401'; }
 
   case_history_outside() {
     local address addresses probe=aaso-test-outside
@@ -70,7 +71,7 @@ YAML
     # shellcheck disable=SC2086 # a list of labels
     check 'the pod was not labelled' k label pod "$probe" $READER_LABELS
     for address in "${addresses[@]}"; do
-      wait_for 90 "answer of $address to an admitted pod" outside_gets "$probe" '200 0' "http://$address:8080/v1/history"
+      wait_for 90 "answer of $address to an admitted pod" outside_gets "$probe" '401 0' "http://$address:8080/v1/history"
       n=$((n + 1))
     done
   }

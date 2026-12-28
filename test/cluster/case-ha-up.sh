@@ -14,7 +14,7 @@ if [[ -z ${transcript:-} ]]; then
       sleep 2
       port=$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$tmp/$case.forward")
       API=http://127.0.0.1:$port/v1
-      [[ -z $port ]] || ! curl -fsS --max-time 5 "$API/history?limit=1" >/dev/null 2>&1 || return 0
+      [[ -z $port ]] || ! curl -fsS --max-time 5 -H @<(admin_auth) "$API/history?limit=1" >/dev/null 2>&1 || return 0
       kill "$forward" 2>/dev/null || true
       ((SECONDS < end)) || fail 'no port-forward to the API'
     done

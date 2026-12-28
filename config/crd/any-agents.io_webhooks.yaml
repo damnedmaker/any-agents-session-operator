@@ -64,6 +64,8 @@ spec:
                     required:
                     - secretKeyRef
                     type: object
+                  none:
+                    type: object
                   token:
                     properties:
                       header:
@@ -88,8 +90,9 @@ spec:
                     type: object
                 type: object
                 x-kubernetes-validations:
-                - message: set exactly one of hmac and token
-                  rule: has(self.hmac) != has(self.token)
+                - message: set exactly one of hmac, token and none
+                  rule: '(has(self.hmac) ? 1 : 0) + (has(self.token) ? 1 : 0) + (has(self.none)
+                    ? 1 : 0) == 1'
               filter:
                 maxLength: 16384
                 type: string
@@ -138,7 +141,7 @@ spec:
             - message: set exactly one of poolRef and session
               rule: has(self.poolRef) != has(self.session)
             - message: session needs auth
-              rule: '!has(self.session) || has(self.auth)'
+              rule: '!has(self.session) || has(self.auth) && !has(self.auth.none)'
             - message: key and reuse go with poolRef
               rule: '!has(self.session) || !has(self.key) && !(has(self.reuse) &&
                 self.reuse)'

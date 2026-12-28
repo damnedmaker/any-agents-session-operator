@@ -9,18 +9,23 @@ type WebhookSecret struct {
 	SecretKeyRef SecretKeyRef `json:"secretKeyRef"`
 }
 
+// WebhookNoAuth says that a sender needs no login.
+type WebhookNoAuth struct{}
+
 // WebhookAuth is the login of a sender.
-// +kubebuilder:validation:XValidation:rule="has(self.hmac) != has(self.token)",message="set exactly one of hmac and token"
+// +kubebuilder:validation:XValidation:rule="(has(self.hmac) ? 1 : 0) + (has(self.token) ? 1 : 0) + (has(self.none) ? 1 : 0) == 1",message="set exactly one of hmac, token and none"
 type WebhookAuth struct {
 	// HMAC is SHA-256 of the body in hex, with or without "sha256="; default header X-Hub-Signature-256.
 	HMAC *WebhookSecret `json:"hmac,omitempty"`
 	// Token is the secret itself; default header Authorization, with "Bearer ".
 	Token *WebhookSecret `json:"token,omitempty"`
+	// None, written "none: {}", takes events from anyone who knows the address.
+	None *WebhookNoAuth `json:"none,omitempty"`
 }
 
 // +kubebuilder:validation:XValidation:rule="!(has(self.key) && has(self.reuse) && self.reuse)",message="set key or reuse, not both"
 // +kubebuilder:validation:XValidation:rule="has(self.poolRef) != has(self.session)",message="set exactly one of poolRef and session"
-// +kubebuilder:validation:XValidation:rule="!has(self.session) || has(self.auth)",message="session needs auth"
+// +kubebuilder:validation:XValidation:rule="!has(self.session) || has(self.auth) && !has(self.auth.none)",message="session needs auth"
 // +kubebuilder:validation:XValidation:rule="!has(self.session) || !has(self.key) && !(has(self.reuse) && self.reuse)",message="key and reuse go with poolRef"
 type WebhookSpec struct {
 	// PoolRef is a SessionPool of the same namespace; not with session.
@@ -36,7 +41,7 @@ type WebhookSpec struct {
 	// Path is the last part of the address; empty: the uid of the Webhook.
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9]([A-Za-z0-9._-]{0,126}[A-Za-z0-9])?$`
 	Path string `json:"path,omitempty"`
-	// Auth empty means anyone who knows the address starts sessions.
+	// Auth is how the sender logs in. A Webhook without it takes no event.
 	Auth *WebhookAuth `json:"auth,omitempty"`
 	// Filter is one CEL expression over body and header.
 	// +kubebuilder:validation:MaxLength=16384

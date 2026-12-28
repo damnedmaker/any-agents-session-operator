@@ -133,7 +133,10 @@ func (h *Hooks) check(ctx context.Context, w *v1alpha1.Webhook) (*Rules, int64, 
 			return nil, 0, err
 		}
 	}
-	if w.Spec.Auth != nil {
+	switch a := w.Spec.Auth; {
+	case a == nil:
+		return nil, 0, &refusal{"NoAuth", "auth is not set: set auth.hmac or auth.token, or \"auth: {none: {}}\" to take events from anyone"}
+	case login(a) != nil || a.None == nil:
 		if _, err := h.secret(ctx, w); err != nil {
 			return nil, 0, err
 		}
@@ -156,7 +159,7 @@ func (h *Hooks) check(ctx context.Context, w *v1alpha1.Webhook) (*Rules, int64, 
 	return c.rules, pool.Generation, nil
 }
 
-// login is where the sender puts its proof; nil without auth.
+// login is where the sender puts its proof; nil without auth and with auth.none.
 func login(a *v1alpha1.WebhookAuth) *v1alpha1.WebhookSecret {
 	if a == nil {
 		return nil
@@ -168,7 +171,7 @@ func login(a *v1alpha1.WebhookAuth) *v1alpha1.WebhookSecret {
 func (h *Hooks) secret(ctx context.Context, w *v1alpha1.Webhook) (string, error) {
 	l := login(w.Spec.Auth)
 	if l == nil {
-		return "", &refusal{"Invalid", "auth: set one of hmac and token"}
+		return "", &refusal{"Invalid", "auth: set one of hmac, token and none"}
 	}
 	name := secretName{w.Namespace, l.SecretKeyRef.Name, l.SecretKeyRef.Key}
 	h.mu.Lock()

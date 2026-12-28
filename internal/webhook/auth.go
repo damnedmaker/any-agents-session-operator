@@ -14,12 +14,14 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 )
 
-// Authorized says whether the request carries the login of the Webhook. Without auth every
-// request does; with an empty secret none does.
+// Authorized says whether the request carries the login of the Webhook. With auth.none every
+// request does; without auth, or with an empty secret, none does.
 func Authorized(a *v1alpha1.WebhookAuth, secret string, h http.Header, body []byte) bool {
 	switch {
 	case a == nil:
-		return true
+		return false
+	case login(a) == nil:
+		return a.None != nil
 	case secret == "":
 		return false
 	case a.HMAC != nil:

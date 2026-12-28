@@ -45,7 +45,7 @@ and there no method or path rule applies. List a host only if that is acceptable
   cannot be limited to names that are not known in advance. With `webhook.enabled` the webhook
   process can too. The controller has no right to read Secrets, but it can delete any of them,
   which returns the object, and mount any of them into a Job.
-- A `Webhook` without `auth` starts Sessions for anyone who knows its address.
+- A `Webhook` with `auth: {none: {}}` starts Sessions for anyone who knows its address.
 - An MCP server without a login stays open to other pods of the cluster; that is for the
   server's own network policy.
 - An egress rule for the host of an MCP server lets the agent go around the gateway, its tool

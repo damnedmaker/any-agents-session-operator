@@ -139,6 +139,9 @@ func hook(name string, spec v1alpha1.WebhookSpec) *v1alpha1.Webhook {
 	if spec.StartPrompt == "" {
 		spec.StartPrompt = "start {{ .body.n }}"
 	}
+	if spec.Auth == nil {
+		spec.Auth = &v1alpha1.WebhookAuth{None: &v1alpha1.WebhookNoAuth{}}
+	}
 	return &v1alpha1.Webhook{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, UID: types.UID("uid-" + name)}, Spec: spec}
 }
 
@@ -660,5 +663,30 @@ func TestARepeatedEventStartsOneSession(t *testing.T) {
 	}
 	if code, a := answered(w.h, "once", `{"id":"e1","n":1}`); code != http.StatusAccepted || a["session"] != name {
 		t.Errorf("repeated after the Session is forgotten: %d %v", code, a)
+	}
+}
+
+func TestAWebhookWithoutAuthIsRefused(t *testing.T) {
+	unset := hook("unset", v1alpha1.WebhookSpec{})
+	unset.Spec.Auth = nil
+	w := newWorld(t, unset, hook("open", v1alpha1.WebhookSpec{}))
+	if code, _ := answered(w.h, "unset", `{"n":1}`); code != http.StatusServiceUnavailable {
+		t.Errorf("without auth: %d", code)
+	}
+	if code, _ := answered(w.h, "open", `{"n":1}`); code != http.StatusAccepted {
+		t.Errorf("auth none: %d", code)
+	}
+	for name, want := range map[string]string{"unset": "NoAuth", "open": "Accepted"} {
+		key := types.NamespacedName{Namespace: ns, Name: name}
+		if _, err := w.h.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
+			t.Fatal(err)
+		}
+		var got v1alpha1.Webhook
+		if err := w.h.Client.Get(t.Context(), key, &got); err != nil {
+			t.Fatal(err)
+		}
+		if c := meta.FindStatusCondition(got.Status.Conditions, v1alpha1.ConditionAccepted); c == nil || c.Reason != want {
+			t.Errorf("%s: %+v, want %s", name, c, want)
+		}
 	}
 }

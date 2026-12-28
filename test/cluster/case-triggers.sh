@@ -92,7 +92,9 @@ spec:
   poolRef: $pool
   path: aaso-test-tr-$1
 YAML
-      sed 's/^/  /'
+      spec=$(cat)
+      grep -q '^auth:' <<<"$spec" || echo '  auth: {none: {}}'
+      sed 's/^/  /' <<<"$spec"
     } | apply || fail "Webhook $1 was not applied"
     k wait --for=condition=Accepted "webhook/aaso-test-tr-$1" --timeout=120s >&2 || fail "Webhook $1 is not accepted"
   }

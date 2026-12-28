@@ -177,6 +177,8 @@ type Event struct {
 type Client struct {
 	HTTP *http.Client
 	Port int
+	// Key derives the password of each run; empty sends none.
+	Key []byte
 	// MaxTranscript bounds a downloaded transcript (256 MiB).
 	MaxTranscript int64
 	// MaxSubagents bounds the downloaded subagent files (256 MiB).
@@ -204,6 +206,9 @@ func (c *Client) do(ctx context.Context, method string, to Target, path string, 
 		req.Header[k] = v
 	}
 	req.Header.Set(runHeader, to.RunID)
+	if len(c.Key) > 0 {
+		req.Header.Set("Authorization", "Bearer "+Password(c.Key, to.RunID))
+	}
 	client := c.HTTP
 	if client == nil {
 		client = direct

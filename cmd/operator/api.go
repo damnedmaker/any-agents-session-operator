@@ -26,9 +26,7 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 	"github.com/szymonrychu/any-agents-session-operator/internal/api"
 	"github.com/szymonrychu/any-agents-session-operator/internal/mcpauth"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpkey"
 	"github.com/szymonrychu/any-agents-session-operator/internal/mcpserver"
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
 
 func runAPI(args []string) error {
@@ -64,10 +62,11 @@ func runAPI(args []string) error {
 	if err := limitMemory(os.Getenv("MEMORY_LIMIT")); err != nil {
 		return err
 	}
-	key := []byte(os.Getenv("MCP_GATEWAY_KEY"))
-	if *chatListen != "" && len(key) < mcpkey.MinSecretLen {
-		return fmt.Errorf("MCP_GATEWAY_KEY must hold at least %d characters", mcpkey.MinSecretLen)
+	wrappers, err := wrapperClient(os.Getenv("MCP_GATEWAY_KEY"))
+	if err != nil {
+		return err
 	}
+	key := wrappers.Key
 	namespaces := strings.FieldsFunc(*namespaceList, func(r rune) bool { return r == ',' })
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -130,7 +129,7 @@ func runAPI(args []string) error {
 
 	backend := &api.Server{
 		Client: kube.GetClient(), Reader: kube.GetAPIReader(), Queue: store, Archive: history,
-		Wrapper: &wrapperclient.Client{}, AdminTokenFile: tokenFile, Namespaces: namespaces,
+		Wrapper: wrappers, AdminTokenFile: tokenFile, Namespaces: namespaces,
 		DefaultHistoryHours: int32(*historyHours),
 	}
 	servers := []*http.Server{{

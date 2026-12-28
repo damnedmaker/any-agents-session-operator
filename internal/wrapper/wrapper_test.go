@@ -50,6 +50,7 @@ type rig struct {
 	config  string
 	cancel  context.CancelFunc
 	exit    chan int
+	runtime *Runtime
 }
 
 func newRig(t *testing.T, scenario string, mutate ...func(*Config)) *rig {
@@ -80,6 +81,7 @@ func newRig(t *testing.T, scenario string, mutate ...func(*Config)) *rig {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(r.Handler())
+	g.runtime = r
 	ctx, cancel := context.WithCancel(context.Background())
 	g.url, g.cancel = srv.URL, cancel
 	done := make(chan struct{})

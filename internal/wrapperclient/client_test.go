@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -106,5 +107,32 @@ func TestHandshake(t *testing.T) {
 	}
 	if s, err := c.State(ctx, to); err != nil || s.TranscriptBytes != 42 {
 		t.Errorf("state: %+v %v", s, err)
+	}
+}
+
+func TestEveryCallCarriesThePasswordOfItsRun(t *testing.T) {
+	var got []string
+	c, to := client(t, func(_ http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("Authorization"))
+	})
+	c.Key = []byte("key")
+	other := to
+	other.RunID = wrapperclient.RunID("uid", 2)
+	for _, call := range []wrapperclient.Target{to, other} {
+		_ = c.Interrupt(context.Background(), call)
+	}
+	want := []string{
+		"Bearer " + wrapperclient.Password(c.Key, to.RunID),
+		"Bearer " + wrapperclient.Password(c.Key, other.RunID),
+	}
+	if !slices.Equal(got, want) || want[0] == want[1] {
+		t.Fatalf("%q", got)
+	}
+	// A pod that started before the password gets one too and does not mind: the same protocol.
+	c.Key = nil
+	got = nil
+	_ = c.Interrupt(context.Background(), to)
+	if !slices.Equal(got, []string{""}) {
+		t.Fatalf("%q", got)
 	}
 }

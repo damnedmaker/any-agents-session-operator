@@ -60,6 +60,8 @@ type Input struct {
 	GVisorImage string
 	// PullSecret, when set, is added to the image pull secrets of every session pod.
 	PullSecret string
+	// PasswordKey derives the password of the run's wrapper API; empty: it asks for none.
+	PasswordKey []byte
 	// Gateway serves the MCP servers; a run without any needs none.
 	Gateway Gateway
 	// Chat is the chat port of the API; empty: the chat is off.

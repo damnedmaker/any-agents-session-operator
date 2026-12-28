@@ -96,6 +96,10 @@ func (in Input) env(login []corev1.EnvVar) []corev1.EnvVar {
 	}
 	add(wrapperclient.Protocol, "WRAPPER_PROTOCOL")
 	add(wrapperclient.RunID(string(in.Session.UID), in.Run), "WRAPPER_RUN_ID")
+	if len(in.PasswordKey) > 0 {
+		runID := wrapperclient.RunID(string(in.Session.UID), in.Run)
+		add(wrapperclient.PasswordHash(wrapperclient.Password(in.PasswordKey, runID)), "WRAPPER_PASSWORD_SHA256")
+	}
 	// An empty one waits for its event as long as the operator keeps it.
 	if in.Session.Status.Phase == v1alpha1.PhaseWarm {
 		add("0", "WRAPPER_START_TIMEOUT")

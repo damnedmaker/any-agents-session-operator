@@ -1,7 +1,16 @@
 # Wrapper
 
 One process per pod. It drives interactive Claude Code in a PTY and serves it over HTTP on
-`WRAPPER_LISTEN`. The API has no authentication: reach it only over a trusted network.
+`WRAPPER_LISTEN`. Reach it only over a trusted network: in a session pod the network rule of the
+pod admits the operator only.
+
+With `WRAPPER_PASSWORD_SHA256`, the SHA-256 in hex of a password, every request under `/v1/` needs
+`Authorization: Bearer <password>`, else it gets 401 `unauthorized`; `/healthz` and `/readyz` need
+none. Without it the API has no authentication. The operator sets it on every pod it makes, with a
+password of its own per run, derived from `mcpGatewayKey` and stored nowhere. The agent can read
+the hash, as it can read all of its pod, but not get the password from it. This holds against
+callers of the port, the agent among them, not against code that can read the memory of the
+wrapper, which has the same user as the agent: that could learn the password of its own run only.
 
 | Request | Does |
 |---|---|

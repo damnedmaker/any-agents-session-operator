@@ -143,7 +143,7 @@ random string kept in a Secret, so that whoever reads pods cannot guess a value 
 {{- .Values.checksumSalt -}}
 {{- end -}}
 
-{{/* The key that signs what a session pod shows the MCP gateway: controller, gateway and, for the chat, API. */}}
+{{/* The key that signs what a session pod shows the MCP gateway and derives the password of its wrapper API: controller, API and gateway. */}}
 {{- define "aaso.mcpKeyEnv" -}}
 {{- $s := include "aaso.secrets" . | fromJson -}}
 - name: MCP_GATEWAY_KEY
@@ -338,9 +338,7 @@ spec:
             {{- end }}
             {{- else }}
             {{- include "aaso.env" $root | nindent 12 }}
-            {{- if or (not $api) $v.chat.enabled }}
             {{- include "aaso.mcpKeyEnv" $root | nindent 12 }}
-            {{- end }}
             {{- end }}
             {{- if $api }}
             - name: ADMIN_TOKEN_FILE

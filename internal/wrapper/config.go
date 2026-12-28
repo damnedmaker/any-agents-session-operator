@@ -4,9 +4,11 @@ package wrapper
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -30,6 +32,8 @@ const (
 	projectDir = "workdir"
 )
 
+var hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // Config of the wrapper.
 type Config struct {
 	Listen    string
@@ -44,6 +48,9 @@ type Config struct {
 	BackgroundMax time.Duration
 	// RunID names the run the pod is for; requests naming another are refused.
 	RunID string
+	// PasswordHash is the SHA-256 in hex of the password every call under /v1/ needs; empty
+	// asks for none.
+	PasswordHash string
 	// MCPConfig is a {"mcpServers":{...}} file passed to claude.
 	MCPConfig string
 	// SelfCommand lists the commands the agent may run in its session; nil offers no tools.
@@ -96,9 +103,14 @@ func FromEnv(environ []string) (Config, error) {
 		MCPConfig: vars["WRAPPER_MCP_CONFIG"],
 		HookDir:   vars["WRAPPER_HOOK_DIR"],
 
+		PasswordHash: vars["WRAPPER_PASSWORD_SHA256"],
+
 		StopMessage: vars["WRAPPER_STOP_MESSAGE"],
 		ChatURL:     vars["WRAPPER_CHAT_URL"],
 		Usage:       vars["WRAPPER_USAGE"],
+	}
+	if h := cfg.PasswordHash; h != "" && !hashPattern.MatchString(h) {
+		return Config{}, errors.New("WRAPPER_PASSWORD_SHA256: want 64 hex digits")
 	}
 	switch cfg.Usage {
 	case "", metrics.KindPercent, metrics.KindCost:

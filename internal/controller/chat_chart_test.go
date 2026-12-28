@@ -20,10 +20,9 @@ func TestTheChatPortIsOpenToSessionsOnly(t *testing.T) {
 	for name, form := range map[string]struct {
 		enabled string
 		ports   []string
-		key     bool
 	}{
-		"on":  {"true", []string{"8070"}, true},
-		"off": {"false", nil, false},
+		"on":  {"true", []string{"8070"}},
+		"off": {"false", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			chart := renderChart(t, "--set", "namespaces={one}", "--set", "cnpg.enabled=true",
@@ -77,8 +76,9 @@ func TestTheChatPortIsOpenToSessionsOnly(t *testing.T) {
 				}
 			}
 			slices.Sort(ports)
-			if !slices.Equal(ports, form.ports) || key != form.key || !api {
-				t.Errorf("sessions reach the ports %v of the API, key %v; want %v, %v", ports, key, form.ports, form.key)
+			if !slices.Equal(ports, form.ports) || !key || !api {
+				// The key derives the wrapper passwords, so the API has it without the chat too.
+				t.Errorf("sessions reach the ports %v of the API, key %v; want %v, true", ports, key, form.ports)
 			}
 		})
 	}

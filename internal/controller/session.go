@@ -102,6 +102,8 @@ type SessionReconciler struct {
 	GVisorImage string
 	// SessionPullSecret is an image pull secret every session pod gets.
 	SessionPullSecret string
+	// PasswordKey derives the password of each run's wrapper API, the one Wrapper sends.
+	PasswordKey []byte
 	// Gateway serves the MCP servers of the Agents.
 	Gateway render.Gateway
 	// Chat is the chat port of the API; empty: the chat is off.
@@ -988,6 +990,7 @@ func (r *SessionReconciler) input(ctx context.Context, s *v1alpha1.Session) (ren
 		Session: s, Agent: &v1alpha1.Agent{}, Run: s.Status.Run, Services: map[string]render.Service{},
 		OperatorNamespace: r.OperatorNamespace, OperatorLabels: r.OperatorLabels, ProxyImage: r.ProxyImage, PullSecret: r.SessionPullSecret,
 		GVisorImage: r.GVisorImage,
+		PasswordKey: r.PasswordKey,
 		Gateway:     r.Gateway,
 		Chat:        r.Chat,
 	}

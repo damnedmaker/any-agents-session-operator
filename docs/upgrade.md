@@ -40,6 +40,19 @@ file, use it as it is. If you deleted it, either
 
 ## From 0.21.0
 
+The wrapper API of a session pod now asks for a password ([wrapper](wrapper.md)). Set the wrapper
+image of every `Agent` to the new release: an older one ignores the password and serves every call
+the network rule lets through, without an error.
+
+- Sessions that started before the upgrade go on. Their pods have no password until the run ends;
+  the next run has one. [Warm](warm.md) sessions that wait are replaced by ones with a password.
+- While the old and the new copies both run, an old one is refused by a new pod with a new image:
+  events and interrupt over the API can fail for that time.
+- The API now reads `mcpGatewayKey` also without `chat.enabled`. The chart sets this.
+- A changed `mcpGatewayKey` changes every password: the operator can then not reach the pods that
+  run. Stop them or let them end first.
+- A rollback does the same to pods with a password. Stop them first.
+
 **Breaking:** reading the [history](history.md) needs a token: `GET /v1/history` and the reads of a
 run answer 401 without one. The admin token reads every run, a pool token the runs of its pool
 only; runs of a Session without a pool are for the admin. A client of the history must send

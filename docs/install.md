@@ -21,7 +21,9 @@ The images (`ghcr.io/szymonrychu/any-agents-session-operator`,
 `ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](gvisor.md),
 `ghcr.io/szymonrychu/any-agents-session-gvisor`, `0.21.0`) and the chart
 (`oci://ghcr.io/szymonrychu/charts/any-agents-session-operator`, same version) are published by
-the release. To run your own build, make the images from `images/`.
+the release, and `helmfile.yaml` installs that chart. To run your own build, make the images from
+`images/`, name them in `helmfile.values.yaml` (`image.repository`, `image.tag`) and set `chart` to
+`./charts/any-agents-session-operator`.
 
 ```sh
 git clone https://github.com/szymonrychu/any-agents-session-operator

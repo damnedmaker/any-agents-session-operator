@@ -4,19 +4,18 @@ The project is alpha: the API is `any-agents.io/v1alpha1` and may change without
 A section below is named after the version you upgrade from. Before you upgrade, read the one of
 your version and every one above it. A version without a section has no notes of its own.
 
-Upgrade with the published chart: its images have its version, while the chart in a checkout of
-a release tag may name an older one. In your clone, set these two lines of the release in
-`helmfile.yaml`:
+`helmfile.yaml` installs the published chart, whose images have its version. In your clone, set the
+version of the release there:
 
 ```yaml
     chart: oci://ghcr.io/szymonrychu/charts/any-agents-session-operator
     version: "X.Y.Z"    # the new release
 ```
 
-In `helmfile.values.yaml` set `image.tag` to the same version, then run `helmfile apply` (with
-helm-diff) or `helmfile sync`. The CRDs are templates of the chart, so this updates them too. The
-wrapper image is named by each `Agent` (`spec.harness.image`): set it there, when the notes below
-say so or to get what a release adds to the wrapper.
+An `image.tag` in `helmfile.values.yaml` would keep the old images: remove it. Then run
+`helmfile apply` (with helm-diff) or `helmfile sync`. The CRDs are templates of the chart, so this
+updates them too. The wrapper image is named by each `Agent` (`spec.harness.image`): set it there,
+when the notes below say so or to get what a release adds to the wrapper.
 
 ## Secrets
 

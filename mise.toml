@@ -28,6 +28,8 @@ run = [
   "scripts/check-pictures.sh",
   "scripts/check-links.sh",
   "scripts/check-docs.sh",
+  # Also in lint, which CI skips for a pull request that changes only docs.
+  "scripts/check-version.sh",
 ]
 
 [tasks.test]
@@ -61,7 +63,7 @@ done
 
 [tasks.lint]
 description = "Run golangci-lint, also over the nightly tests"
-run = ["golangci-lint run ./...", "golangci-lint run --build-tags nightly ./..."]
+run = ["golangci-lint run ./...", "golangci-lint run --build-tags nightly ./...", "scripts/check-version.sh"]
 
 [tasks.fmt]
 description = "Format Go sources"

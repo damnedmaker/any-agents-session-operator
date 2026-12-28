@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The release the pages install: helmfile.yaml takes the published chart, every pin is the version
 # of Chart.yaml, and that one is not older than the newest release tag of origin.
+# Release order: merge the version bump of Chart.yaml and the pins, then tag that commit. A tag
+# before the merge turns lint red on every branch.
 # Usage: scripts/check-version.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -8,3 +8,4 @@
 - 2026-12-28: a pinned argument rule fills every tool outside `optionalFor`, also one whose schema lacks the argument (the gateway reads no schemas on a call), so pinning lets through tools the unpinned rule refused.
 - 2026-12-28: undo steps are `NNNN_name.down.sql` beside the migration (a subfolder would need a placeholder to embed); `operator migrate-down <name>` undoes the last applied one, and only after the rollback, as a starting newer copy migrates up again.
 - 2026-12-28: "auth: none" of a Webhook is `auth: {none: {}}`: a structural CRD schema cannot take a string or an object in one field without losing its validation.
+- 2026-12-28: release order: merge the version bump of Chart.yaml and the pins, then tag that commit; tagging first turns lint red on every branch (scripts/check-version.sh asks origin for the tags).

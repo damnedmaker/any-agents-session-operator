@@ -63,7 +63,18 @@ The pod reports what is counted, so the labels are bounded: `model` has at most 
 agent, Claude models and the own models of its `AgentAuth`, `tool` is a tool of Claude Code or `mcp:<server>` of a server the Agent links, and
 anything else is `other`.
 
-## Operator start
+## Undo a database migration
+
+For a rollback that must also take back a schema change. `operator migrate-down` undoes the last
+applied migration and logs its name; run it again for the one before. It reads `DATABASE_URL`.
+Migrations up to `0012_context.sql` have no undo step, and it refuses them.
+
+1. Roll the release back first: a copy of the newer release that starts applies the migration
+   again.
+2. Run `operator migrate-down` once, in a pod of its own with the image of the release you left
+   (the older one does not have the undo step), with `DATABASE_URL` from the same Secret as the
+   operator's pods.
+
 
 `operator controller` and `operator api` serve `/healthz` while PostgreSQL is not reachable and
 stay not ready, retrying after 1s doubled up to 15s. Wrong credentials or a failing migration

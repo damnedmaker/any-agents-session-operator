@@ -5,6 +5,10 @@
 From 0.8.0 on a database migration must not break the version before it: both run during an
 upgrade.
 
+A new migration `NNNN_name.sql` comes with its undo step `NNNN_name.down.sql` in the same folder;
+the queue tests fail without it, and run down and up again over stored rows. See
+[operations](operations.md#undo-a-database-migration).
+
 The release candidate `vX.Y.Z-rc.N` and the final `vX.Y.Z` are tags on the same commit of `main`,
 so the lines that name the version go into the pull request that brings the change. The release
 candidate is what gets tested; the final version gets only `test/cluster/run.sh`.

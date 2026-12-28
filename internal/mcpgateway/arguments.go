@@ -17,8 +17,9 @@ const (
 	paramHeader = "Mcp-Param-"
 )
 
-// checkArguments says why the rules refuse a call of the server tool, or nil. The errors name
-// arguments and never quote a value.
+// checkArguments says why the rules refuse a call of the server tool, or nil. It fills the pinned
+// arguments into params and their Mcp-Param headers into header, so both are to be sent only
+// without an error. The errors name arguments and never quote a value.
 func checkArguments(rules []v1alpha1.McpArgumentRule, tool string, params map[string]any, header http.Header) error {
 	if len(rules) == 0 {
 		return nil
@@ -31,12 +32,79 @@ func checkArguments(rules []v1alpha1.McpArgumentRule, tool string, params map[st
 	if err := checkSpelling(rules, args); err != nil {
 		return err
 	}
+	// All pins fill before any rule checks, so every rule sees what is sent.
+	pins, err := pinsOf(rules, tool)
+	if err != nil {
+		return err
+	}
+	if len(pins) > 0 && args == nil {
+		args = map[string]any{}
+		params["arguments"] = args
+	}
+	for _, p := range pins {
+		if _, ok := args[p.name]; !ok {
+			args[p.name] = p.value
+		}
+	}
 	for _, rule := range rules {
 		if err := checkRule(rule, tool, args); err != nil {
 			return err
 		}
 	}
+	if err := checkParamHeaders(args, header); err != nil || len(pins) == 0 {
+		return err
+	}
+	// A server with x-mcp-header rejects a call without the header.
+	for _, p := range pins {
+		header.Set(paramHeader+p.name, headerValue(p.value)) // checkRule found the argument equal to it
+	}
+	// Again: arguments that differ only in case share one header.
 	return checkParamHeaders(args, header)
+}
+
+type pin struct{ name, value string }
+
+// optional says whether the tool may leave out the arguments of the rule.
+func optional(rule v1alpha1.McpArgumentRule, tool string) bool {
+	return slices.Contains(rule.OptionalFor, everyTool) || slices.Contains(rule.OptionalFor, v1alpha1.ToolName(tool))
+}
+
+// pinsOf returns the arguments the rules pin for the server tool.
+func pinsOf(rules []v1alpha1.McpArgumentRule, tool string) ([]pin, error) {
+	var out []pin
+	for _, rule := range rules {
+		if !rule.Pin || optional(rule, tool) {
+			continue
+		}
+		// The API server refuses such a rule; nothing is guessed if one is there anyway.
+		if len(rule.Values) != 1 || len(rule.Values[0]) != len(rule.Arguments) {
+			return nil, fmt.Errorf("the arguments of %s cannot be pinned: the rule needs exactly one entry in values", tool)
+		}
+		for i, name := range rule.Arguments {
+			out = append(out, pin{string(name), rule.Values[0][i]})
+		}
+	}
+	return out, nil
+}
+
+// hidePinned removes the arguments the rules pin from the input schema of a listed tool.
+func hidePinned(rules []v1alpha1.McpArgumentRule, name string, tool map[string]any) {
+	schema, ok := tool["inputSchema"].(map[string]any)
+	if !ok {
+		return
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	for _, rule := range rules {
+		if !rule.Pin || optional(rule, name) {
+			continue
+		}
+		for _, a := range rule.Arguments {
+			delete(properties, string(a))
+			if required, ok := schema["required"].([]any); ok {
+				schema["required"] = slices.DeleteFunc(required, func(v any) bool { return v == string(a) })
+			}
+		}
+	}
 }
 
 // checkSpelling refuses an argument whose name holds that of a rule without being one: the server
@@ -90,9 +158,8 @@ func checkRule(rule v1alpha1.McpArgumentRule, tool string, args map[string]any) 
 		}
 	}
 	all := strings.Join(names, ", ")
-	optional := slices.Contains(rule.OptionalFor, everyTool) || slices.Contains(rule.OptionalFor, v1alpha1.ToolName(tool))
 	switch {
-	case present == 0 && optional:
+	case present == 0 && optional(rule, tool):
 		return nil
 	case present < len(names):
 		return fmt.Errorf("the call needs the arguments %s", all)

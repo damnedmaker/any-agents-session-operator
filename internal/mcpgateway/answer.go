@@ -64,6 +64,7 @@ func filterAnswer(data []byte, listing bool, current func() (policy, error)) (ma
 		if !ok {
 			return nil, errAnswer
 		}
+		hidePinned(p.rules, name, tool)
 		offered, description, ok := p.offer(name)
 		if !ok {
 			continue

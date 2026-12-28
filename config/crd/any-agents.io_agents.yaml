@@ -1493,6 +1493,8 @@ spec:
                               type: string
                             maxItems: 1000
                             type: array
+                          pin:
+                            type: boolean
                           values:
                             items:
                               items:
@@ -1506,6 +1508,11 @@ spec:
                         - arguments
                         type: object
                         x-kubernetes-validations:
+                        - message: pin needs exactly one entry in values and no *
+                            in optionalFor
+                          rule: '!has(self.pin) || !self.pin || (has(self.values)
+                            && size(self.values) == 1 && (!has(self.optionalFor) ||
+                            !(''*'' in self.optionalFor)))'
                         - message: each entry of values needs one value per argument
                           rule: '!has(self.values) || self.values.all(v, size(v) ==
                             size(self.arguments))'

@@ -401,6 +401,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.mcpServerRefs[].argumentRules` | []object |  |  | ArgumentRules limit the arguments of tool calls; a call has to pass every rule. With any rule set, resources, prompts and completion of the server are refused. |
 | `spec.mcpServerRefs[].argumentRules[].arguments` | []string | yes |  | Arguments are the names of the arguments, as the tools of the server spell them. |
 | `spec.mcpServerRefs[].argumentRules[].optionalFor` | []string |  |  | OptionalFor are the tools, by the server's name, that may leave out all the arguments; "\*" is every tool. |
+| `spec.mcpServerRefs[].argumentRules[].pin` | boolean |  |  | Pin makes the gateway fill in the arguments a call leaves out, with the one entry of values, and hide them in tool lists. Tools in optionalFor are neither filled nor changed. |
 | `spec.mcpServerRefs[].argumentRules[].values` | [][]string |  |  | Values are the allowed combinations, each in the order of arguments. Empty allows none. |
 | `spec.mcpServerRefs[].deniedTools` | []string |  |  | ToolName is the name of a tool as its MCP server gives it. |
 | `spec.mcpServerRefs[].name` | string | yes |  | ObjectName is the name of another object of the namespace. |

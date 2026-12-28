@@ -22,7 +22,10 @@ import (
 )
 
 // Protocol of the API between the operator and the wrapper image; both must speak the same.
-const Protocol = "4"
+const Protocol = "5"
+
+// previousProtocol is also taken from a pod: one that started before an upgrade goes on.
+const previousProtocol = "4"
 
 const (
 	defaultPort    = 8080
@@ -94,9 +97,10 @@ type Error struct {
 
 func (e *Error) Error() string { return fmt.Sprintf("wrapper: %d %s", e.Status, e.Code) }
 
-// Permanent reports that the same request will be refused again.
+// Permanent reports that the same request will be refused again. A 401 is not: the password
+// follows the key of the operator, which can be set back.
 func (e *Error) Permanent() bool {
-	return e.Status >= 400 && e.Status < 500 && e.Status != http.StatusConflict
+	return e.Status >= 400 && e.Status < 500 && e.Status != http.StatusConflict && e.Status != http.StatusUnauthorized
 }
 
 // State of the wrapper; State is waiting, starting, idle, busy or exiting.
@@ -225,7 +229,7 @@ func (c *Client) do(ctx context.Context, method string, to Target, path string, 
 		_ = res.Body.Close()
 		return nil, ErrWrongRun
 	}
-	if got := res.Header.Get(protocolHeader); got != Protocol {
+	if got := res.Header.Get(protocolHeader); got != Protocol && got != previousProtocol {
 		_ = res.Body.Close()
 		return nil, violation("wrapper protocol %q, operator %q: set Agent spec.harness.image to the image of the operator's release", got, Protocol)
 	}

@@ -768,7 +768,7 @@ func TestAMessageBehindAnInterruptedShellCommandIsAnswered(t *testing.T) {
 
 func TestTurnMaxIsOffUnlessSet(t *testing.T) {
 	for value, want := range map[string]time.Duration{"": 0, "3h": 3 * time.Hour} {
-		cfg, err := FromEnv([]string{"WRAPPER_PROTOCOL=4", "WRAPPER_TURN_MAX=" + value})
+		cfg, err := FromEnv([]string{"WRAPPER_PROTOCOL=5", "WRAPPER_TURN_MAX=" + value})
 		if err != nil || cfg.Timings.TurnMax != want {
 			t.Errorf("WRAPPER_TURN_MAX=%q: %v, %v", value, cfg.Timings.TurnMax, err)
 		}
@@ -1166,11 +1166,11 @@ func TestRunIDStaysInTheWrapper(t *testing.T) {
 	env := []string{"WRAPPER_RUN_ID=uid/1", "CLAUDE_CONFIG_DIR=/x", "KEEP=1"}
 	for _, other := range [][]string{nil, {"WRAPPER_PROTOCOL=3"}} {
 		if _, err := FromEnv(append(other, env...)); err == nil ||
-			!strings.Contains(err.Error(), "WRAPPER_PROTOCOL") || !strings.Contains(err.Error(), `"4"`) {
+			!strings.Contains(err.Error(), "WRAPPER_PROTOCOL") || !strings.Contains(err.Error(), `"5"`) {
 			t.Errorf("%v: %v", other, err)
 		}
 	}
-	cfg, err := FromEnv(append(env, "WRAPPER_PROTOCOL=4"))
+	cfg, err := FromEnv(append(env, "WRAPPER_PROTOCOL=5"))
 	if err != nil || cfg.RunID != "uid/1" || slices.ContainsFunc(cfg.Env, func(kv string) bool { return strings.HasPrefix(kv, "WRAPPER_") }) {
 		t.Fatalf("%+v %v", cfg, err)
 	}

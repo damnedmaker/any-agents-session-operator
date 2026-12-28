@@ -8,3 +8,4 @@
 - 2026-12-28: a pinned argument rule fills every tool outside `optionalFor`, also one whose schema lacks the argument (the gateway reads no schemas on a call), so pinning lets through tools the unpinned rule refused.
 - 2026-12-28: undo steps are `NNNN_name.down.sql` beside the migration (a subfolder would need a placeholder to embed); `operator migrate-down <name>` undoes the last applied one, and only after the rollback, as a starting newer copy migrates up again.
 - 2026-12-28: "auth: none" of a Webhook is `auth: {none: {}}`: a structural CRD schema cannot take a string or an object in one field without losing its validation.
+- 2026-12-28: the wrapper password needed protocol `5`: a wrapper image of `4` ignores `WRAPPER_PASSWORD_SHA256` and serves openly without an error. The operator still takes `4` from a pod, for runs from before the upgrade.

@@ -128,11 +128,31 @@ func TestEveryCallCarriesThePasswordOfItsRun(t *testing.T) {
 	if !slices.Equal(got, want) || want[0] == want[1] {
 		t.Fatalf("%q", got)
 	}
-	// A pod that started before the password gets one too and does not mind: the same protocol.
+	// Without a key none is sent.
 	c.Key = nil
 	got = nil
 	_ = c.Interrupt(context.Background(), to)
 	if !slices.Equal(got, []string{""}) {
 		t.Fatalf("%q", got)
+	}
+}
+
+// A pod that started before an upgrade speaks the protocol before this one.
+func TestProtocolOfAnAnswer(t *testing.T) {
+	for protocol, accepted := range map[string]bool{wrapperclient.Protocol: true, "4": true, "3": false, "": false} {
+		c, to := client(t, func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("X-Aaso-Protocol", protocol) })
+		err := c.Interrupt(context.Background(), to)
+		if accepted && err != nil || !accepted && !errors.Is(err, wrapperclient.ErrViolation) {
+			t.Errorf("protocol %q: %v", protocol, err)
+		}
+	}
+}
+
+// A message refused for the password stays: the key can be set back.
+func TestUnauthorizedIsNotPermanent(t *testing.T) {
+	c, to := client(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
+	var refused *wrapperclient.Error
+	if err := c.Interrupt(context.Background(), to); !errors.As(err, &refused) || refused.Permanent() {
+		t.Fatalf("%v", err)
 	}
 }

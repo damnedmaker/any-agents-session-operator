@@ -338,6 +338,20 @@ func (s *slowSecrets) Get(ctx context.Context, k client.ObjectKey, o client.Obje
 }
 
 func TestDeniedWhileTheLoginWaits(t *testing.T) {
+	for name, c := range map[string]struct {
+		body, want string
+		change     func(*v1alpha1.McpServerRef)
+	}{
+		"tool list": {toolCall("items"), "tool not allowed", func(r *v1alpha1.McpServerRef) { r.DeniedTools = []v1alpha1.ToolName{"list_items"} }},
+		"new rule":  {toolCall("items"), errRulesChanged.Error(), func(r *v1alpha1.McpServerRef) { r.ArgumentRules = repoRules() }},
+		"new rule, no tool": {`{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, errRulesChanged.Error(),
+			func(r *v1alpha1.McpServerRef) { r.ArgumentRules = repoRules() }},
+	} {
+		t.Run(name, func(t *testing.T) { deniedWhileTheLoginWaits(t, c.body, c.want, c.change) })
+	}
+}
+
+func deniedWhileTheLoginWaits(t *testing.T, body, want string, change func(*v1alpha1.McpServerRef)) {
 	h := newHarness(t)
 	in, release := make(chan struct{}), make(chan struct{})
 	h.update("notes", &v1alpha1.AgentMcpServer{}, func(o client.Object) {
@@ -346,13 +360,13 @@ func TestDeniedWhileTheLoginWaits(t *testing.T) {
 	}, false)
 	h.gateway.logins.kube = &slowSecrets{Client: fakeKube(t, adminSecret("sessions")), in: in, release: release}
 	done := make(chan response)
-	go func() { done <- h.post(toolCall("items")) }()
+	go func() { done <- h.post(body) }()
 	<-in
 	h.update("helper", &v1alpha1.Agent{}, func(o client.Object) {
-		o.(*v1alpha1.Agent).Spec.McpServerRefs[0].DeniedTools = []v1alpha1.ToolName{"list_items"}
+		change(&o.(*v1alpha1.Agent).Spec.McpServerRefs[0])
 	}, false)
 	close(release)
-	if res := <-done; !strings.Contains(res.body, "tool not allowed") || len(h.requests()) != 0 {
+	if res := <-done; !strings.Contains(res.body, want) || len(h.requests()) != 0 {
 		t.Errorf("%s, %d requests", res.body, len(h.requests()))
 	}
 }

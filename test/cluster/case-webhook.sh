@@ -4,6 +4,7 @@
 # sources it for the case, which posts from the MCP server's pod through the Service.
 if [[ -n ${transcript:-} ]]; then
   answer "webhook: $line"
+  while prompt; do answer "webhook: $line"; done
 else
   post() { # path, curl arguments; the status is on the last line
     k exec aaso-test-mcp -- curl -sS --max-time 15 -w '\n%{http_code}' "${@:2}" "$WEBHOOK$1"

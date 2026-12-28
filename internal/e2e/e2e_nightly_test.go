@@ -287,6 +287,7 @@ func (k *kubelet) start(ctx context.Context, job *batchv1.Job) {
 		"WRAPPER_LISTEN=" + net.JoinHostPort(ip, "8080"), "WRAPPER_CLAUDE_BIN=" + k.claude,
 		"WRAPPER_WORKDIR=" + filepath.Join(dir, "work"), "CLAUDE_CONFIG_DIR=" + filepath.Join(dir, "config"),
 		"WRAPPER_RUN_ID=" + env["WRAPPER_RUN_ID"], "WRAPPER_PROTOCOL=" + env["WRAPPER_PROTOCOL"],
+		"WRAPPER_PASSWORD_SHA256=" + env["WRAPPER_PASSWORD_SHA256"],
 		"WRAPPER_STOP_GRACE=20s", "FAKE_CLAUDE_SCENARIO=" + env["FAKE_CLAUDE_SCENARIO"],
 	}
 	if usage := env["WRAPPER_USAGE"]; usage != "" {
@@ -467,7 +468,7 @@ func operate(ctx context.Context, t *testing.T, subnet int) stack {
 		Controller: config.Controller{SkipNameValidation: ptr.To(true)},
 	})
 	check(t, err)
-	wrappers := &wrapperclient.Client{}
+	wrappers := &wrapperclient.Client{Key: gatewayKey}
 	check(t, worker.Setup(mgr, worker.Options{
 		Queue: store, Archive: history, Wrapper: wrappers,
 		OperatorNamespace: "aaso-system", OperatorLabels: map[string]string{"app": "operator"},

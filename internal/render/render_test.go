@@ -24,6 +24,7 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 	"github.com/szymonrychu/any-agents-session-operator/internal/mcpkey"
 	"github.com/szymonrychu/any-agents-session-operator/internal/render"
+	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
 
 const (
@@ -711,7 +712,30 @@ func TestRunIdentity(t *testing.T) {
 	in.Session.UID, in.Run = "u-1", 3
 	spec := mustRender(t, in).Job.Spec.Template.Spec
 	same(t, "env", env(spec.Containers[0], "WRAPPER_RUN_ID", "WRAPPER_PROTOCOL"),
-		map[string]string{"WRAPPER_RUN_ID": "u-1/3", "WRAPPER_PROTOCOL": "4"})
+		map[string]string{"WRAPPER_RUN_ID": "u-1/3", "WRAPPER_PROTOCOL": "5"})
+}
+
+func TestThePodGetsTheHashOfItsPasswordOnly(t *testing.T) {
+	in := goldenInput()
+	in.Session.UID, in.Run, in.PasswordKey = "u-1", 3, []byte(strings.Repeat("k", 32))
+	password := wrapperclient.Password(in.PasswordKey, "u-1/3")
+	out := mustRender(t, in)
+	same(t, "env", env(out.Job.Spec.Template.Spec.Containers[0], "WRAPPER_PASSWORD_SHA256"),
+		map[string]string{"WRAPPER_PASSWORD_SHA256": wrapperclient.PasswordHash(password)})
+	all, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []*corev1.Secret{out.CASecret, out.KeySecret} {
+		if secret != nil {
+			for _, v := range secret.Data {
+				all = append(all, v...)
+			}
+		}
+	}
+	if strings.Contains(string(all), password) || strings.Contains(string(all), string(in.PasswordKey)) {
+		t.Error("an object of the run holds the password or its key")
+	}
 }
 
 func TestThePullSecretIsAddedOnce(t *testing.T) {

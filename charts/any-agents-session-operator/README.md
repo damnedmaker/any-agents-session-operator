@@ -23,6 +23,9 @@ secretFrom: {name: my-secret, value: key}  # an existing Secret; value is the ke
 
 A changed plain value of the database URL, an S3 key, the S3 CA or the gateway key rolls the pods (a salted
 checksum annotation; the salt is in its own Secret). Tokens are read on use and need no restart.
+The gateway key also derives the password of each session pod's wrapper API: end running Sessions
+before you change it.
+
 A referenced Secret cannot be tracked: after changing one the pods read only at start, restart the
 Deployments.
 
@@ -102,7 +105,7 @@ whoever installs or upgrades the chart needs the right to make one.
 ## Chat
 
 `chat.enabled` lets the sessions of an `AgentsChat` message each other. The API serves them on
-`chat.port` behind the Service `<fullname>-chat` and reads the gateway key. It is off by default.
+`chat.port` behind the Service `<fullname>-chat` and checks the keys with the gateway key. It is off by default.
 With `networkPolicy.enabled` that port admits the session pods of `namespaces`.
 
 ## MCP server

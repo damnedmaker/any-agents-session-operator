@@ -1,6 +1,6 @@
 # Install and ask one question
 
-Builds on: nothing.
+Builds on: nothing
 New here: one prompt, one answer, from three objects: `AgentAuth`, `Agent`, `SessionPool`.
 
 The project is alpha: read [the limits](limits.md) first. Later releases: [upgrade](upgrade.md).
@@ -14,9 +14,12 @@ ObjectBucketClaim). The account that installs needs the right on `validatingwebh
 
 ## Install
 
+The commands of this page are not run in CI: they need a cluster with Cilium, a PostgreSQL, a
+bucket and your Claude Code token.
+
 The images (`ghcr.io/szymonrychu/any-agents-session-operator`,
 `ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](gvisor.md),
-`ghcr.io/szymonrychu/any-agents-session-gvisor`, `0.18.1`) and the chart
+`ghcr.io/szymonrychu/any-agents-session-gvisor`, `0.21.0`) and the chart
 (`oci://ghcr.io/szymonrychu/charts/any-agents-session-operator`, same version) are published by
 the release. To run your own build, make the images from `images/`.
 
@@ -54,7 +57,7 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.1
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.21.0
 ---
 apiVersion: any-agents.io/v1alpha1
 kind: SessionPool

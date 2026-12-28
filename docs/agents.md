@@ -76,7 +76,7 @@ metadata: {name: builder}
 spec:
   authRef: claude               # required, an AgentAuth; see login.md
   harness:                      # the agent container; image is required
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.18.1
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.21.0
     resources: {requests: {cpu: "1", memory: 2Gi}}
     # securityContext: {...}
   envs:

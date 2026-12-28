@@ -19,13 +19,15 @@ description = "Search the git history for secrets"
 run = "gitleaks git --redact --no-banner"
 
 [tasks.secrets]
-description = "Search the git history for secrets, check that docs/reference is up to date and the docs pictures"
+description = "Search the git history for secrets, check docs/reference, the docs pictures, links and rules"
 depends = ["gitleaks"]
 run = [
   "go run ./scripts/crdref",
   # Here because CI runs this task on every pull request, also on one that changes only docs.
   'git diff --exit-code -- docs/reference && test -z "$(git ls-files --others --exclude-standard docs/reference)"',
   "scripts/check-pictures.sh",
+  "scripts/check-links.sh",
+  "scripts/check-docs.sh",
 ]
 
 [tasks.test]

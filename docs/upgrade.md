@@ -42,8 +42,8 @@ file, use it as it is. If you deleted it, either
 
 **Breaking:** the wrapper API of a session pod now asks for a password ([wrapper](wrapper.md)) and
 speaks protocol `5`. Upgrade the operator and the wrapper image of every `Agent`
-(`spec.harness.image`) together: between the two steps new runs fail, with the reason in the
-Session.
+(`spec.harness.image`) together: between the two steps new runs fail with the condition
+`StartFailed`, and the log of the `agent` container names the image to set.
 
 - Sessions that started before the upgrade go on. Their pods have no password until the run ends;
   the next run has one. [Warm](warm.md) sessions that wait are replaced by ones with a password.

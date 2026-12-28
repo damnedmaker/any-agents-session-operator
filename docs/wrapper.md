@@ -1,7 +1,16 @@
 # Wrapper
 
 One process per pod. It drives interactive Claude Code in a PTY and serves it over HTTP on
-`WRAPPER_LISTEN`. The API has no authentication: reach it only over a trusted network.
+`WRAPPER_LISTEN`. Reach it only over a trusted network: in a session pod the network rule of the
+pod admits the operator only.
+
+With `WRAPPER_PASSWORD_SHA256`, the SHA-256 in hex of a password, every request under `/v1/` needs
+`Authorization: Bearer <password>`, else it gets 401 `unauthorized`; `/healthz` and `/readyz` need
+none. Without it the API has no authentication. The operator sets it on every pod it makes, with a
+password of its own per run, derived from `mcpGatewayKey` and stored nowhere. The agent can read
+the hash, as it can read all of its pod, but not get the password from it. This holds against
+callers of the port, the agent among them, not against code that can read the memory of the
+wrapper, which has the same user as the agent: that could learn the password of its own run only.
 
 | Request | Does |
 |---|---|
@@ -17,8 +26,9 @@ One process per pod. It drives interactive Claude Code in a PTY and serves it ov
 | `GET /v1/subagents` | the subagent files of this run, `application/gzip`: a tar of `<claude session id>/agent-<id>.jsonl` and `.meta.json`; 404 `no_subagents` |
 | `GET /v1/state`, `/healthz`, `/readyz` | status; `state` has `background`, the unfinished background tasks, `run_id`, `last_seq`, the newest event, `ready_once`, `transcript_bytes`, `self_close` `{"explanation"}` (the first 4096 characters) once the agent asked to end, and `idle_ms`: 0 while a turn, a delivery, the boot or background work runs, else the time since the last of them ended; with `self_close`, background work does not count |
 
-`WRAPPER_PROTOCOL` must be `4`, the protocol of this wrapper, or the process does not start. Every
-answer names it as `X-Aaso-Protocol`, and the operator gives up a run whose wrapper names another.
+`WRAPPER_PROTOCOL` must be `5`, the protocol of this wrapper, or the process does not start. Every
+answer names it as `X-Aaso-Protocol`, and the operator gives up a run whose wrapper names another
+than `5` or, for a pod that started before an upgrade, `4`.
 
 `WRAPPER_RUN_ID` names the run of the pod. It is returned as `X-Aaso-Run` on every answer, and a
 request with another `X-Aaso-Run` is refused with 421 `wrong_run`: pod addresses are reused.

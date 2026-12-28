@@ -2,6 +2,7 @@ package wrapper
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/szymonrychu/any-agents-session-operator/internal/events"
@@ -67,7 +69,25 @@ func (r *Runtime) Handler() http.Handler {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 	})
-	return r.identified(mux)
+	return r.identified(r.guarded(mux))
+}
+
+// guarded refuses every call under /v1/ without the password of the run; the probes of the
+// kubelet have none.
+func (r *Runtime) guarded(next http.Handler) http.Handler {
+	if r.cfg.PasswordHash == "" {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/healthz" && req.URL.Path != "/readyz" {
+			given, ok := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
+			if !ok || subtle.ConstantTimeCompare([]byte(wrapperclient.PasswordHash(given)), []byte(r.cfg.PasswordHash)) != 1 {
+				fail(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+		}
+		next.ServeHTTP(w, req)
+	})
 }
 
 // identified names the run on every answer and refuses callers that expect another one: pod

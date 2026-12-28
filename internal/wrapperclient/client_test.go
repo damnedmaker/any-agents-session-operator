@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -106,5 +107,52 @@ func TestHandshake(t *testing.T) {
 	}
 	if s, err := c.State(ctx, to); err != nil || s.TranscriptBytes != 42 {
 		t.Errorf("state: %+v %v", s, err)
+	}
+}
+
+func TestEveryCallCarriesThePasswordOfItsRun(t *testing.T) {
+	var got []string
+	c, to := client(t, func(_ http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("Authorization"))
+	})
+	c.Key = []byte("key")
+	other := to
+	other.RunID = wrapperclient.RunID("uid", 2)
+	for _, call := range []wrapperclient.Target{to, other} {
+		_ = c.Interrupt(context.Background(), call)
+	}
+	want := []string{
+		"Bearer " + wrapperclient.Password(c.Key, to.RunID),
+		"Bearer " + wrapperclient.Password(c.Key, other.RunID),
+	}
+	if !slices.Equal(got, want) || want[0] == want[1] {
+		t.Fatalf("%q", got)
+	}
+	// Without a key none is sent.
+	c.Key = nil
+	got = nil
+	_ = c.Interrupt(context.Background(), to)
+	if !slices.Equal(got, []string{""}) {
+		t.Fatalf("%q", got)
+	}
+}
+
+// A pod that started before an upgrade speaks the protocol before this one.
+func TestProtocolOfAnAnswer(t *testing.T) {
+	for protocol, accepted := range map[string]bool{wrapperclient.Protocol: true, "4": true, "3": false, "": false} {
+		c, to := client(t, func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("X-Aaso-Protocol", protocol) })
+		err := c.Interrupt(context.Background(), to)
+		if accepted && err != nil || !accepted && !errors.Is(err, wrapperclient.ErrViolation) {
+			t.Errorf("protocol %q: %v", protocol, err)
+		}
+	}
+}
+
+// A message refused for the password stays: the key can be set back.
+func TestUnauthorizedIsNotPermanent(t *testing.T) {
+	c, to := client(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
+	var refused *wrapperclient.Error
+	if err := c.Interrupt(context.Background(), to); !errors.As(err, &refused) || refused.Permanent() {
+		t.Fatalf("%v", err)
 	}
 }

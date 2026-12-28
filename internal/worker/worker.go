@@ -146,6 +146,7 @@ func Setup(mgr ctrl.Manager, o Options) error {
 		GVisorImage:       o.GVisorImage,
 		SessionPullSecret: o.SessionPullSecret,
 		Gateway:           o.Gateway,
+		PasswordKey:       o.Wrapper.Key,
 		Chat:              o.Chat,
 		StartTimeout:      o.StartTimeout,
 		StartRetries:      o.StartRetries,

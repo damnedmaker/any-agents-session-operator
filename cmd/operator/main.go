@@ -111,6 +111,10 @@ func runController(args []string) error {
 	if err != nil {
 		return err
 	}
+	wrappers, err := wrapperClient(os.Getenv("MCP_GATEWAY_KEY"))
+	if err != nil {
+		return err
+	}
 	if err := limitMemory(os.Getenv("MEMORY_LIMIT")); err != nil {
 		return err
 	}
@@ -158,7 +162,7 @@ func runController(args []string) error {
 	}
 	if err := errors.Join(
 		worker.Setup(mgr, worker.Options{
-			Queue: store, Archive: history, Wrapper: &wrapperclient.Client{},
+			Queue: store, Archive: history, Wrapper: wrappers,
 			OperatorNamespace: namespace, OperatorLabels: operatorLabels, ProxyImage: *proxyImage,
 			Gateway: gateway, Chat: chat, GVisorImage: *gvisorImage,
 			Namespaces: namespaces, StartTimeout: *startTimeout,
@@ -175,6 +179,14 @@ func runController(args []string) error {
 		return err
 	}
 	return runManager(ctx, mgr, lock)
+}
+
+// wrapperClient calls the session pods with the password of each run, derived from key.
+func wrapperClient(key string) (*wrapperclient.Client, error) {
+	if len(key) < mcpkey.MinSecretLen {
+		return nil, fmt.Errorf("MCP_GATEWAY_KEY must hold at least %d characters", mcpkey.MinSecretLen)
+	}
+	return &wrapperclient.Client{Key: []byte(key)}, nil
 }
 
 // mcpGateway is a Service that runs reach with their key, named by the flag; without one none can.

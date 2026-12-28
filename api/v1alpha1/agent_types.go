@@ -74,6 +74,7 @@ type McpServerRef struct {
 }
 
 // McpArgumentRule allows only listed values of one or more top-level arguments, matched together.
+// +kubebuilder:validation:XValidation:rule="!has(self.pin) || !self.pin || (has(self.values) && size(self.values) == 1 && (!has(self.optionalFor) || !('*' in self.optionalFor)))",message="pin needs exactly one entry in values and no * in optionalFor"
 // +kubebuilder:validation:XValidation:rule="!has(self.values) || self.values.all(v, size(v) == size(self.arguments))",message="each entry of values needs one value per argument"
 type McpArgumentRule struct {
 	// Arguments are the names of the arguments, as the tools of the server spell them.
@@ -87,6 +88,9 @@ type McpArgumentRule struct {
 	// every tool.
 	// +kubebuilder:validation:MaxItems=1000
 	OptionalFor []ToolName `json:"optionalFor,omitempty"`
+	// Pin makes the gateway fill in the arguments a call leaves out, with the one entry of values,
+	// and hide them in tool lists. Tools in optionalFor are neither filled nor changed.
+	Pin bool `json:"pin,omitempty"`
 }
 
 // ArgumentName is the name of an argument of a tool.

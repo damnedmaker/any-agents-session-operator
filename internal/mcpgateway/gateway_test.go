@@ -344,6 +344,7 @@ func TestDeniedWhileTheLoginWaits(t *testing.T) {
 	}{
 		"tool list": {toolCall("items"), "tool not allowed", func(r *v1alpha1.McpServerRef) { r.DeniedTools = []v1alpha1.ToolName{"list_items"} }},
 		"new rule":  {toolCall("items"), errRulesChanged.Error(), func(r *v1alpha1.McpServerRef) { r.ArgumentRules = repoRules() }},
+		"new pin":   {toolCall("items"), errRulesChanged.Error(), func(r *v1alpha1.McpServerRef) { r.ArgumentRules = pinRules() }},
 		"new rule, no tool": {`{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, errRulesChanged.Error(),
 			func(r *v1alpha1.McpServerRef) { r.ArgumentRules = repoRules() }},
 	} {

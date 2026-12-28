@@ -472,18 +472,19 @@ func (g *Gateway) message(r *http.Request, c call, data []byte) (*exchange, func
 			g.logCall(c, name, "refused")
 			return rejected(m.method, codeParams, "tool not allowed: "+name)
 		}
-		if err := checkArguments(p.rules, tool, m.params, r.Header); err != nil {
-			g.logCall(c, name, "refused")
-			return rejected(m.method, codeParams, "tool "+name+": "+err.Error())
-		}
-		x.asked = name
-		m.params["name"], name, x.tool = tool, tool, tool
 		// A tool with x-mcp-header mirrors arguments into these.
 		for k, v := range r.Header {
 			if strings.HasPrefix(k, paramHeader) {
 				x.header[k] = v
 			}
 		}
+		// Fills the pinned arguments, and their headers, into what is sent.
+		if err := checkArguments(p.rules, tool, m.params, x.header); err != nil {
+			g.logCall(c, name, "refused")
+			return rejected(m.method, codeParams, "tool "+name+": "+err.Error())
+		}
+		x.asked = name
+		m.params["name"], name, x.tool = tool, tool, tool
 	}
 	if name != "" {
 		x.header.Set("Mcp-Name", headerValue(name))

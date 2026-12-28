@@ -159,6 +159,27 @@ two repositories:
 - **Other methods.** With any rule set, resources, prompts and completion of this server are
   refused, because the rules cannot check them.
 
+#### Pinned arguments
+
+With `pin: true` the gateway supplies the arguments, so the agent does not have to know them:
+
+```yaml
+      argumentRules:
+        - arguments: [owner, repo]
+          pin: true
+          values:
+            - [example-org, app]            # exactly one entry
+          optionalFor: [search_code]        # neither filled nor changed; "*" is not allowed
+```
+
+- A missing argument is filled in, and the `Mcp-Param-` header of each pinned argument is set. A
+  call with another value is refused.
+- The arguments are removed from the `inputSchema` (`properties` and `required`) in tool lists.
+- **Every tool that is not in `optionalFor` gets the arguments**, also one whose schema does not
+  have them. So a tool that names no repository is no longer refused: leave it out of
+  `allowedTools`, or list it in `optionalFor`.
+- Rules that pin the same argument to different values refuse the call.
+
 A refusal names the arguments, not their values, and is logged as `refused`. Changed rules apply
 at once, also to running sessions. [Limits](limits.md#argument-rules) says what the rules do not
 cover.

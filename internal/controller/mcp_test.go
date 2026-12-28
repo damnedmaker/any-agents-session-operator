@@ -95,6 +95,10 @@ func TestMcpObjectRules(t *testing.T) {
 		"argument rule with empty values":  {"Agent", agent(map[string]any{"arguments": pair, "values": []any{}}), true},
 		"argument rule with a short entry": {"Agent", agent(map[string]any{"arguments": pair, "values": []any{[]any{"example-org", "app"}, []any{"example-org"}}}), false},
 		"argument rule without arguments":  {"Agent", agent(map[string]any{"arguments": []any{}}), false},
+		"pinned argument":                  {"Agent", agent(map[string]any{"arguments": pair, "pin": true, "values": []any{[]any{"example-org", "app"}}, "optionalFor": []any{"t"}}), true},
+		"pin without values":               {"Agent", agent(map[string]any{"arguments": pair, "pin": true}), false},
+		"pin with two values":              {"Agent", agent(map[string]any{"arguments": pair, "pin": true, "values": []any{[]any{"a", "b"}, []any{"c", "d"}}}), false},
+		"pin optional for every tool":      {"Agent", agent(map[string]any{"arguments": pair, "pin": true, "values": []any{[]any{"a", "b"}}, "optionalFor": []any{"*"}}), false},
 		"argument name with a space":       {"Agent", agent(map[string]any{"arguments": []any{"the owner"}}), false},
 	} {
 		o := &unstructured.Unstructured{Object: map[string]any{"spec": c.spec}}

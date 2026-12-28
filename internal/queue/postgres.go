@@ -5,8 +5,10 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +19,12 @@ import (
 
 //go:embed migrations/*.sql
 var migrations embed.FS
+
+// ErrUndoRefused is returned by Undo, which then has changed nothing.
+var ErrUndoRefused = errors.New("undo refused")
+
+// A migration NNNN_name.sql is undone by NNNN_name.down.sql beside it.
+const undoSuffix = ".down.sql"
 
 var schemaName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
@@ -41,6 +49,32 @@ var _ Queue = (*Postgres)(nil)
 
 // Open connects and migrates the schema.
 func Open(ctx context.Context, c Config) (*Postgres, error) {
+	q, err := connect(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.migrate(ctx, migrations); err != nil {
+		q.Close()
+		return nil, fmt.Errorf("queue: migrate: %w", err)
+	}
+	return q, nil
+}
+
+// Undo reverses the migration name, which must be the last applied one. It does not migrate
+// first. A copy of this build that starts afterwards applies the migration again.
+func Undo(ctx context.Context, c Config, name string) error {
+	q, err := connect(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer q.Close()
+	if err := q.undo(ctx, migrations, name); err != nil {
+		return fmt.Errorf("queue: %w", err)
+	}
+	return nil
+}
+
+func connect(ctx context.Context, c Config) (*Postgres, error) {
 	if c.Schema == "" {
 		c.Schema = defaultSchema
 	}
@@ -58,10 +92,6 @@ func Open(ctx context.Context, c Config) (*Postgres, error) {
 	}
 	q := &Postgres{db: db, schema: c.Schema}
 	q.ctx, q.cancel = context.WithCancel(context.Background())
-	if err := q.migrate(ctx); err != nil {
-		q.Close()
-		return nil, fmt.Errorf("queue: migrate: %w", err)
-	}
 	return q, nil
 }
 
@@ -71,20 +101,30 @@ func (q *Postgres) Close() {
 	q.db.Close()
 }
 
-func (q *Postgres) migrate(ctx context.Context) error {
-	files, err := migrations.ReadDir("migrations")
-	if err != nil {
-		return err
-	}
+// migrating runs f in a transaction that no other copy migrates or undoes beside.
+func (q *Postgres) migrating(ctx context.Context, f func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, q.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "aaso-migrate:"+q.schema); err != nil {
 			return err
 		}
+		return f(tx)
+	})
+}
+
+func (q *Postgres) migrate(ctx context.Context, source fs.FS) error {
+	files, err := fs.ReadDir(source, "migrations")
+	if err != nil {
+		return err
+	}
+	return q.migrating(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS `+pgx.Identifier{q.schema}.Sanitize()+`;
 			CREATE TABLE IF NOT EXISTS migrations (name text PRIMARY KEY)`); err != nil {
 			return err
 		}
 		for _, f := range files {
+			if strings.HasSuffix(f.Name(), undoSuffix) {
+				continue
+			}
 			tag, err := tx.Exec(ctx, `INSERT INTO migrations VALUES ($1) ON CONFLICT DO NOTHING`, f.Name())
 			if err != nil {
 				return err
@@ -92,7 +132,7 @@ func (q *Postgres) migrate(ctx context.Context) error {
 			if tag.RowsAffected() == 0 {
 				continue
 			}
-			sql, err := migrations.ReadFile("migrations/" + f.Name())
+			sql, err := fs.ReadFile(source, "migrations/"+f.Name())
 			if err != nil {
 				return err
 			}
@@ -101,6 +141,30 @@ func (q *Postgres) migrate(ctx context.Context) error {
 			}
 		}
 		return nil
+	})
+}
+
+func (q *Postgres) undo(ctx context.Context, source fs.FS, name string) error {
+	return q.migrating(ctx, func(tx pgx.Tx) error {
+		var last string
+		if err := tx.QueryRow(ctx, `SELECT name FROM migrations ORDER BY name DESC LIMIT 1`).Scan(&last); err != nil {
+			return err
+		}
+		if name != last {
+			return fmt.Errorf("%w: the last applied migration is %s, not %s", ErrUndoRefused, last, name)
+		}
+		sql, err := fs.ReadFile(source, "migrations/"+strings.TrimSuffix(name, ".sql")+undoSuffix)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: %s has no undo step", ErrUndoRefused, name)
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, string(sql)); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM migrations WHERE name = $1`, name)
+		return err
 	})
 }
 

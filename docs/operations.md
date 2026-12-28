@@ -63,6 +63,24 @@ The pod reports what is counted, so the labels are bounded: `model` has at most 
 agent, Claude models and the own models of its `AgentAuth`, `tool` is a tool of Claude Code or `mcp:<server>` of a server the Agent links, and
 anything else is `other`.
 
+## Undo a database migration
+
+For a rollback that must also take back a schema change. An undo discards what the columns and
+tables of its migration held. `operator migrate-down NNNN_name.sql` undoes that one migration; it
+refuses unless it is the last applied one, and it refuses those up to `0012_context.sql`, which
+have no undo step. It reads `DATABASE_URL`.
+
+A release has the migrations in `internal/queue/migrations` at its tag
+(`git ls-tree --name-only vX.Y.Z internal/queue/migrations/`), and the applied ones are listed by
+`SELECT name FROM aaso.migrations ORDER BY name`. Undo those that the older release does not have,
+newest first.
+
+1. Roll the release back, and wait until no pod of the newer release is left: one that starts
+   applies the migration again.
+2. For each migration, run `operator migrate-down` in a pod of its own (`restartPolicy: Never`)
+   with the image of the release you left (the older one does not have the undo step), and
+   `DATABASE_URL` from the same Secret as the operator's pods.
+
 ## Operator start
 
 `operator controller` and `operator api` serve `/healthz` while PostgreSQL is not reachable and

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -110,4 +111,24 @@ func openQueue(ctx context.Context, address, dsn string) (*queue.Postgres, error
 		return err
 	}, retryFirst, retryMax, func(why string) { reason.Store(why) })
 	return store, err
+}
+
+// runMigrateDown undoes one migration of the database, for a rollback.
+func runMigrateDown(args []string) error {
+	dsn := os.Getenv("DATABASE_URL")
+	if len(args) != 1 || dsn == "" {
+		return errors.New("usage: operator migrate-down NNNN_name.sql, with DATABASE_URL set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), attemptMax)
+	defer cancel()
+	err := queue.Undo(ctx, queue.Config{DSN: dsn}, args[0])
+	if errors.Is(err, queue.ErrUndoRefused) {
+		return err
+	}
+	if err != nil {
+		reason, _ := problem(err)
+		return errors.New(reason)
+	}
+	slog.Info("migration undone", "migration", args[0])
+	return nil
 }

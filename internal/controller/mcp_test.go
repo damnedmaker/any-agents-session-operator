@@ -65,25 +65,37 @@ func TestMcpObjectRules(t *testing.T) {
 		}
 		return out
 	}
+	agent := func(rule map[string]any) map[string]any {
+		return map[string]any{"authRef": "auth", "harness": map[string]any{"image": "img:1"}, "mcpServerRefs": []any{
+			map[string]any{"name": "s", "argumentRules": []any{rule}},
+		}}
+	}
+	pair := []any{"owner", "repo"}
 	for name, c := range map[string]struct {
 		kind string
 		spec map[string]any
 		ok   bool
 	}{
-		"token":                    {"AgentMcpServer", server(token, header("X-Name", "value")), true},
-		"client credentials":       {"AgentMcpServer", server(oidc("ClientCredentials", "clientSecretRef"), nil), true},
-		"refresh token":            {"AgentMcpServer", server(oidc("RefreshToken", "refreshTokenRef"), nil), true},
-		"authorization, no auth":   {"AgentMcpServer", server(nil, header("Authorization", "secretRef")), true},
-		"no kind of auth":          {"AgentMcpServer", server(map[string]any{}, nil), false},
-		"two kinds of auth":        {"AgentMcpServer", server(map[string]any{"token": token["token"], "oidc": oidc("RefreshToken", "refreshTokenRef")["oidc"]}, nil), false},
-		"no refresh token":         {"AgentMcpServer", server(oidc("RefreshToken"), nil), false},
-		"a needless refresh token": {"AgentMcpServer", server(oidc("ClientCredentials", "clientSecretRef", "refreshTokenRef"), nil), false},
-		"no client secret":         {"AgentMcpServer", server(oidc("ClientCredentials"), nil), false},
-		"header without a value":   {"AgentMcpServer", server(nil, header("X-Name")), false},
-		"header with both":         {"AgentMcpServer", server(nil, header("X-Name", "value", "secretRef")), false},
-		"authorization with auth":  {"AgentMcpServer", server(token, header("authorization", "value")), false},
-		"override of nothing":      {"AgentMcpServerToolOverride", map[string]any{"mcpServerRef": "s", "tool": "t"}, false},
-		"override":                 {"AgentMcpServerToolOverride", map[string]any{"mcpServerRef": "s", "tool": "t", "name": "n"}, true},
+		"token":                            {"AgentMcpServer", server(token, header("X-Name", "value")), true},
+		"client credentials":               {"AgentMcpServer", server(oidc("ClientCredentials", "clientSecretRef"), nil), true},
+		"refresh token":                    {"AgentMcpServer", server(oidc("RefreshToken", "refreshTokenRef"), nil), true},
+		"authorization, no auth":           {"AgentMcpServer", server(nil, header("Authorization", "secretRef")), true},
+		"no kind of auth":                  {"AgentMcpServer", server(map[string]any{}, nil), false},
+		"two kinds of auth":                {"AgentMcpServer", server(map[string]any{"token": token["token"], "oidc": oidc("RefreshToken", "refreshTokenRef")["oidc"]}, nil), false},
+		"no refresh token":                 {"AgentMcpServer", server(oidc("RefreshToken"), nil), false},
+		"a needless refresh token":         {"AgentMcpServer", server(oidc("ClientCredentials", "clientSecretRef", "refreshTokenRef"), nil), false},
+		"no client secret":                 {"AgentMcpServer", server(oidc("ClientCredentials"), nil), false},
+		"header without a value":           {"AgentMcpServer", server(nil, header("X-Name")), false},
+		"header with both":                 {"AgentMcpServer", server(nil, header("X-Name", "value", "secretRef")), false},
+		"authorization with auth":          {"AgentMcpServer", server(token, header("authorization", "value")), false},
+		"override of nothing":              {"AgentMcpServerToolOverride", map[string]any{"mcpServerRef": "s", "tool": "t"}, false},
+		"override":                         {"AgentMcpServerToolOverride", map[string]any{"mcpServerRef": "s", "tool": "t", "name": "n"}, true},
+		"argument rule":                    {"Agent", agent(map[string]any{"arguments": pair, "values": []any{[]any{"example-org", "app"}}, "optionalFor": []any{"*"}}), true},
+		"argument rule without values":     {"Agent", agent(map[string]any{"arguments": pair}), true},
+		"argument rule with empty values":  {"Agent", agent(map[string]any{"arguments": pair, "values": []any{}}), true},
+		"argument rule with a short entry": {"Agent", agent(map[string]any{"arguments": pair, "values": []any{[]any{"example-org", "app"}, []any{"example-org"}}}), false},
+		"argument rule without arguments":  {"Agent", agent(map[string]any{"arguments": []any{}}), false},
+		"argument name with a space":       {"Agent", agent(map[string]any{"arguments": []any{"the owner"}}), false},
 	} {
 		o := &unstructured.Unstructured{Object: map[string]any{"spec": c.spec}}
 		o.SetGroupVersionKind(v1alpha1.GroupVersion.WithKind(c.kind))

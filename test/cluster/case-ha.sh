@@ -56,15 +56,15 @@ elif [[ ${BASH_SOURCE[0]} == "$0" && ${1:-} == traffic ]]; then
   }
   # Sent once, as GitHub does: only an accepted one is owed.
   hook() { # number, url, more of curl; above 200000 the event is always large
-    local out at
+    local out at rc=0
     at=$(date +%s)
     out=$({
       printf '{"n":%s,"pad":"' "$1"
       [[ ! -e large ]] && (($1 <= 200000)) || cat pad
       printf '"}'
-    } | curl -sS --max-time 30 "${@:3}" -H "Authorization: Bearer $HOOK_TOKEN" --data-binary @- -w '\n%{http_code}' "$2") || out=$'\n000'
-    jq -nc --argjson n "$1" --arg c "${out##*$'\n'}" --argjson at "$at" --argjson till "$(date +%s)" \
-      --arg id "$(jq -r '.trigger // empty' <<<"${out%$'\n'*}" 2>/dev/null)" '{k: "hook", n: $n, code: $c, at: $at, till: $till, id: $id}'
+    } | curl -sS --max-time 30 "${@:3}" -H "Authorization: Bearer $HOOK_TOKEN" --data-binary @- -w '\n%{http_code}' "$2") || { rc=$? out=$'\n000'; } # no pipefail here: the status is curl's
+    jq -nc --argjson n "$1" --arg c "${out##*$'\n'}" --argjson at "$at" --argjson till "$(date +%s)" --argjson rc "$rc" \
+      --arg id "$(jq -r '.trigger // empty' <<<"${out%$'\n'*}" 2>/dev/null)" '{k: "hook", n: $n, code: $c, at: $at, till: $till, rc: $rc, id: $id}'
   }
   probe() { # the data MCP server
     local ok=false
@@ -161,7 +161,7 @@ else
         ($m[] | select(.code != "202") | "\(.t)-\(.n) was answered \(.code) after \(.tries) tries"),
         (select($strict == 1)
           | ($m[] | select(.tries != 1) | "\(.t)-\(.n) took \(.tries) tries"),
-            ($h[] | select(.code != "202") | "h-\(.n) was answered \(.code)"),
+            ($h[] | select(.code != "202") | "h-\(.n) was answered \(.code) after \(.till - .at)s, curl exit \(.rc)"),
             ($p | map(select(.ok | not)) | length | select(. > 0) | "\(.) calls of the data MCP server failed")),
         (if ($s | length) != 1 then "no record of the stream"
          else ($s[0].got | group_by(.) | map({key: (.[0] | tostring), value: length}) | from_entries) as $c

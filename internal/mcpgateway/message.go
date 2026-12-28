@@ -24,14 +24,15 @@ var errMessage = errors.New("not a single JSON-RPC 2.0 message")
 var messageKeys = []string{"jsonrpc", "id", "method", "params", "result", "error"}
 
 // requestMethods are the methods of requests the gateway forwards. Every other method is refused:
-// a server may know it as another spelling of tools/call.
+// a server may know it as another spelling of tools/call. Those with false are refused too when the
+// Agent has argument rules for the server, which cannot check them.
 var requestMethods = map[string]bool{
 	"initialize": true, "ping": true, "server/discover": true,
 	methodToolsList: true, methodToolsCall: true,
-	"resources/list": true, "resources/templates/list": true, "resources/read": true,
-	"resources/subscribe": true, "resources/unsubscribe": true, "subscriptions/listen": true,
-	"prompts/list": true, "prompts/get": true, "completion/complete": true, "logging/setLevel": true,
-	"tasks/get": true, "tasks/result": true, "tasks/cancel": true, "tasks/update": true,
+	"resources/list": false, "resources/templates/list": false, "resources/read": false,
+	"resources/subscribe": false, "resources/unsubscribe": false, "subscriptions/listen": false,
+	"prompts/list": false, "prompts/get": false, "completion/complete": false,
+	"logging/setLevel": true, "tasks/get": true, "tasks/result": true, "tasks/cancel": true, "tasks/update": true,
 }
 
 var notificationMethods = map[string]bool{

@@ -207,7 +207,8 @@ func TestDiscovery(t *testing.T) {
 			AuthRef: "auth",
 			Harness: v1alpha1.Harness{Image: "i"},
 			McpServerRefs: []v1alpha1.McpServerRef{
-				{Name: "notes", AllowedTools: names("list_notes", "nothing"), DeniedTools: []v1alpha1.ToolName{"neither"}},
+				{Name: "notes", AllowedTools: names("list_notes", "nothing"), DeniedTools: []v1alpha1.ToolName{"neither"},
+					ArgumentRules: []v1alpha1.McpArgumentRule{{Arguments: []v1alpha1.ArgumentName{"owner"}, OptionalFor: []v1alpha1.ToolName{"*", "list_notes", "typo"}}}},
 				{Name: "old"},
 			},
 			McpToolOverrideRefs: []v1alpha1.ObjectName{"twice-a", "twice-b"},
@@ -272,7 +273,7 @@ func TestDiscovery(t *testing.T) {
 
 	var a v1alpha1.Agent
 	eventually(t, ns, "helper", &a, func() bool {
-		return is(a.Status.Conditions, ConditionToolsKnown, metav1.ConditionFalse, `notes: "neither", notes: "nothing"`)
+		return is(a.Status.Conditions, ConditionToolsKnown, metav1.ConditionFalse, `notes: "neither", notes: "nothing", notes: "typo"`)
 	})
 	a.Spec.McpServerRefs = a.Spec.McpServerRefs[1:]
 	if err := api.kube.Update(context.Background(), &a); err != nil {

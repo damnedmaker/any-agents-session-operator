@@ -50,7 +50,8 @@ and there no method or path rule applies. List a host only if that is acceptable
   server's own network policy.
 - An egress rule for the host of an MCP server lets the agent go around the gateway, its tool
   lists included. It is not checked.
-- Prompts and resources of MCP servers pass unfiltered.
+- Prompts and resources of MCP servers pass unfiltered, unless the Agent has
+  [argument rules](mcp.md#argument-rules) for the server.
 - The gateway connects to no loopback, link-local, unspecified or multicast address. Set
   `mcpGateway.deniedCIDRs` to the pod and Service ranges of the cluster: without it a DNS name
   that points inside the cluster goes around `serviceNamespaces`.
@@ -73,3 +74,18 @@ and there no method or path rule applies. List a host only if that is acceptable
   those labels.
 - `serviceNamespaces` opens whole namespaces: MCP servers and egress rules may point at any
   Service in a listed namespace, or in one of `namespaces`.
+
+## Argument rules
+
+[Argument rules](mcp.md#argument-rules) that limit an agent to some repositories do not cover:
+
+- Search tools in `optionalFor`: they return whatever the login of the server can see, private
+  repositories included. Results are not filtered.
+- Public repositories, which the agent may read in other ways, and any other token it holds.
+- Text that acts elsewhere, such as closing keywords for an issue of another repository in the
+  description of a pull request.
+- What the workflows of a listed repository do with secrets of their own.
+- Arguments with an unrelated name (`target`, or `project` beside a rule for `project_id`), nested
+  ones, and what a call carries beside its arguments, such as answers to questions of the server.
+- Whoever may change the Agent, for example by a merge to the repository it is deployed from, can
+  change the rules.

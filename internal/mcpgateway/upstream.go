@@ -238,7 +238,7 @@ func (g *Gateway) sendOnce(ctx context.Context, s *v1alpha1.AgentMcpServer, meth
 	}
 	for k, v := range header {
 		// A configured header wins over one that mirrors an argument of the agent.
-		if strings.HasPrefix(k, "Mcp-Param-") && req.Header[k] != nil {
+		if strings.HasPrefix(k, paramHeader) && req.Header[k] != nil {
 			continue
 		}
 		req.Header[http.CanonicalHeaderKey(k)] = v

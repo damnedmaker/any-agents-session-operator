@@ -128,6 +128,41 @@ spec:
   in your Secret replaces it. Without a token a call is refused.
 - A Service of the cluster must be in one of `namespaces` or `serviceNamespaces`.
 
+### Argument rules
+
+`argumentRules` on a server of the Agent limit what its tools may be called with, for example to
+two repositories:
+
+```yaml
+  mcpServerRefs:
+    - name: code
+      argumentRules:
+        - arguments: [owner, repo]          # matched together
+          values:
+            - [example-org, app]
+            - [example-org, docs]
+          optionalFor: [search_code]        # may leave out both
+        - arguments: [parent_repo]          # no values: never allowed
+          optionalFor: ["*"]                # every tool may leave it out
+```
+
+- **A call has to pass every rule.** All arguments of a rule must be there, be strings and equal
+  one entry of `values` exactly, letter case included.
+- **`optionalFor`** lists the tools, by the server's name, that may leave out all arguments of the
+  rule. If such a tool is called with one of them, the rule holds. Any other tool without them is
+  refused, so a tool that names no repository has to be listed.
+- **Spelling.** An argument whose name contains that of a rule is refused unless it has a rule
+  itself; case and everything but letters and digits are ignored. With the rules above that is
+  `Owner`, `repository` or `head_repo`. A very short name such as `id` therefore refuses many
+  arguments. Names that are not ASCII are refused too. Only top-level arguments are checked.
+- **Headers.** An `Mcp-Param-` header must repeat a top-level string argument of the call.
+- **Other methods.** With any rule set, resources, prompts and completion of this server are
+  refused, because the rules cannot check them.
+
+A refusal names the arguments, not their values, and is logged as `refused`. Changed rules apply
+at once, also to running sessions. [Limits](limits.md#argument-rules) says what the rules do not
+cover.
+
 A network policy of an MCP server has to admit the gateway's pods: those of the release
 namespace with the labels `app.kubernetes.io/name: any-agents-session-operator`,
 `app.kubernetes.io/instance: <release>` and `app.kubernetes.io/component: mcp-gateway`. Session

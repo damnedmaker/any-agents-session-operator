@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/cache"
@@ -127,7 +128,10 @@ type call struct {
 	server *v1alpha1.AgentMcpServer
 }
 
-var errNotAllowed = errors.New("the tool is not allowed")
+var (
+	errNotAllowed   = errors.New("the tool is not allowed")
+	errRulesChanged = errors.New("the argument rules changed before the request was sent; try again")
+)
 
 type refusal struct {
 	status int
@@ -407,15 +411,44 @@ func (g *Gateway) message(r *http.Request, c call, data []byte) (*exchange, func
 	if x.header.Get("Accept") == "" {
 		x.header.Set("Accept", "application/json, text/event-stream")
 	}
+	unchecked := false // whether argument rules cannot check the method
 	if m.method != "" {
 		known := notificationMethods[m.method]
 		if m.id != nil {
-			known = requestMethods[m.method]
+			var checked bool
+			checked, known = requestMethods[m.method]
+			unchecked = !checked
 		}
 		if !known {
 			return rejected("other", codeMethod, "the gateway does not forward this method")
 		}
 		x.header.Set("Mcp-Method", m.method)
+	}
+	var p policy
+	if unchecked || m.method == methodToolsCall {
+		if p, err = g.policy(r.Context(), c); err != nil {
+			slog.Error("reading the tool lists failed", "err", err)
+			return rejected(m.method, codeInternal, "the gateway cannot check the call")
+		}
+		if unchecked && len(p.rules) > 0 {
+			return rejected(m.method, codeMethod, "this method is refused: the agent has argument rules for this server")
+		}
+		// A login can take long, and the lists may change meanwhile. The arguments are not kept for a
+		// second check, as they may be large: other rules than those that passed them refuse the call.
+		rules := p.rules
+		x.check = func() error {
+			now, err := g.policy(r.Context(), c)
+			if err != nil {
+				return err
+			}
+			if tool, ok := now.call(x.asked); x.tool != "" && (!ok || tool != x.tool) {
+				return errNotAllowed
+			}
+			if !equality.Semantic.DeepEqual(now.rules, rules) {
+				return errRulesChanged
+			}
+			return nil
+		}
 	}
 	var name string
 	switch m.method {
@@ -434,32 +467,20 @@ func (g *Gateway) message(r *http.Request, c call, data []byte) (*exchange, func
 		return rejected(m.method, codeParams, err.Error())
 	}
 	if m.method == methodToolsCall {
-		p, err := g.policy(r.Context(), c)
-		if err != nil {
-			slog.Error("reading the tool lists failed", "err", err)
-			return rejected(m.method, codeInternal, "the gateway cannot check the call")
-		}
 		tool, ok := p.call(name)
 		if !ok {
 			g.logCall(c, name, "refused")
 			return rejected(m.method, codeParams, "tool not allowed: "+name)
 		}
-		asked := name
-		m.params["name"], name, x.tool, x.asked = tool, tool, tool, asked
-		// A login can take long, and the lists may change meanwhile.
-		x.check = func() error {
-			p, err := g.policy(r.Context(), c)
-			if err != nil {
-				return err
-			}
-			if now, ok := p.call(asked); !ok || now != tool {
-				return errNotAllowed
-			}
-			return nil
+		if err := checkArguments(p.rules, tool, m.params, r.Header); err != nil {
+			g.logCall(c, name, "refused")
+			return rejected(m.method, codeParams, "tool "+name+": "+err.Error())
 		}
+		x.asked = name
+		m.params["name"], name, x.tool = tool, tool, tool
 		// A tool with x-mcp-header mirrors arguments into these.
 		for k, v := range r.Header {
-			if strings.HasPrefix(k, "Mcp-Param-") {
+			if strings.HasPrefix(k, paramHeader) {
 				x.header[k] = v
 			}
 		}
@@ -553,9 +574,13 @@ func (g *Gateway) forward(ctx context.Context, w http.ResponseWriter, r *http.Re
 	resp, err := g.send(upstream, c.server, x.method, x.header, x.body, x.check)
 	x.body = nil
 	x.sent()
-	if errors.Is(err, errNotAllowed) {
+	if errors.Is(err, errNotAllowed) || errors.Is(err, errRulesChanged) {
 		result = "refused"
-		write(w, http.StatusOK, errorMessage(x.id, codeParams, "tool not allowed: "+x.asked))
+		text := err.Error()
+		if errors.Is(err, errNotAllowed) {
+			text = "tool not allowed: " + x.asked
+		}
+		write(w, http.StatusOK, errorMessage(x.id, codeParams, text))
 		return
 	}
 	if err != nil {

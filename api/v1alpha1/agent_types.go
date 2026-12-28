@@ -67,14 +67,13 @@ type McpServerRef struct {
 	AllowedTools *[]ToolName `json:"allowedTools,omitempty"`
 	// +kubebuilder:validation:MaxItems=1000
 	DeniedTools []ToolName `json:"deniedTools,omitempty"`
-	// ArgumentRules are to limit the arguments of tool calls. They have no effect yet: the gateway
-	// does not read them.
+	// ArgumentRules limit the arguments of tool calls; a call has to pass every rule. With any rule
+	// set, resources, prompts and completion of the server are refused.
 	// +kubebuilder:validation:MaxItems=16
 	ArgumentRules []McpArgumentRule `json:"argumentRules,omitempty"`
 }
 
-// McpArgumentRule is to allow only listed values of one or more top-level arguments, matched
-// together. It has no effect yet.
+// McpArgumentRule allows only listed values of one or more top-level arguments, matched together.
 // +kubebuilder:validation:XValidation:rule="!has(self.values) || self.values.all(v, size(v) == size(self.arguments))",message="each entry of values needs one value per argument"
 type McpArgumentRule struct {
 	// Arguments are the names of the arguments, as the tools of the server spell them.

@@ -398,7 +398,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.maxCrashRestarts` | integer (int32) |  | `3` | MaxCrashRestarts is how many times in a row the operator continues a Session by itself after a run that was cut before a turn completed; 0 never does. It waits 30s, then 2m, then 8m each time. Past it the Session ends. An idle run whose pod was stopped does not count. |
 | `spec.mcpServerRefs` | []object |  |  | McpServerRefs are the MCP servers of the Sessions of this Agent. |
 | `spec.mcpServerRefs[].allowedTools` | []string |  |  | AllowedTools unset allows every tool, empty none. |
-| `spec.mcpServerRefs[].argumentRules` | []object |  |  | ArgumentRules are to limit the arguments of tool calls. They have no effect yet: the gateway does not read them. |
+| `spec.mcpServerRefs[].argumentRules` | []object |  |  | ArgumentRules limit the arguments of tool calls; a call has to pass every rule. With any rule set, resources, prompts and completion of the server are refused. |
 | `spec.mcpServerRefs[].argumentRules[].arguments` | []string | yes |  | Arguments are the names of the arguments, as the tools of the server spell them. |
 | `spec.mcpServerRefs[].argumentRules[].optionalFor` | []string |  |  | OptionalFor are the tools, by the server's name, that may leave out all the arguments; "\*" is every tool. |
 | `spec.mcpServerRefs[].argumentRules[].values` | [][]string |  |  | Values are the allowed combinations, each in the order of arguments. Empty allows none. |

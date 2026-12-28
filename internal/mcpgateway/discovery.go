@@ -337,6 +337,9 @@ func (d *discovery) agents(ctx context.Context, namespace string) error {
 			if ref.AllowedTools != nil {
 				listed = append(listed, *ref.AllowedTools...)
 			}
+			for _, rule := range ref.ArgumentRules {
+				listed = append(listed, slices.DeleteFunc(slices.Clone(rule.OptionalFor), func(t v1alpha1.ToolName) bool { return t == everyTool })...)
+			}
 			for _, t := range listed {
 				if !slices.Contains(names, string(t)) {
 					unknown = append(unknown, fmt.Sprintf("%s: %q", ref.Name, t))

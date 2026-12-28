@@ -26,6 +26,7 @@ type policy struct {
 	reserved map[string]bool
 	renamed  map[string]rename // by server tool
 	byNew    map[string]string // new name to server tool
+	rules    []v1alpha1.McpArgumentRule
 }
 
 // newPolicy of ref, with the overrides of the Agent for that server and the tools the server
@@ -34,6 +35,7 @@ func newPolicy(ref v1alpha1.McpServerRef, overrides []v1alpha1.McpToolOverrideSp
 	p := policy{
 		denied: map[string]bool{}, blocked: map[string]bool{}, reserved: map[string]bool{},
 		renamed: map[string]rename{}, byNew: map[string]string{},
+		rules: ref.ArgumentRules,
 	}
 	if ref.AllowedTools != nil {
 		p.allowed = map[string]bool{}

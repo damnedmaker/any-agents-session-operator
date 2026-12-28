@@ -213,13 +213,14 @@ spec:
   poolRef: events                 # a SessionPool of this namespace; or session, see below
   # id: '{{ index .header "x-github-delivery" }}'   # optional; a repeated event is taken once
   path: github-issues             # optional; default: the uid of the object
-  auth:                           # optional; exactly one of hmac and token
+  auth:                           # required; exactly one of hmac, token and none
     hmac:                         # SHA-256 of the body in hex, with or without "sha256="
       header: X-Hub-Signature-256 # the default
       secretKeyRef: {name: github-webhook, key: secret}
     # token:                      # the secret itself
     #   header: Authorization     # default, sent as "Bearer <value>"; GitLab: X-Gitlab-Token
     #   secretKeyRef: {name: grafana-webhook, key: token}
+    # none: {}                    # no login: anyone who knows the address is taken
   filter: >-                      # optional, one CEL expression
     header["x-github-event"] == "issues" && body.action == "opened"
     && body.issue.labels.exists(l, l.name == "agent")
@@ -297,7 +298,7 @@ Session ended. It counts once per pool (with `session`: once per Session), for 7
 has 1 to 128 of `A-Z a-z 0-9 . _ : -` and does not begin with `aaso:`, else the answer is 400.
 
 - A repeated `id` answers with the name of the session, and the ids are shared per pool. So where
-  ids can be guessed, set `auth`.
+  ids can be guessed, do not use `auth.none`.
 - With `poolRef`, an event whose prompt cannot be used takes its id too: it and every repeat are
   answered 202 without a `session` until the entry expires. A caller must not retry until it gets
   a `session`.
@@ -336,8 +337,8 @@ spec:
 - The message does not interrupt the running turn: it is read at the next tool boundary inside it,
   or right after the turn if no tool call follows
   ([more](api.md#messages-to-a-running-session)).
-- `key` and `reuse` go with `poolRef` only. Without `auth` anyone could write into any Session, so
-  `auth` is required.
+- `key` and `reuse` go with `poolRef` only. Without a login anyone could write into any Session, so
+  `auth.hmac` or `auth.token` is required.
 - An event that lacks [what `session` or `id` needs](#reuse), or a result that is no name, is 400
   and leaves no entry.
 - A Session that ended, or never was, is 410, logged as `failed`, `session_ended`.
@@ -474,9 +475,11 @@ matrix/<room object>` and, as `poolRef`, the pool of the room.
 
 Webhooks and input from outside:
 
-- A path is not a login. Without `auth` anyone who knows the address starts Sessions.
-- A Webhook with `key` but without `auth` lets anyone who reaches the address write into the living
-  Session of that key, with its history and rights. With `key`, set `auth`.
+- A Webhook without `auth` takes no event: its condition `Accepted` is `False` with the reason
+  `NoAuth`, and a sender gets 503.
+- A path is not a login. With `auth: {none: {}}` anyone who knows the address starts Sessions.
+- A Webhook with `key` and `auth.none` lets anyone who reaches the address write into the living
+  Session of that key, with its history and rights. With `key`, set `auth.hmac` or `auth.token`.
 - Text from outside goes into the prompt as it is.
   [Write the template](#login-filter-and-prompts) with that in mind.
 - With `reuse: true` all events of a Webhook share one conversation, unrelated pull requests too.

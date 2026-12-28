@@ -12,12 +12,13 @@ Webhook is an address for events of a sender, which start Sessions or go to a li
 | `kind` | string |  |  |  |
 | `metadata` | object |  |  | Kubernetes `meta/v1 ObjectMeta`. |
 | `spec` | object | yes |  |  |
-| `spec.auth` | object |  |  | Auth empty means anyone who knows the address starts sessions. |
+| `spec.auth` | object |  |  | Auth is how the sender logs in. A Webhook without it takes no event. |
 | `spec.auth.hmac` | object |  |  | HMAC is SHA-256 of the body in hex, with or without "sha256="; default header X-Hub-Signature-256. |
 | `spec.auth.hmac.header` | string |  |  | Header empty means the default of the login way. |
 | `spec.auth.hmac.secretKeyRef` | object | yes |  | SecretKeyRef names one key of a Secret in the same namespace. |
 | `spec.auth.hmac.secretKeyRef.key` | string | yes |  |  |
 | `spec.auth.hmac.secretKeyRef.name` | string | yes |  |  |
+| `spec.auth.none` | object |  |  | None, written "none: {}", takes events from anyone who knows the address. |
 | `spec.auth.token` | object |  |  | Token is the secret itself; default header Authorization, with "Bearer ". |
 | `spec.auth.token.header` | string |  |  | Header empty means the default of the login way. |
 | `spec.auth.token.secretKeyRef` | object | yes |  | SecretKeyRef names one key of a Secret in the same namespace. |

@@ -91,12 +91,20 @@ func TestTriggerKeyRules(t *testing.T) {
 	auth := &v1alpha1.WebhookAuth{Token: &v1alpha1.WebhookSecret{SecretKeyRef: v1alpha1.SecretKeyRef{Name: "s", Key: "k"}}}
 	direct := v1alpha1.WebhookSpec{Session: "{{ .body.session }}", StartPrompt: "x", Auth: auth}
 	must(t, create(&v1alpha1.Webhook{Spec: direct}))
+	must(t, create(&v1alpha1.Webhook{Spec: v1alpha1.WebhookSpec{PoolRef: "p", StartPrompt: "x",
+		Auth: &v1alpha1.WebhookAuth{None: &v1alpha1.WebhookNoAuth{}}}}))
 	for name, change := range map[string]func(*v1alpha1.WebhookSpec){
 		"poolRef and session":  func(s *v1alpha1.WebhookSpec) { s.PoolRef = "p" },
 		"neither":              func(s *v1alpha1.WebhookSpec) { s.Session = "" },
 		"session without auth": func(s *v1alpha1.WebhookSpec) { s.Auth = nil },
-		"session with key":     func(s *v1alpha1.WebhookSpec) { s.Key = "team/owner" },
-		"session with reuse":   func(s *v1alpha1.WebhookSpec) { s.Reuse = true },
+		"session with auth none": func(s *v1alpha1.WebhookSpec) {
+			s.Auth = &v1alpha1.WebhookAuth{None: &v1alpha1.WebhookNoAuth{}}
+		},
+		"none beside a token": func(s *v1alpha1.WebhookSpec) {
+			s.Auth = &v1alpha1.WebhookAuth{Token: auth.Token, None: &v1alpha1.WebhookNoAuth{}}
+		},
+		"session with key":   func(s *v1alpha1.WebhookSpec) { s.Key = "team/owner" },
+		"session with reuse": func(s *v1alpha1.WebhookSpec) { s.Reuse = true },
 	} {
 		spec := direct
 		change(&spec)

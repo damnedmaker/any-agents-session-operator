@@ -47,6 +47,15 @@ only; runs of a Session without a pool are for the admin. A client of the histor
 add the token ([examples/history.yaml](../examples/history.yaml)). The
 [MCP server for data](mcp.md#mcp-server-for-data) has its own login and does not change.
 
+**Breaking:** a `Webhook` without `auth` is refused. It takes no event, a sender gets 503 and its
+condition `Accepted` is `False` with the reason `NoAuth`. Upgrade the chart first (the old CRD does
+not know `none`), then give every such Webhook `auth.hmac` or `auth.token`, or
+`auth: {none: {}}` to leave it open on purpose. List them with:
+
+```sh
+kubectl get webhooks -A -o json | jq -r '.items[] | select(.spec.auth == null) | .metadata.namespace + "/" + .metadata.name'
+```
+
 ## From 0.19.0
 
 New Sessions are named `<pool>-<10 random characters>` instead of `session-<uuid>`; a long pool

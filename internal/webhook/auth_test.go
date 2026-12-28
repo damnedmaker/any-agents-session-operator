@@ -49,7 +49,8 @@ func TestAuthorized(t *testing.T) {
 		{"gitlab token wrong", gitlab, secret, "X-Gitlab-Token", other, false},
 		{"gitlab token with an empty secret", gitlab, "", "X-Gitlab-Token", "", false},
 		{"neither way set", &v1alpha1.WebhookAuth{}, secret, "Authorization", "Bearer " + secret, false},
-		{"no auth", nil, "", "X-Other", "", true},
+		{"no auth", nil, secret, "Authorization", "Bearer " + secret, false},
+		{"auth none", &v1alpha1.WebhookAuth{None: &v1alpha1.WebhookNoAuth{}}, "", "X-Other", "", true},
 	} {
 		h := http.Header{}
 		h.Set(c.header, c.value)

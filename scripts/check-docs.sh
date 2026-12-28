@@ -16,7 +16,8 @@ got=$(sed -n 's/^## //p' README.md | paste -sd'|' -)
 sed '/^## What you get/q' README.md | grep -qx '```mermaid' || bad "README.md has no diagram before 'What you get'"
 
 # The numbered path: each page builds only on earlier steps and adds one idea.
-mapfile -t steps < <(sed -nE 's/^[0-9]+\. \[[^]]*\]\(([^)]+)\).*/docs\/\1/p' docs/README.md)
+# A step may be more than one page: every .md link of its line, in order.
+mapfile -t steps < <(grep -E '^[0-9]+\. ' docs/README.md | grep -oE '\]\([^)#]+\.md\)' | sed -E 's/^\]\(/docs\//; s/\)$//')
 [ "${#steps[@]}" -gt 0 ] || bad "docs/README.md has no numbered path"
 earlier=()
 for s in "${steps[@]}"; do

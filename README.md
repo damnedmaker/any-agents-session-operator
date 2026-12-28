@@ -6,15 +6,13 @@ This project is not made, endorsed or supported by Anthropic.
 
 **Status: alpha.** The API is `any-agents.io/v1alpha1` and may change without a migration path.
 
-## The problem
+## Why
 
 Running [Claude Code](https://claude.com/claude-code) for events and for other people means
 giving each run a place to work, a way to reach it, and tokens it can use. This Kubernetes
 operator gives each session its own pod: you send a prompt to an HTTP API and follow the events.
 A sidecar outside the agent holds the tokens of your egress rules and login: the agent sees
 placeholders at most, and the sidecar adds the real values to the requests you allowed.
-
-## How it works
 
 ```mermaid
 flowchart LR
@@ -42,6 +40,9 @@ flowchart LR
 You need Kubernetes with Cilium, `git`, `helm`, `helmfile`, `kubectl`, `jq`, `openssl`, a
 PostgreSQL (the example uses CloudNativePG), an S3 bucket (the example uses an ObjectBucketClaim)
 and the right to manage `validatingwebhookconfigurations`.
+
+This block is not run in CI: it needs a cluster with Cilium, a PostgreSQL, a bucket and your
+Claude Code token.
 
 ```sh
 git clone https://github.com/szymonrychu/any-agents-session-operator

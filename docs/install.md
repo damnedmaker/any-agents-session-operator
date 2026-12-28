@@ -1,6 +1,6 @@
 # Install and ask one question
 
-Builds on: nothing.
+Builds on: nothing
 New here: one prompt, one answer, from three objects: `AgentAuth`, `Agent`, `SessionPool`.
 
 The project is alpha: read [the limits](limits.md) first. Later releases: [upgrade](upgrade.md).
@@ -13,6 +13,9 @@ ObjectBucketClaim). The account that installs needs the right on `validatingwebh
 [docs/references.md](references.md#installing).
 
 ## Install
+
+The commands of this page are not run in CI: they need a cluster with Cilium, a PostgreSQL, a
+bucket and your Claude Code token.
 
 The images (`ghcr.io/szymonrychu/any-agents-session-operator`,
 `ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](gvisor.md),

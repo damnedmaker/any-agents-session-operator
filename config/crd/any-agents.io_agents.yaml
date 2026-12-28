@@ -1475,6 +1475,42 @@ spec:
                         type: string
                       maxItems: 1000
                       type: array
+                    argumentRules:
+                      items:
+                        properties:
+                          arguments:
+                            items:
+                              maxLength: 128
+                              pattern: ^[A-Za-z0-9_.-]+$
+                              type: string
+                            maxItems: 4
+                            minItems: 1
+                            type: array
+                          optionalFor:
+                            items:
+                              maxLength: 128
+                              minLength: 1
+                              type: string
+                            maxItems: 1000
+                            type: array
+                          values:
+                            items:
+                              items:
+                                maxLength: 256
+                                type: string
+                              maxItems: 4
+                              type: array
+                            maxItems: 256
+                            type: array
+                        required:
+                        - arguments
+                        type: object
+                        x-kubernetes-validations:
+                        - message: each entry of values needs one value per argument
+                          rule: '!has(self.values) || self.values.all(v, size(v) ==
+                            size(self.arguments))'
+                      maxItems: 16
+                      type: array
                     deniedTools:
                       items:
                         maxLength: 128

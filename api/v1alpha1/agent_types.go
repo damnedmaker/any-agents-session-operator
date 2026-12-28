@@ -67,7 +67,38 @@ type McpServerRef struct {
 	AllowedTools *[]ToolName `json:"allowedTools,omitempty"`
 	// +kubebuilder:validation:MaxItems=1000
 	DeniedTools []ToolName `json:"deniedTools,omitempty"`
+	// ArgumentRules are to limit the arguments of tool calls. They have no effect yet: the gateway
+	// does not read them.
+	// +kubebuilder:validation:MaxItems=16
+	ArgumentRules []McpArgumentRule `json:"argumentRules,omitempty"`
 }
+
+// McpArgumentRule is to allow only listed values of one or more top-level arguments, matched
+// together. It has no effect yet.
+// +kubebuilder:validation:XValidation:rule="!has(self.values) || self.values.all(v, size(v) == size(self.arguments))",message="each entry of values needs one value per argument"
+type McpArgumentRule struct {
+	// Arguments are the names of the arguments, as the tools of the server spell them.
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=4
+	Arguments []ArgumentName `json:"arguments"`
+	// Values are the allowed combinations, each in the order of arguments. Empty allows none.
+	// +kubebuilder:validation:MaxItems=256
+	Values []ArgumentValues `json:"values,omitempty"`
+	// OptionalFor are the tools, by the server's name, that may leave out all the arguments; "*" is
+	// every tool.
+	// +kubebuilder:validation:MaxItems=1000
+	OptionalFor []ToolName `json:"optionalFor,omitempty"`
+}
+
+// ArgumentName is the name of an argument of a tool.
+// +kubebuilder:validation:MaxLength=128
+// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_.-]+$`
+type ArgumentName string
+
+// ArgumentValues has one value for each argument of its rule.
+// +kubebuilder:validation:MaxItems=4
+// +kubebuilder:validation:items:MaxLength=256
+type ArgumentValues []string
 
 // AllowedCommand is one entry of the list of selfCommand.
 // +kubebuilder:validation:Pattern=`^[a-zA-Z0-9_][a-zA-Z0-9:_-]*( \*)?$`

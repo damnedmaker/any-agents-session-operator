@@ -13,10 +13,9 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
       `networkPolicy.apiIngressFrom`, `mcpIngressFrom`, `webhookIngressFrom` and `metricsFrom`;
       an empty list admits nobody through it, so keep your ingress controller and your senders
       in the lists they need.
-- [ ] History needs no login, and everyone in `apiIngressFrom` can read it: list only clients
-      that may, or set `historyHours: 0` on every pool (default 72) and
+- [ ] History needs the admin token or a pool token. List only clients that may read it in
+      `apiIngressFrom`, or set `historyHours: 0` on every pool (default 72) and
       `controller.defaultHistoryHours: 0`.
-- [ ] An ingress in front of the API leaves out `/v1/history`.
 - [ ] `namespaces` lists namespaces made for Sessions, with no Secrets of other things in them:
       the operator's parts can read, delete or mount them.
 - [ ] `serviceNamespaces` lists as little as possible (default none): each one opens all its

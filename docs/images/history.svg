@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="563" height="564" viewBox="0 0 563 564">
 <rect width="100%" height="100%" rx="6" fill="#0a0f10"/>
 <g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" fill="#dde7e9">
-<text x="16" y="28" textLength="468" xml:space="preserve">$ curl -fsS "$api/history?namespace=sessions" | jq .</text>
+<text x="16" y="28" textLength="468" xml:space="preserve">$ curl -fsS -H "Authorization: Bearer $admin" "$api/history?namespace=sessions" | jq .</text>
 <text x="16" y="48" textLength="9" xml:space="preserve">{</text>
 <text x="16" y="68" textLength="99" xml:space="preserve">  "runs": [</text>
 <text x="16" y="88" textLength="45" xml:space="preserve">    {</text>

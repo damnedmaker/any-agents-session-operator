@@ -56,7 +56,7 @@ def read_run(which):
     events, after = 0, None
     while True:
         url = "%s/v1/history/%s/1?view=full" % (api, runs[which][0])
-        with open_url(readers, url + ("" if after is None else "&after=%d" % after)) as answer:
+        with open_url(readers, url + ("" if after is None else "&after=%d" % after), tokens[which]) as answer:
             data = answer.read()
         add(readers, "bytes", len(data))
         page = json.loads(data)

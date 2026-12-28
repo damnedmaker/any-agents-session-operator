@@ -81,7 +81,6 @@ release-notes-3lcoouoaj7   Running   1     release-notes   12s
 - Your cluster has no Cilium.
 - You need an API that will not change under you.
 - An agent must not reach a listed host outside the `methods` and `paths` of its rule.
-- Reading history without a login is not acceptable and you cannot use network policies.
 
 The full list is in [limits](docs/limits.md).
 

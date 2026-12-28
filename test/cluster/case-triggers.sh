@@ -22,7 +22,7 @@ else
   history_runs() { # query: the runs, one a line, all pages
     local after='' page
     while :; do
-      page=$(curl -fsS --max-time 30 "$API/history?namespace=$NAMESPACE&$1${after:+&after=$after}") || return 1
+      page=$(curl -fsS --max-time 30 -H @<(admin_auth) "$API/history?namespace=$NAMESPACE&$1${after:+&after=$after}") || return 1
       jq -c '.runs[]' <<<"$page" || return 1
       after=$(jq -r '.next // "" | @uri' <<<"$page")
       [[ -n $after ]] || return 0
@@ -31,7 +31,7 @@ else
   run_events() { # uid run [view]: its events, one a line
     local after='' page
     while :; do
-      page=$(curl -fsS --max-time 60 "$API/history/$1/$2?view=${3:-full}${after:+&after=$after}") || return 1
+      page=$(curl -fsS --max-time 60 -H @<(admin_auth) "$API/history/$1/$2?view=${3:-full}${after:+&after=$after}") || return 1
       jq -c '.events[]' <<<"$page" || return 1
       after=$(jq -r '.next // empty' <<<"$page")
       [[ -n $after ]] || return 0

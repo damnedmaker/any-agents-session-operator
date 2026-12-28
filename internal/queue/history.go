@@ -35,6 +35,7 @@ type RunFilter struct {
 	Namespaces             []string // the served ones
 	Namespace, Agent, Pool string
 	Labels                 map[string]string // all must match
+	Pools                  []PoolRef         // nil: all; else the runs of these only
 	Since, Until           time.Time         // Since <= end < Until
 	After                  RunCursor
 	Limit                  int
@@ -89,14 +90,20 @@ func (q *Postgres) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 	if !f.Until.IsZero() {
 		until = &f.Until
 	}
+	var namespaces, pools []string
+	for _, p := range f.Pools {
+		namespaces, pools = append(namespaces, p.Namespace), append(pools, p.Name)
+	}
 	return q.runs(ctx, `WHERE erase_at > now()
 		AND (coalesce(cardinality($1::text[]), 0) = 0 OR namespace = ANY($1))
 		AND ($2 = '' OR namespace = $2) AND ($3 = '' OR agent = $3) AND ($4 = '' OR pool = $4)
 		AND labels @> $5
 		AND ($6::timestamptz IS NULL OR ended_at >= $6) AND ($7::timestamptz IS NULL OR ended_at < $7)
 		AND ($9 = '' OR (ended_at, session_uid, run) < ($8::timestamptz, $9, $10::integer))
+		AND (NOT $12 OR (namespace, pool) IN (SELECT * FROM unnest($13::text[], $14::text[])))
 		ORDER BY ended_at DESC, session_uid DESC, run DESC LIMIT nullif($11::integer, 0)`,
-		f.Namespaces, f.Namespace, f.Agent, f.Pool, labels, since, until, f.After.EndedAt, f.After.UID, f.After.Run, f.Limit)
+		f.Namespaces, f.Namespace, f.Agent, f.Pool, labels, since, until, f.After.EndedAt, f.After.UID, f.After.Run, f.Limit,
+		f.Pools != nil, namespaces, pools)
 }
 
 // GetRun returns ErrNotFound also for a run whose time is over.

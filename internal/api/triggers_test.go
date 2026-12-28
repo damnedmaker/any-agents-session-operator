@@ -178,7 +178,7 @@ func TestTriggers(t *testing.T) {
 	check(t, h.queue.RecordRun(t.Context(), queue.Run{
 		UID: "uid-hand", Namespace: "team", Session: "hand", Run: 1, Message: "no such image",
 	}, 1))
-	run := h.want(200, "", "GET", "/v1/history", nil)["runs"].([]any)[0].(map[string]any)
+	run := h.want(200, adminToken, "GET", "/v1/history", nil)["runs"].([]any)[0].(map[string]any)
 	if run["message"] != "no such image" || run["trigger"].(map[string]any)["kind"] != "resource" {
 		t.Fatalf("run: %v", run)
 	}

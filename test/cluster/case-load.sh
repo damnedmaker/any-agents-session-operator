@@ -67,7 +67,7 @@ else
     address=$(api_pod_ip) # one copy: all the load is its own
     before=$(copies api)
     wait_for 90 'answer of the API to the load pod' k exec aaso-test-load -- \
-      python3 -c "import urllib.request; urllib.request.urlopen('http://$address:8080/v1/history?limit=1', timeout=5)"
+      python3 -c "import socket; socket.create_connection(('$address', 8080), timeout=5)"
     sample api
     # The tokens go over stdin: in no argument, file or variable of the pod.
     out=$(printf '%s\n' "${tokens[@]}" | kubectl -n "$NAMESPACE" exec -i aaso-test-load -- python3 -B /aaso-test/load.py \
@@ -104,7 +104,7 @@ else
     out=$(s3_keys "$1" "$2") && [[ -n $out ]] && ! grep -qv "/$2/events/0000000001-" <<<"$out"
   }
   s3_none() { local out && out=$(s3_keys "$1" "$2") && [[ -z $out ]]; }
-  run_answers() { curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$API/history/$1/1"; } # uid
+  run_answers() { curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H @<(admin_auth) "$API/history/$1/1"; } # uid
   listed() { history_runs "pool=$pool" | jq -se --arg u "$1" "[.[] | select(.uid == \$u)] | length == $2" >/dev/null; } # uid count
   case_history_expiry() {
     local old old_uid kept kept_uid

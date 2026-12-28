@@ -38,6 +38,15 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.21.0
+
+**Breaking:** reading the [history](history.md) needs a token: `GET /v1/history` and the reads of a
+run answer 401 without one. The admin token reads every run, a pool token the runs of its pool
+only; runs of a Session without a pool are for the admin. A client of the history must send
+`Authorization: Bearer <token>`. For an agent that reads over HTTP, let its `AgentHttpEgress` rule
+add the token ([examples/history.yaml](../examples/history.yaml)). The
+[MCP server for data](mcp.md#mcp-server-for-data) has its own login and does not change.
+
 ## From 0.19.0
 
 New Sessions are named `<pool>-<10 random characters>` instead of `session-<uuid>`; a long pool

@@ -13,7 +13,7 @@ memory_of() { # node pod: the working set in bytes, as the kubelet reports it
     jq -r --arg ns "$OPERATOR_NAMESPACE" --arg p "$2" '.pods[] | select(.podRef.namespace == $ns and .podRef.name == $p) | .containers[] | .memory.workingSetBytes'
 }
 listed() {
-  curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=$pool" |
+  curl -fsS --max-time 15 -H @<(auth) "$API/history?namespace=$NAMESPACE&pool=$pool" |
     jq -e --arg s "$session" 'any(.runs[]; .session == $s and .run == 1)' >/dev/null
 }
 check_data_load() {
@@ -29,7 +29,7 @@ check_data_load() {
     check 'the pod was not deleted' k delete pod "$(session_pod)" --wait=false
     wait_for 240 'second run' session_is '.run == 2 and .phase == "Running"'
     wait_for 3600 'large run in the history' listed
-    uids+=("$(curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=$pool" |
+    uids+=("$(curl -fsS --max-time 15 -H @<(auth) "$API/history?namespace=$NAMESPACE&pool=$pool" |
       jq -r --arg s "$session" 'first(.runs[] | select(.session == $s)) | .uid')")
     check 'the run is smaller than meant' test "$(events | jq -s '[.[] | select(.type == "agent.tool_result" and .run == 1)] | length')" -ge "$LOAD_RECORDS"
   done

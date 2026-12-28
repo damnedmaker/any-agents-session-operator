@@ -98,7 +98,7 @@ envs:
 egressRefs: [aaso-test-api]
 YAML
     turn 1 240
-    check "$1 session: $(answer 1)" says 1 "gvisor=$2 listed=200 unlisted=403 direct=000 by-ip=000 past=200 dirs=/etc/aaso-ca,"
+    check "$1 session: $(answer 1)" says 1 "gvisor=$2 listed=200 unlisted=403 direct=000 by-ip=000 past=401 dirs=/etc/aaso-ca,"
   }
   case_gv_net() {
     local server=aaso-test-mcp.$NAMESPACE.svc.cluster.local ip

@@ -4,8 +4,7 @@ Clients talk only to this API, never to session pods. Every `/v1` call needs
 `Authorization: Bearer <token>`: the admin token, or the token of one SessionPool
 ([pool tokens](#pool-tokens)). A pool token sees its pool, items and Sessions only; everything else answers 404, and the reads
 of the [chats](#chats) and the [usage](#usage) 403.
-There are no query tokens. The one exception: the three reads of `/v1/history` need no token
-and read none, see [History](#history).
+There are no query tokens. What a token reads of the history is in [History](#history).
 
 The same data and actions are MCP tools on a port of their own, see [mcp.md](mcp.md).
 What a Session is, when it ends, and Webhooks and Schedules are in [triggers.md](triggers.md).
@@ -42,9 +41,9 @@ until you delete it.
 | `POST /v1/sessions/{ns}/{name}/interrupt` | 409 when no turn runs. |
 | `POST /v1/sessions/{ns}/{name}/stop` | 202, sets `spec.stop`. |
 | `DELETE /v1/sessions/{ns}/{name}` | 202, deletes the Session and, through its finalizer, its data, all its runs in the history too. |
-| `GET /v1/history` | Finished runs, newest end first. No token. |
-| `GET /v1/history/{uid}/{run}` | The events of a run, in pages. No token. |
-| `GET /v1/history/{uid}/{run}/{seq}` | One event in full. No token. |
+| `GET /v1/history` | Finished runs, newest end first. |
+| `GET /v1/history/{uid}/{run}` | The events of a run, in pages. |
+| `GET /v1/history/{uid}/{run}/{seq}` | One event in full. |
 | `DELETE /v1/history/{uid}/{run}` | 204, erases one run; admin token only; 409 while its Session exists. |
 | `GET /v1/triggers` | The [trigger log](#triggers), newest first. |
 | `GET /v1/triggers/{id}` | One entry with the whole event. |
@@ -398,7 +397,9 @@ a child can show before the call that started it.
 
 ## History
 
-Finished runs stay readable here, also when their Session is gone. Reading needs no token. How
+Finished runs stay readable here, also when their Session is gone. Reading needs a token: the
+admin's reads every run, a [pool token](#pool-tokens) the runs of its pool only. A run of a
+Session without a pool is read by the admin only. How
 long a run stays, when it is erased and who should reach the port are in
 [history.md](history.md).
 
@@ -467,9 +468,9 @@ One API copy serves at most 8 of the three reads at once; a further one gets 503
 | Code | When |
 |---|---|
 | 400 `bad_request` | A query that cannot be parsed (a bad escape, a semicolon, too many parameters), or a bad `limit` (outside 1 to 200), time, cursor, `label` (no `=`, or one key with two values), `view` or `after`. |
-| 401 | `DELETE` without a token. |
+| 401 | No token, or one that opens nothing. |
 | 403 `admin_only` | `DELETE` with another token than the admin's, a pool token included. |
-| 404 `not_found` | No such run or event, its time is over, or its namespace is not served. |
+| 404 `not_found` | No such run or event, its time is over, its namespace is not served, or a pool token reads a run of another pool or of none. A list filtered to another pool is empty. |
 | 409 `session_exists` | `DELETE` of a run whose Session exists. |
 | 503 `too_many_requests` | All 8 places are taken. |
 | 504 `timeout` | The read did not finish in its 30 seconds. |

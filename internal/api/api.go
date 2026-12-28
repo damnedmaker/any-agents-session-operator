@@ -124,35 +124,36 @@ func (s *Server) Handler() http.Handler {
 		})
 	}
 	places := make(chan struct{}, maxHistory)
-	// open serves without a token and reads none: for the reads of the history only.
-	open := func(pattern string, h func(http.ResponseWriter, *http.Request) error) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+	// reads is v1 for the reads of the history: they take no body and have few places.
+	reads := func(pattern string, h func(http.ResponseWriter, *http.Request, Caller) error) {
+		v1(pattern, func(w http.ResponseWriter, r *http.Request, c Caller) error {
 			// A read has no body. One that says it has must not hold a place while its body is
 			// waited for; a body on the way still has a moment to arrive and be read.
 			if r.ContentLength != 0 {
 				_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Second))
 				fail(w, http.StatusBadRequest, "bad_request")
-				return
+				return nil
+			}
+			// Before a place is taken: a token that opens nothing must not hold one.
+			if _, _, err := s.tokenPools(r.Context(), c); err != nil {
+				return err
 			}
 			select {
 			case places <- struct{}{}:
 				defer func() { <-places }()
 			default:
-				fail(w, http.StatusServiceUnavailable, "too_many_requests")
-				return
+				return errBusy
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), historyTime)
 			defer cancel()
 			// A client that reads slowly gives its place back too; the answer to a timeout still fits.
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(historyTime + 5*time.Second))
-			if err := h(w, r.WithContext(ctx)); err != nil {
-				failWith(w, r, err)
-			}
+			return h(w, r.WithContext(ctx), c)
 		})
 	}
-	open("GET /v1/history", s.listRuns)
-	open("GET /v1/history/{uid}/{run}", s.getRun)
-	open("GET /v1/history/{uid}/{run}/{seq}", s.getRunEvent)
+	reads("GET /v1/history", s.listRuns)
+	reads("GET /v1/history/{uid}/{run}", s.getRun)
+	reads("GET /v1/history/{uid}/{run}/{seq}", s.getRunEvent)
 	v1("DELETE /v1/history/{uid}/{run}", s.deleteRun)
 	withBody("POST /v1/messages", s.postMessage)
 	v1("GET /v1/events", s.getEvents)

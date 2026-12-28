@@ -18,6 +18,8 @@ op() { kubectl -n "$OPERATOR_NAMESPACE" --request-timeout=30s "$@"; }
 # token_secret and case_pool: a case that sends to a second pool while pool names another.
 token_of() { k get secret "${token_secret:-$pool-token}" -o jsonpath='{.data.token}' | base64 --decode; }
 auth() { printf 'Authorization: Bearer %s\n' "$(token_of)"; }
+# The admin token of an operator that up.sh installed: it reads the history of every pool.
+admin_auth() { printf 'Authorization: Bearer %s\n' "$(op get secret stores -o jsonpath='{.data.admin}' | base64 --decode)"; }
 api_call() { curl -fsS --max-time 15 -H @<(auth) "$API$1" "${@:2}"; }
 apply() { k apply -f - >&2; }
 # A pod may take its grace period, 180 s by default, and then its history is saved and erased.
@@ -138,7 +140,7 @@ outside() { # pod curl-arguments
 }
 outside_gets() { [[ $(outside "$1" "${@:3}") == "$2" ]]; } # pod answer curl-arguments
 entry() { # reason
-  found=$(curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=$pool" |
+  found=$(curl -fsS --max-time 15 -H @<(token_secret= auth) "$API/history?namespace=$NAMESPACE&pool=$pool" |
     jq -ce --arg s "$session" --arg r "$1" 'first(.runs[] | select(.session == $s and .reason == $r))')
 }
 

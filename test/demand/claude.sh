@@ -57,7 +57,7 @@ check_model_subscription() {
 # --- the handover of a pod that is deleted
 
 run_listed() {
-  curl -fsS --max-time 15 "$API/history?namespace=$NAMESPACE&pool=$pool" |
+  curl -fsS --max-time 15 -H @<(auth) "$API/history?namespace=$NAMESPACE&pool=$pool" |
     jq -e --arg s "$session" 'any(.runs[]; .session == $s and .run == 1)' >/dev/null
 }
 handover() { # task: after the pod was deleted
@@ -317,7 +317,7 @@ entry_to_history() { # label trigger-id words
   local uid number
   read -r uid number <<<"$(trigger_field "$2" '"\(.sessionUid) \(.run)"')"
   check "$1: its entry does not lead to the history that holds the answer" grep -qiF -- "$3" \
-    <<<"$(curl -fsS --max-time 30 "$API/history/$uid/$number?view=full" | jq -r '.events[] | select(.type == "turn.completed") | .text')"
+    <<<"$(curl -fsS --max-time 30 -H @<(auth) "$API/history/$uid/$number?view=full" | jq -r '.events[] | select(.type == "turn.completed") | .text')"
 }
 hook() { # name path; stdin: the rest of the spec
   apply <<YAML || fail "the Webhook $1 was not applied"

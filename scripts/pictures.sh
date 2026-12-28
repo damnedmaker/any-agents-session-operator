@@ -167,10 +167,11 @@ shot pod 'kubectl -n sessions get pod -l any-agents.io/session='"$session"' -o j
   jq ".items[0].spec.containers[] | {name, resources, mounts: [.volumeMounts[]?.mountPath]}"'
 
 call -X POST "$api/sessions/$ns/$session/stop" -o /dev/null
-ended() { curl -fsS --max-time 15 "$api/history?namespace=$ns" | jq -e '.runs | length > 0'; }
+admin=$(kubectl -n "$operator" get secret stores -o jsonpath='{.data.admin}' | base64 --decode)
+ended() { curl -fsS --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$admin") "$api/history?namespace=$ns" | jq -e '.runs | length > 0'; }
 wait_for 'finished run in the history' ended
 # shellcheck disable=SC2016
-shot history 'curl -fsS "$api/history?namespace=sessions" | jq .'
+shot history 'curl -fsS -H "Authorization: Bearer $admin" "$api/history?namespace=sessions" | jq .'
 
 # Step 4: one MCP server. The server is the operator's own for data, with its token.
 mcp_service=$(kubectl -n "$operator" get svc -o json | jq -r '.items[].metadata.name | select(endswith("-mcp-server"))')
@@ -262,7 +263,6 @@ k wait --for=condition=TokenReady sessionpool/reviewers sessionpool/planners --t
 wait_for 'reviewer' posted reviewers review-1 'notes Wait for a branch.'
 wait_for 'answer of the reviewer' answered
 wait_for 'planner' posted planners plan-1 'talk Please review the branch of release 1.4.0.'
-admin=$(kubectl -n "$operator" get secret stores -o jsonpath='{.data.admin}' | base64 --decode)
 said() { curl -fsS --max-time 15 -H @<(printf 'Authorization: Bearer %s\n' "$admin") "$api/chats/$ns/feature-x/messages" | jq -e '.messages | length > 0'; }
 wait_for 'message in the room' said
 # shellcheck disable=SC2016

@@ -30,7 +30,7 @@ else
     wait_for 150 'finished run in the history' entry idle
     source_session=$session source_uid=$(jq -r .uid <<<"$found")
   }
-  still_there() { curl -fsS --max-time 15 -o /dev/null "$API/history/$source_uid/1"; }
+  still_there() { curl -fsS --max-time 15 -o /dev/null -H @<(admin_auth) "$API/history/$source_uid/1"; }
   reader() { # name: an Agent whose pods the API admits, with a rule to the history
     apply <<YAML || fail 'the egress rule was not applied'
 apiVersion: any-agents.io/v1alpha1

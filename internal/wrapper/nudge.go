@@ -118,7 +118,7 @@ func (r *Runtime) nudge(state *nudgeState) {
 		r.mu.Unlock()
 		return
 	}
-	before, wasNudgeTurn := r.activity, r.nudgeTurn
+	before := r.activity
 	if !running {
 		r.nudgeTurn = true // before the events of the turn it starts
 	}
@@ -134,10 +134,8 @@ func (r *Runtime) nudge(state *nudgeState) {
 	r.mu.Lock()
 	switch {
 	case running:
-	case err != nil:
-		r.nudgeTurn = wasNudgeTurn
-	case !d.NewTurn:
-		r.nudgeTurn = false // typed into a turn that is work of its own
+	case err != nil || !d.NewTurn:
+		r.nudgeTurn = false // nothing typed, or typed into a turn that is work of its own
 	}
 	switch {
 	case mine != nil && r.quiet == mine && (err != nil || !d.NewTurn):

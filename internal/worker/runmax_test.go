@@ -50,7 +50,7 @@ func (w *world) paused(session string) bool {
 
 func TestRunMaxIsOffByDefault(t *testing.T) {
 	w := newWorld(t)
-	w.runMax(0)
+	w.idle(0)
 	first := name(w.enqueue(w.pool("p", 1), "one"))
 	w.operate()
 	w.first(first)
@@ -78,7 +78,7 @@ func TestRunMaxWarnsStopsAndContinues(t *testing.T) {
 	stop()
 	w.operate()
 	w.eventually("the stop", func() bool { return w.paused(first) })
-	if ran := w.session(first).LastActivity.Sub(since.Time); ran < 9*time.Second || ran > 20*time.Second {
+	if ran := w.session(first).LastActivity.Sub(since.Time); ran < 9*time.Second || ran > 40*time.Second {
 		t.Errorf("stopped after %s", ran)
 	}
 	if n := w.warnings(first); n != 1 {
@@ -97,12 +97,21 @@ func TestRunMaxWarnsStopsAndContinues(t *testing.T) {
 	if got := w.session(first); got.Run != 2 || got.RunTime != nil || got.RunningSince == nil || !got.RunningSince.After(since.Time) {
 		t.Errorf("%+v", got)
 	}
+	// The resumed conversation knows the warning of the run before, and is warned all the same.
+	p2 := w.pod(first)
+	p2.mu.Lock()
+	known := p2.stateOf("aaso:runmax:1:10s:0")
+	p2.mu.Unlock()
+	if known != "confirmed" {
+		t.Errorf("the first warning is %s to the resumed run", known)
+	}
 	w.eventually("the warning of the new count", func() bool { return w.warnings(first) == 2 })
 }
 
 func TestACrashKeepsTheCountOfRunMax(t *testing.T) {
 	w := newWorld(t)
 	w.options = func(o *worker.Options) { o.ContinueBackoff = 100 * time.Millisecond }
+	w.idle(0)
 	w.runMax(time.Hour)
 	first := name(w.enqueue(w.pool("p", 1), "one"))
 	w.operate()

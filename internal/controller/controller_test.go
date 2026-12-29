@@ -587,6 +587,33 @@ func TestARunAtRunMaxPausesTheSession(t *testing.T) {
 	}
 }
 
+func TestABrokenPodDuringTheStopAtRunMaxEndsTheSession(t *testing.T) {
+	w := newWorld(t)
+	w.newSession("s")
+	w.slots.grant("s-1")
+	w.reconcile("s")
+	w.runPod("s-1")
+	w.reconcile("s")
+	s := w.session("s")
+	for _, c := range []string{controller.ConditionRunMax, controller.ConditionAborted} {
+		meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+			Type: c, Status: metav1.ConditionTrue, Reason: "Stopped", Message: c,
+		})
+	}
+	must(t, k8s.Status().Update(context.Background(), s))
+	w.reconcile("s")
+	job := &batchv1.Job{}
+	must(t, w.get("s-1", job))
+	job.Finalizers = nil // the garbage collector's part
+	must(t, k8s.Update(context.Background(), job))
+	w.reconcile("s")
+	s = w.session("s")
+	if got := s.Status; got.Phase != v1alpha1.PhaseFailed || !controller.Over(s, 8) ||
+		meta.IsStatusConditionTrue(got.Conditions, controller.ConditionRunMax) {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestDeletedSessionReleasesItsSlot(t *testing.T) {
 	w := newWorld(t)
 	w.newSession("s")

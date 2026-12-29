@@ -21,7 +21,8 @@ const runMaxText = "This session has run for %s of the %s it may run without a p
 
 // watchRunMax warns the agent at 80 percent of runMax and marks the run at the limit; its
 // reconciler stops the pod. The count is in the status of the Session and the pod knows the
-// warning by its id, so an operator that takes over repeats neither.
+// warning by its id, so an operator that takes over repeats neither. The id names the run: a
+// resumed conversation knows those of the runs before and would not be told again.
 func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target) {
 	name := types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}
 	failed := func(what string, err error) {
@@ -94,7 +95,7 @@ func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, t
 		}
 		call, cancel := context.WithTimeout(ctx, min(messageTimeout, left))
 		delivery, err := f.Wrapper.Messages(call, to, wrapperclient.Message{
-			ID: fmt.Sprintf("%s%s:%d", runMaxID, limit, try), Lane: string(queue.LaneRegular),
+			ID: fmt.Sprintf("%s%d:%s:%d", runMaxID, ref.Run, limit, try), Lane: string(queue.LaneRegular),
 			Text: fmt.Sprintf(runMaxText, ran.Round(time.Second), limit, left.Round(time.Second)),
 		})
 		cancel()

@@ -40,7 +40,8 @@ file, use it as it is. If you deleted it, either
 ## From 0.22.0
 
 - New: [`runMax`](agents.md#run-time-limit) of the `Agent` limits the run time of a Session. It is off
-  by default and needs no new wrapper image. A run from before the upgrade counts from the upgrade.
+  by default and needs no new wrapper image. A run from before the upgrade counts from when
+  the operator first sees a non-zero `runMax` for that run, not from the upgrade.
 - Before you go back to 0.22.0, set `runMax: 0s` and continue or stop the Sessions with the condition
   `RunMaxReached`: that version takes them for ended and deletes them with their volumes.
 

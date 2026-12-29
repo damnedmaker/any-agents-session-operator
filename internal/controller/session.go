@@ -505,7 +505,8 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 	marked := mark != ""
 	// Before the switch: it turns a run that never was ready into a failed one.
 	reason := endReason(s, report.Code, ready, mark)
-	paused := ready && !ended && !s.Spec.Stop && meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRunMax)
+	paused := ready && !ended && !s.Spec.Stop && meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRunMax) &&
+		!meta.IsStatusConditionTrue(s.Status.Conditions, ConditionAborted)
 	if paused {
 		reason = queue.ReasonRunMax
 	} else {

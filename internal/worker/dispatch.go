@@ -47,6 +47,9 @@ const (
 const (
 	promptID = "aaso:prompt"
 	noteID   = "aaso:continued:"
+	// runMaxID starts the ids of the warnings before runMax. They go to the pod past the queue:
+	// one that was not read must not continue the Session.
+	runMaxID = "aaso:runmax:"
 	// note tells claude of a continued run what it cannot know.
 	note = "The previous run was interrupted: %s. The outcome of a command that was running then is unknown, " +
 		"so check it before you repeat it. Go on with the task."
@@ -141,6 +144,18 @@ func (d slots) Continue(ctx context.Context, s *v1alpha1.Session, ref controller
 		return err
 	}
 	return d.archive.AppendEvents(ctx, key(ref), int(ref.Run), []archive.Event{{Seq: archive.OperatorSeq, Data: data}})
+}
+
+// Paused drops the note of a continuation that did not arrive: only a message of somebody else
+// continues a paused Session.
+func (d slots) Paused(ctx context.Context, ref controller.SessionRef) error {
+	messages, err := d.queue.Pending(ctx, queueRef(ref))
+	for _, m := range messages {
+		if strings.HasPrefix(m.DedupID, noteID) {
+			err = errors.Join(err, d.queue.Reject(ctx, m.ID, queue.ReasonRunMax))
+		}
+	}
+	return err
 }
 
 func (d slots) Cancel(ctx context.Context, ref controller.SessionRef) error {
@@ -563,10 +578,37 @@ func (d *dispatcher) waiting(ctx context.Context, s *v1alpha1.Session) error {
 		default: // the reconciler asks again by itself
 		}
 		return nil
+	case meta.IsStatusConditionTrue(s.Status.Conditions, controller.ConditionRunMax):
+		messages, err := d.Queue.Pending(ctx, ref)
+		if err != nil {
+			return err
+		}
+		if len(messages) == 0 {
+			return d.endPaused(ctx, s)
+		}
 	case !d.resumes(s):
 		return nil
 	}
 	_, err = d.Queue.EnqueueResume(ctx, ref, poolOf(s), finished)
+	return err
+}
+
+// endPaused ends a Session that runMax stopped, once no message came for its idleTimeout.
+func (d *dispatcher) endPaused(ctx context.Context, s *v1alpha1.Session) error {
+	timeout := time.Hour // as in watchIdle
+	var agent v1alpha1.Agent
+	err := d.client.Get(ctx, types.NamespacedName{Namespace: s.Namespace, Name: string(s.Spec.AgentRef)}, &agent)
+	if client.IgnoreNotFound(err) != nil {
+		return err
+	}
+	if err == nil {
+		timeout = agent.Spec.IdleTimeout.Duration
+	}
+	if at := s.Status.LastActivity; timeout <= 0 || at == nil || time.Since(at.Time) < timeout {
+		return nil
+	}
+	// Not if a message came just now. The next pass wakes the reconciler.
+	_, err = d.Queue.EndIdle(ctx, queue.SessionRef{Namespace: s.Namespace, Name: s.Name}, string(s.UID), queue.ReasonIdle, "")
 	return err
 }
 

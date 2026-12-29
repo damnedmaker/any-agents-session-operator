@@ -141,6 +141,8 @@ type Session struct {
 const (
 	ReasonIdle       = "idle"
 	ReasonSelfClosed = "self_closed"
+	// ReasonRunMax ends a run, not its Session.
+	ReasonRunMax = "run_max"
 )
 
 type TriggerEntry struct {

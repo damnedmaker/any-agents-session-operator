@@ -78,5 +78,7 @@ Session is one conversation. The name is at most 52 characters: it prefixes Job 
 | `status.queuePosition` | integer (int32) |  |  | QueuePosition is the place in the queue while the Session waits. |
 | `status.restarts` | integer (int32) |  |  | Restarts counts the times in a row the operator continued the Session after a crash. |
 | `status.run` | integer (int32) |  |  | Run counts the pods the Session has had. |
+| `status.runTime` | string |  |  | RunTime is what the runs before this one count for runMax of the Agent: those a crash cut. Kubernetes `meta/v1 Duration`. |
+| `status.runningSince` | string (date-time) |  |  | RunningSince is when claude of the current run was ready. Kubernetes `meta/v1 Time`. |
 | `status.startFailures` | integer (int32) |  |  | StartFailures counts the runs in a row that ended before claude was ready. |
 | `status.unread` | integer (int32) |  |  |  |

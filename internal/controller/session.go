@@ -56,6 +56,9 @@ const (
 	// reasonRunCut and reasonIdleCut say whether claude was at work when the run was cut.
 	reasonRunCut  = "RunCut"
 	reasonIdleCut = "IdleCut"
+	// ConditionRunMax ends the current run at runMax of its Agent. It stays until a message
+	// continues the Session or the Session ends.
+	ConditionRunMax = "RunMaxReached"
 
 	// ConditionTranscript is False while the last history of a run is not in the archive.
 	ConditionTranscript = "TranscriptSaved"
@@ -143,7 +146,17 @@ func Over(s *v1alpha1.Session, startRetries int32) bool {
 	if meta.IsStatusConditionTrue(s.Status.Conditions, ConditionStartFailed) {
 		return s.Status.StartFailures >= startRetries
 	}
-	return !meta.IsStatusConditionTrue(s.Status.Conditions, ConditionInterrupted)
+	return !meta.IsStatusConditionTrue(s.Status.Conditions, ConditionInterrupted) &&
+		!meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRunMax)
+}
+
+// Ran is how long the Session has run since its count for runMax began.
+func Ran(s *v1alpha1.Session) time.Duration {
+	ran := ptr.Deref(s.Status.RunTime, metav1.Duration{}).Duration
+	if s.Status.RunningSince != nil {
+		ran += time.Since(s.Status.RunningSince.Time)
+	}
+	return ran
 }
 
 // CrashLimit is how often in a row the Agent lets a Session be continued; found is false for
@@ -189,6 +202,8 @@ func (r *SessionReconciler) reconcile(ctx context.Context, req ctrl.Request) (ct
 		return r.stop(ctx, s)
 	case Active(s.Status.Phase) && meta.IsStatusConditionTrue(s.Status.Conditions, ConditionAborted):
 		return r.abort(ctx, s)
+	case s.Status.Phase == v1alpha1.PhaseRunning && meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRunMax):
+		return r.pause(ctx, s)
 	case s.Status.Phase == v1alpha1.PhaseStarting:
 		return r.starting(ctx, s)
 	case s.Status.Phase == v1alpha1.PhaseRunning:
@@ -319,6 +334,16 @@ func (r *SessionReconciler) abort(ctx context.Context, s *v1alpha1.Session) (ctr
 	return ctrl.Result{}, r.finish(ctx, s, v1alpha1.PhaseFailed, message)
 }
 
+// pause ends the run that reached runMax.
+func (r *SessionReconciler) pause(ctx context.Context, s *v1alpha1.Session) (ctrl.Result, error) {
+	wait, err := r.teardown(ctx, s)
+	if wait > 0 || err != nil {
+		return ctrl.Result{RequeueAfter: wait}, err
+	}
+	message := meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax).Message
+	return ctrl.Result{}, r.finish(ctx, s, v1alpha1.PhaseFinished, message)
+}
+
 // setAbort records why the run has to end; the next reconcile ends it.
 func (r *SessionReconciler) setAbort(ctx context.Context, s *v1alpha1.Session, reason, message string) (ctrl.Result, error) {
 	meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
@@ -354,6 +379,7 @@ func (r *SessionReconciler) queued(ctx context.Context, s *v1alpha1.Session) (ct
 		}
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionInterrupted)
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionStartFailed)
+		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
 		s.Status.Phase, s.Status.Message, s.Status.QueuePosition = v1alpha1.PhaseFinished, "removed from the queue", 0
 		s.Status.LastActivity = &metav1.Time{Time: time.Now()}
 		return ctrl.Result{}, r.save(ctx, s)
@@ -375,6 +401,7 @@ func (r *SessionReconciler) queued(ctx context.Context, s *v1alpha1.Session) (ct
 			}
 		}
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionInterrupted)
+		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
 		s.Status.Run++
 		s.Status.Phase = v1alpha1.PhaseStarting
 		if empty {
@@ -478,6 +505,18 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 	marked := mark != ""
 	// Before the switch: it turns a run that never was ready into a failed one.
 	reason := endReason(s, report.Code, ready, mark)
+	paused := ready && !ended && !s.Spec.Stop && meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRunMax)
+	if paused {
+		reason = queue.ReasonRunMax
+	} else {
+		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
+	}
+	// A crash does not start the count anew, or an agent could reset its limit with one.
+	ran := Ran(s)
+	s.Status.RunTime, s.Status.RunningSince = nil, nil
+	if ran > 0 && !paused {
+		s.Status.RunTime = &metav1.Duration{Duration: ran}
+	}
 	if reason == queue.ReasonSelfClosed {
 		message = said
 	}
@@ -498,6 +537,11 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 	switch {
 	case s.Spec.Stop || marked:
 		over, phase = true, v1alpha1.PhaseFinished
+	case paused:
+		phase = v1alpha1.PhaseFinished
+		if err := r.Dispatcher.Paused(ctx, run); err != nil {
+			return err
+		}
 	case !ready:
 		failedStart(s)
 		over = over || s.Status.StartFailures >= r.startRetries()
@@ -775,6 +819,7 @@ func (r *SessionReconciler) starting(ctx context.Context, s *v1alpha1.Session) (
 	}
 	s.Status.Phase, s.Status.PodIP, s.Status.ClaudeSessionID, s.Status.Message = v1alpha1.PhaseRunning, ip, id, note(s)
 	s.Status.LastActivity = &metav1.Time{Time: time.Now()}
+	s.Status.RunningSince = s.Status.LastActivity
 	if err := r.save(ctx, s); err != nil {
 		return ctrl.Result{}, err
 	}

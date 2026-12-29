@@ -201,6 +201,10 @@ type AgentSpec struct {
 	// TurnMax limits one turn; 0 does not.
 	// +kubebuilder:default="0s"
 	TurnMax metav1.Duration `json:"turnMax,omitempty"`
+	// RunMax limits how long a Session runs without a pause; 0 does not. At 80 percent the agent is
+	// warned, at the limit its pod is stopped. The next message continues it with a new count.
+	// +kubebuilder:default="0s"
+	RunMax metav1.Duration `json:"runMax,omitempty"`
 	// MaxCrashRestarts is how many times in a row the operator continues a Session by itself
 	// after a run that was cut before a turn completed; 0 never does. It waits 30s, then 2m,
 	// then 8m each time. Past it the Session ends. An idle run whose pod was stopped does not

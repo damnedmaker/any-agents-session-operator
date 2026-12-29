@@ -109,6 +109,8 @@ func (s *slots) Ended(context.Context, controller.SessionRef) (string, string, b
 
 func (s *slots) End(context.Context, controller.SessionRef, string) error { return nil }
 
+func (s *slots) Paused(context.Context, controller.SessionRef) error { return nil }
+
 func (s *slots) Cancel(context.Context, controller.SessionRef) error { return nil }
 
 func (s *slots) Event(_ context.Context, session *v1alpha1.Session) (bool, error) {
@@ -543,6 +545,45 @@ func TestStopDeletesTheJobInForegroundAndReleases(t *testing.T) {
 	}
 	if !slices.Equal(w.slots.released, []string{"s-1"}) {
 		t.Errorf("released %v", w.slots.released)
+	}
+}
+
+func TestARunAtRunMaxPausesTheSession(t *testing.T) {
+	w := newWorld(t)
+	w.newSession("s")
+	w.slots.grant("s-1")
+	w.reconcile("s")
+	w.runPod("s-1")
+	w.reconcile("s")
+	s := w.session("s")
+	if s.Status.RunningSince == nil {
+		t.Fatalf("no count: %+v", s.Status)
+	}
+	meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+		Type: controller.ConditionRunMax, Status: metav1.ConditionTrue, Reason: "Stopped", Message: "stopped after 1h",
+	})
+	must(t, k8s.Status().Update(context.Background(), s))
+	w.reconcile("s")
+	job := &batchv1.Job{}
+	must(t, w.get("s-1", job))
+	if job.DeletionTimestamp == nil {
+		t.Fatal("the Job was not deleted")
+	}
+	job.Finalizers = nil // the garbage collector's part
+	must(t, k8s.Update(context.Background(), job))
+	w.reconcile("s")
+	s = w.session("s")
+	if got := s.Status; got.Phase != v1alpha1.PhaseFinished || got.Message != "stopped after 1h" || got.RunningSince != nil ||
+		got.RunTime != nil || controller.Over(s, 8) || !slices.Equal(w.slots.released, []string{"s-1"}) {
+		t.Fatalf("%+v, released %v", got, w.slots.released)
+	}
+	w.slots.grant("s-2")
+	w.reconcile("s")
+	w.runPod("s-2")
+	w.reconcile("s")
+	if got := w.session("s").Status; got.Run != 2 || got.Phase != v1alpha1.PhaseRunning ||
+		meta.IsStatusConditionTrue(got.Conditions, controller.ConditionRunMax) {
+		t.Errorf("%+v", got)
 	}
 }
 

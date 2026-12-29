@@ -105,6 +105,10 @@ type SessionStatus struct {
 	StartFailures int32 `json:"startFailures,omitempty"`
 	// Restarts counts the times in a row the operator continued the Session after a crash.
 	Restarts int32 `json:"restarts,omitempty"`
+	// RunningSince is when claude of the current run was ready.
+	RunningSince *metav1.Time `json:"runningSince,omitempty"`
+	// RunTime is what the runs before this one count for runMax of the Agent: those a crash cut.
+	RunTime *metav1.Duration `json:"runTime,omitempty"`
 }
 
 // Session is one conversation.

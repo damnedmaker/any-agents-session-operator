@@ -43,10 +43,14 @@ the `Agent` shows the rule. A missing Secret shows on the `Session` when it star
 
 ## Own endpoint
 
-An own endpoint:
+`endpoint` takes any server that speaks the Anthropic Messages API, such as a gateway you run:
 
-- It must speak the Anthropic Messages format. Anthropic does not support other models, and they
-  can break features of Claude Code.
+- It must answer `POST` to `/v1/messages` and to the paths below it, after the path of your URL:
+  with `url: https://llm.example.com/team`, that is `https://llm.example.com/team/v1/messages`.
+  The sidecar refuses every other request to its host, a list of models (`GET /v1/models`) too.
+- It takes the credential as `Authorization: Bearer <value>`, or in `x-api-key` with
+  `header: x-api-key`. No other header can carry it.
+- Anthropic does not support other models, and they can break features of Claude Code.
 - Set all five models: Claude also uses the smaller ones, and an unset name asks your endpoint
   for a Claude model. There is no field for the alias `fable`. `subagent` is a default that an
   agent definition or Claude's own choice overrides. The suffix `[1m]` asks Claude Code for the
@@ -56,6 +60,16 @@ An own endpoint:
 - Over `http` the credential crosses the network unencrypted.
 - A private CA goes in with `proxy.envs` and `proxy.volumeMounts` of the `Agent`.
 - Without `secretKeyRef` nothing is put in, and the placeholder reaches the endpoint.
+
+What is tested: CI runs a Session against a stand-in endpoint in a kind cluster, once with each
+`header`, over `http`, with a path in the URL and all five models set (`endpoint-x-api-key` and
+`endpoint-bearer` in `test/cluster/case-login.sh`). It checks that the request arrives at the right
+path with the key in the right header only, that the agent container has the URL, the model names and
+a placeholder, and that the key is nowhere in it.
+
+What is not: a script stands in for Claude Code and sends one request, and the endpoint answers it
+without a model. No real provider or gateway, no streamed answer, no `https` endpoint and no other
+model is tested, so try yours with a prompt that uses tools before you rely on it.
 
 ## Usage
 

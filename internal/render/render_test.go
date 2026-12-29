@@ -1022,6 +1022,11 @@ func TestSelfCompactionAndNudgesEnv(t *testing.T) {
 		"no minimum": {func(s *v1alpha1.AgentSpec) {
 			s.SelfCompaction = &v1alpha1.SelfCompaction{MinimumContextUse: ptr.To(0), MinimumContextUseRefusalNudge: "go on"}
 		}, on},
+		// selfCommand may still allow /compact.
+		"off with a minimum": {func(s *v1alpha1.AgentSpec) {
+			s.SelfCompaction = &v1alpha1.SelfCompaction{Enabled: ptr.To(false), MinimumContextUse: ptr.To(7),
+				MinimumContextUseRefusalNudge: "go on"}
+		}, map[string]string{"WRAPPER_SELF_COMPACT_MIN": "7", "WRAPPER_SELF_COMPACT_REFUSAL": "go on"}},
 		// The wrapper's server cannot take the name, the nudges are typed all the same.
 		"own server session": {func(s *v1alpha1.AgentSpec) {
 			s.McpServerRefs = []v1alpha1.McpServerRef{{Name: "session"}}

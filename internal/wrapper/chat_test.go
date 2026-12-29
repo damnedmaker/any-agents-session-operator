@@ -55,8 +55,8 @@ func withChat(url string) func(*Config) {
 	return func(c *Config) { c.ChatURL = url + "/v1/chat/" }
 }
 
-// toolsOf lists the server "session" claude was given.
-func toolsOf(t *testing.T, g *rig) []*mcp.Tool {
+// sessionClient connects to the server "session" claude was given.
+func sessionClient(t *testing.T, g *rig) *mcp.ClientSession {
 	t.Helper()
 	argv, _ := g.fakeLog("start")[0]["argv"].([]any)
 	i := slices.Index(argv, any("--mcp-config"))
@@ -81,7 +81,13 @@ func toolsOf(t *testing.T, g *rig) []*mcp.Tool {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = client.Close() })
-	out, err := client.ListTools(ctx, nil)
+	return client
+}
+
+// toolsOf lists its tools.
+func toolsOf(t *testing.T, g *rig) []*mcp.Tool {
+	t.Helper()
+	out, err := sessionClient(t, g).ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

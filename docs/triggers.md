@@ -507,7 +507,7 @@ that has it. It has the same limits, and it is static text: nothing is filled in
 - Senders with one pool and key share one conversation.
 
 **The Session of a chat room.** The
-[Matrix connector](https://github.com/szymonrychu/any-agents-matrix-connector) serves a Session
+[Matrix connector](https://github.com/damnedmaker/any-agents-matrix-connector) serves a Session
 only when its key is `matrix/<room object>` and its pool is that room's. So set `key:
 matrix/<room object>` and, as `poolRef`, the pool of the room.
 

@@ -16,7 +16,7 @@ released=$(sed -n 's|.*refs/tags/v\([0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' <<<"$tags" |
 [ "$(printf '%s\n' "$released" "$version" | sort -V | tail -1)" = "$version" ] ||
   bad "Chart.yaml has $version, the newest release is $released: set it and every pin to that"
 
-grep -qxF '    chart: oci://ghcr.io/szymonrychu/charts/any-agents-session-operator' helmfile.yaml ||
+grep -qxF '    chart: oci://ghcr.io/damnedmaker/charts/any-agents-session-operator' helmfile.yaml ||
   bad "helmfile.yaml does not install the published chart"
 grep -qxF "    version: \"$version\"" helmfile.yaml || bad "helmfile.yaml does not pin $version"
 

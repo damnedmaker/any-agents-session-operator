@@ -1,6 +1,6 @@
 name: release
 
-# Pushing a tag vX.Y.Z publishes the images and the chart to ghcr.io/szymonrychu and makes the
+# Pushing a tag vX.Y.Z publishes the images and the chart to ghcr.io/damnedmaker and makes the
 # GitHub release. The tag commit must be on main. A tag vX.Y.Z-rc.N publishes the same way, as a
 # prerelease that does not become the latest release.
 on:
@@ -53,7 +53,7 @@ jobs:
           docker buildx build --platform "$PLATFORMS" --push -f "images/$IMAGE/Dockerfile" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            -t "ghcr.io/szymonrychu/any-agents-session-$IMAGE:${GITHUB_REF_NAME#v}" .
+            -t "ghcr.io/damnedmaker/any-agents-session-$IMAGE:${GITHUB_REF_NAME#v}" .
 
   chart:
     needs: images
@@ -72,7 +72,7 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           helm package charts/any-agents-session-operator --version "$version" --app-version "$version" --destination "$RUNNER_TEMP"
           echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
-          helm push "$RUNNER_TEMP/any-agents-session-operator-$version.tgz" oci://ghcr.io/szymonrychu/charts
+          helm push "$RUNNER_TEMP/any-agents-session-operator-$version.tgz" oci://ghcr.io/damnedmaker/charts
 
   release:
     needs: chart

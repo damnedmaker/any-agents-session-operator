@@ -45,7 +45,7 @@ This block is not run in CI: it needs a cluster with Cilium, a PostgreSQL, a buc
 Claude Code token.
 
 ```sh
-git clone https://github.com/szymonrychu/any-agents-session-operator
+git clone https://github.com/damnedmaker/any-agents-session-operator
 cd any-agents-session-operator
 $EDITOR helmfile.values.yaml                      # your namespaces and storage classes
 kubectl create namespace sessions
@@ -94,11 +94,11 @@ The full list is in [limits](docs/limits.md).
 
 ## Other any projects
 
-- [any-rag](https://github.com/szymonrychu/any-rag): shared document search for agents
-- [any-sdd](https://github.com/szymonrychu/any-sdd): specs, questions and approvals for agent work
-- [any-skills](https://github.com/szymonrychu/any-skills): serves skills to agents over MCP
-- [any-agents-matrix-connector](https://github.com/szymonrychu/any-agents-matrix-connector): talk to these sessions from a Matrix room
-- [any-secrets](https://github.com/szymonrychu/any-secrets): agents put passwords into encrypted files without seeing them
+- [any-rag](https://github.com/damnedmaker/any-rag): shared document search for agents
+- [any-sdd](https://github.com/damnedmaker/any-sdd): specs, questions and approvals for agent work
+- [any-skills](https://github.com/damnedmaker/any-skills): serves skills to agents over MCP
+- [any-agents-matrix-connector](https://github.com/damnedmaker/any-agents-matrix-connector): talk to these sessions from a Matrix room
+- [any-secrets](https://github.com/damnedmaker/any-secrets): agents put passwords into encrypted files without seeing them
 
 ## Development
 

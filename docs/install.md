@@ -17,16 +17,16 @@ ObjectBucketClaim). The account that installs needs the right on `validatingwebh
 The commands of this page are not run in CI: they need a cluster with Cilium, a PostgreSQL, a
 bucket and your Claude Code token.
 
-The images (`ghcr.io/szymonrychu/any-agents-session-operator`,
-`ghcr.io/szymonrychu/any-agents-session-wrapper` and, for [gVisor](gvisor.md),
-`ghcr.io/szymonrychu/any-agents-session-gvisor`, `0.24.0`) and the chart
-(`oci://ghcr.io/szymonrychu/charts/any-agents-session-operator`, same version) are published by
+The images (`ghcr.io/damnedmaker/any-agents-session-operator`,
+`ghcr.io/damnedmaker/any-agents-session-wrapper` and, for [gVisor](gvisor.md),
+`ghcr.io/damnedmaker/any-agents-session-gvisor`, `0.24.1`) and the chart
+(`oci://ghcr.io/damnedmaker/charts/any-agents-session-operator`, same version) are published by
 the release, and `helmfile.yaml` installs that chart. To run your own build, make the images from
 `images/`, name them in `helmfile.values.yaml` (`image.repository`, `image.tag`) and set `chart` to
 `./charts/any-agents-session-operator`.
 
 ```sh
-git clone https://github.com/szymonrychu/any-agents-session-operator
+git clone https://github.com/damnedmaker/any-agents-session-operator
 cd any-agents-session-operator
 
 # Your namespaces and storage classes.
@@ -59,7 +59,7 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.24.0
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.24.1
 ---
 apiVersion: any-agents.io/v1alpha1
 kind: SessionPool

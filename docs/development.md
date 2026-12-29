@@ -68,7 +68,7 @@ takes close to two hours (phases and parameters at the top of `test/nightly/run.
 
 One phase alone: `nightly:functions`, `nightly:load`, `nightly:failures` or `nightly:gvisor`.
 
-The [nightly workflow](https://github.com/szymonrychu/any-agents-session-operator/actions/workflows/nightly.yml)
+The [nightly workflow](https://github.com/damnedmaker/any-agents-session-operator/actions/workflows/nightly.yml)
 runs every phase of `main` each night on GitHub's runners, one job and one kind cluster for each,
 and anyone can read its results. It leaves out:
 

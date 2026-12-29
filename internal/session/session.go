@@ -118,8 +118,12 @@ type turn struct {
 	local    *time.Timer // ends a command that claude handles without a Stop
 	ended    bool
 	joined   bool // a message other than a nudge was typed into the running turn and read
-	// calls are the open tool calls of the main agent, by id: when each began.
-	calls map[string]time.Time
+}
+
+// openCall is a tool call of the main agent that has no result yet.
+type openCall struct {
+	began   time.Time // zero until claude ran the PreToolUse hook: the call waits for those before it
+	message string    // the assistant message that made it, once its record was read
 }
 
 type message struct {
@@ -180,6 +184,7 @@ type Session struct {
 	windows          map[string]int         // by agent id, the context window of its model
 	boundaries       map[string][2]int      // by agent id, the sizes of a compaction under way
 	callOrder        [][2]string
+	open             map[string]openCall // the main agent's, by tool use id; emptied as a turn ends
 	self             selfState
 	context          int // tokens of the main conversation, 0 while unknown
 	compactions      int
@@ -213,12 +218,14 @@ func New(cfg Config) (*Session, error) {
 		windows:       map[string]int{},
 		boundaries:    map[string][2]int{},
 		calls:         map[[2]string]string{},
+		open:          map[string]openCall{},
 		done:          make(chan struct{}),
 		tailStop:      make(chan struct{}),
 	}
 	if cfg.Hooks != nil {
 		cfg.Hooks.Handle(hooks.SessionStart, s.onSessionStart)
 		cfg.Hooks.Handle(hooks.UserPromptSubmit, s.onUserPromptSubmit)
+		cfg.Hooks.Handle(hooks.PreToolUse, s.onToolStart)
 		cfg.Hooks.Handle(hooks.PostToolUse, s.onToolDone)
 		cfg.Hooks.Handle(hooks.PostToolUseFailure, s.onToolDone)
 		cfg.Hooks.Handle(hooks.Stop, s.onStop)
@@ -474,6 +481,7 @@ func (s *Session) spawn(resume bool) (*pty.Process, error) {
 	s.sessionStartSeen = false
 	s.promptTaken, s.shellAhead = false, 0
 	s.dialogOpen = false
+	clear(s.open)
 	s.mu.Unlock()
 	t := s.cfg.Timings
 	proc, err := pty.Start(pty.Options{
@@ -767,12 +775,30 @@ func refMarker(ref string) string {
 	return "\n\n<!-- aaso message: " + ref + " -->"
 }
 
+// onToolStart times a call of the main agent from its own start: claude records the calls of one
+// message together and runs some of them one after another.
+func (s *Session) onToolStart(_ context.Context, p hooks.Payload) error {
+	if p.AgentID != "" || p.ToolUseID == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.open[p.ToolUseID]
+	c.began = time.Now()
+	s.open[p.ToolUseID] = c
+	return nil
+}
+
 func (s *Session) onToolDone(_ context.Context, p hooks.Payload) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.windowLocked(p)
 	s.startedLocked(p)
-	s.dialogOpen = false
+	// A subagent's call says nothing about a dialog that a call of the main agent may wait in.
+	// Without such a call the dialog can only be the subagent's.
+	if p.AgentID == "" || len(s.open) == 0 {
+		s.dialogOpen = false
+	}
 	return nil
 }
 
@@ -945,16 +971,8 @@ func (s *Session) recordLocked(ev transcript.Event) {
 			s.endTurnLocked(t, outCompleted, "", "")
 		}
 	}
+	s.openedLocked(ev)
 	switch ev.Kind {
-	case transcript.ToolUse:
-		// Not covers: the call that makes claude start a turn itself is older than the turn.
-		if s.cur != nil && (ev.Time.IsZero() || ev.Time.After(s.idleSince)) {
-			began := ev.Time
-			if began.IsZero() {
-				began = time.Now()
-			}
-			s.cur.calls[ev.ToolID] = began
-		}
 	case transcript.UserPrompt:
 		if ev.TurnMarker != "" {
 			s.markedLocked(ev.TurnMarker)
@@ -970,9 +988,7 @@ func (s *Session) recordLocked(ev transcript.Event) {
 		}
 	case transcript.ToolResult:
 		s.dialogOpen = false
-		if s.cur != nil {
-			delete(s.cur.calls, ev.ToolID)
-		}
+		delete(s.open, ev.ToolID)
 	}
 	s.logLocked(ev)
 	if ev.Kind == transcript.UserPrompt {
@@ -989,6 +1005,30 @@ func (s *Session) recordLocked(ev transcript.Event) {
 		if s.cur == nil || s.cur.covers(ev) {
 			s.onInterruptLineLocked()
 		}
+	}
+}
+
+// openedLocked follows the calls of the main agent in its records. A record of another message
+// proves the calls before it are over, also one that never got a result as claude discarded it.
+func (s *Session) openedLocked(ev transcript.Event) {
+	switch ev.Kind {
+	case transcript.AssistantText, transcript.Thinking, transcript.ToolUse:
+	default:
+		return
+	}
+	// Not covers: the call that makes claude start a turn itself is older than the turn.
+	if !ev.Time.IsZero() && !ev.Time.After(s.idleSince) {
+		return
+	}
+	for id, c := range s.open {
+		if c.message != "" && c.message != ev.MessageID {
+			delete(s.open, id)
+		}
+	}
+	if ev.Kind == transcript.ToolUse {
+		c := s.open[ev.ToolID]
+		c.message = ev.MessageID
+		s.open[ev.ToolID] = c
 	}
 }
 
@@ -1102,6 +1142,7 @@ func (s *Session) endTurnLocked(t *turn, how outcome, final, reason string) {
 		s.state = StateReady
 	}
 	s.dialogOpen = false
+	clear(s.open)
 	s.closeUsageLocked("", "")
 	dropReason := "not_delivered"
 	if reason == "claude_exited" || reason == "session_stopped" {
@@ -1291,9 +1332,9 @@ func (s *Session) NudgeState() (tokens, compactions int, running bool, calling t
 	ok = up && !s.dialogOpen && len(s.queued) == 0 && !s.self.owed && s.self.typing == nil &&
 		(s.cur == nil || s.cur.command == "" && s.cur.shell == "")
 	if s.cur != nil {
-		for _, began := range s.cur.calls {
-			if calling.IsZero() || began.Before(calling) {
-				calling = began
+		for _, c := range s.open {
+			if !c.began.IsZero() && (calling.IsZero() || c.began.Before(calling)) {
+				calling = c.began
 			}
 		}
 	}
@@ -1309,8 +1350,7 @@ func (t *turn) commandText() string {
 
 // startTurnLocked makes a new turn for text the running one.
 func (s *Session) startTurnLocked(text string) *turn {
-	t := &turn{id: newID("turn"), text: text, typed: pty.Squash(text), started: time.Now(),
-		calls: map[string]time.Time{}}
+	t := &turn{id: newID("turn"), text: text, typed: pty.Squash(text), started: time.Now()}
 	s.cur = t
 	s.state = StateBusy
 	if max := s.cfg.Timings.TurnMax; max > 0 {

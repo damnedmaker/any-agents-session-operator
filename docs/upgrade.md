@@ -54,6 +54,13 @@ Running Sessions go on. A migration adds the column `models` to `history`, and t
 runs beside it. A run that was alive during the upgrade can miss tokens in its
 [`models`](api.md#history).
 
+- New: [`rateLimit`](triggers.md#rate-limit) and [`find`](triggers.md#a-session-named-by-a-branch)
+  of a `Webhook`. Set them only once all copies that take webhooks are new: an old copy ignores
+  `rateLimit` and refuses a `Webhook` that uses `find`, with 503. A migration adds the table
+  `webhook_hits`.
+- Before you go back to 0.23.0 or older, remove both: the old CRD drops `rateLimit` without a word,
+  and a `Webhook` with `find` stops taking events.
+
 ## From 0.21.0
 
 **Breaking:** the wrapper API of a session pod now asks for a password ([wrapper](wrapper.md)) and

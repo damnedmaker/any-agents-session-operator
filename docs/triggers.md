@@ -364,7 +364,7 @@ spec:
     && body.workflow_run.head_repository.full_name == body.repository.full_name
   id: '{{ index .header "x-github-delivery" }}'
   rateLimit:
-    key: "{{ .body.workflow_run.head_branch }}"
+    key: '{{ find "^agent/([a-z0-9.-]+)/" .body.workflow_run.head_branch }}'
     perHour: 5
   auth:
     hmac:
@@ -382,7 +382,8 @@ of forks, whose branches strangers name.
 `rateLimit.perHour` is how many events of one key are taken in any hour, counted over all copies.
 `rateLimit.key` is a template like `session`; without it all events of the Webhook count together.
 A further one is dropped: 202, logged as `failed`, `rate_limited`, and a line of the operator.
-Filtered and ignored events are not counted, nor is a repeated `id` of a counted one.
+Filtered and ignored events are not counted, nor is a repeat with the same key and `id` as a
+counted one.
 
 ### Answers
 

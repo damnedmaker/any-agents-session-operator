@@ -200,9 +200,34 @@ func TestNamesTakenOutOfABranch(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	bad := compile(t, v1alpha1.WebhookSpec{Session: `{{ find "(" .body.branch }}`})
-	if _, _, _, err := bad.Names(map[string]any{"branch": "x"}, nil); !errors.Is(err, errNoName) {
-		t.Errorf("a bad pattern: %v", err)
+	// A pattern of the event is known only with it.
+	computed := compile(t, v1alpha1.WebhookSpec{Session: `{{ find .body.pattern .body.branch }}`})
+	if _, _, _, err := computed.Names(map[string]any{"pattern": "(", "branch": "x"}, nil); !errors.Is(err, errNoName) {
+		t.Errorf("a bad computed pattern: %v", err)
+	}
+}
+
+func TestCompileRefusesABadPatternOfFind(t *testing.T) {
+	const bad = `{{ find "(" .body.x }}`
+	for field, spec := range map[string]v1alpha1.WebhookSpec{
+		"session":       {Session: bad},
+		"id":            {ID: `{{ .body.x | find "(" }}`},
+		"rateLimit.key": {RateLimit: &v1alpha1.WebhookRateLimit{Key: bad, PerHour: 1}},
+	} {
+		spec.StartPrompt = "x"
+		if _, err := Compile(spec); err == nil || !strings.HasPrefix(err.Error(), field+": find: ") {
+			t.Errorf("%s: %v", field, err)
+		}
+	}
+	for _, template := range []string{
+		`{{ if .body.x }}{{ else }}` + bad + `{{ end }}`,
+		`{{ with find "(" .body.x }}{{ end }}`,
+		`{{ $v := printf "%s" (find "(" .body.x) }}{{ $v }}`,
+		`{{ define "d" }}` + bad + `{{ end }}{{ template "d" . }}`,
+	} {
+		if _, err := Compile(v1alpha1.WebhookSpec{StartPrompt: "x", Session: template}); err == nil {
+			t.Errorf("%s compiled", template)
+		}
 	}
 }
 

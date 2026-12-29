@@ -40,7 +40,8 @@ only you can read: prompts and messages are in the files.
 OPERATOR_NAMESPACE=any-agents-session-operator
 RELEASE=aaso                          # of helm
 NAMESPACE=sessions                    # of the Sessions
-DATABASE_URL=postgres://...           # database.url of the release
+DATABASE_URL=postgres://user@host/db  # database.url of the release, without the password
+export PGPASSFILE=$HOME/.pgpass       # holds the password, so that no command line does
 BUCKET=s3://sessions                  # with s3.prefix: s3://sessions/<prefix>
 BACKUP=s3://sessions-backup/2026-01-31   # an empty place in another bucket
 export AWS_ENDPOINT_URL=https://s3.example.com   # other than AWS; the login as aws wants it
@@ -54,8 +55,10 @@ its own.
 For a backup and for a restore, so that nothing changes meanwhile. Session pods go on, but what
 they do from here on is not in the backup. Messages and webhook events are refused.
 
+`replicas.txt` keeps how many copies ran, until [Start](#start-the-operator) removes it.
+
 ```sh
-kubectl -n "$OPERATOR_NAMESPACE" get deployment -l "app.kubernetes.io/instance=$RELEASE" \
+[ -s replicas.txt ] || kubectl -n "$OPERATOR_NAMESPACE" get deployment -l "app.kubernetes.io/instance=$RELEASE" \
   -o custom-columns=:metadata.name,:spec.replicas --no-headers >replicas.txt
 kubectl -n "$OPERATOR_NAMESPACE" scale deployment -l "app.kubernetes.io/instance=$RELEASE" --replicas=0
 kubectl -n "$OPERATOR_NAMESPACE" wait pod -l "app.kubernetes.io/instance=$RELEASE" --for=delete --timeout=5m
@@ -76,7 +79,10 @@ Copy from bucket to bucket, as here: the id of the conversation is in the metada
 `transcript.jsonl`, which `aws s3 sync` into a folder drops, and without it the Session starts a
 new conversation.
 
-Whoever accepts losing the transcripts may leave the bucket out. Then these are lost:
+The backup bucket holds the raw transcripts: keep it private.
+
+Whoever accepts losing the transcripts may leave the bucket out. In our installation we accept the
+loss of stored transcripts and make no copy of them. Then these are lost:
 
 - the conversations: a restored Session starts a new, empty one;
 - the events, so what the history shows of each run beyond its entry in the list.
@@ -91,6 +97,7 @@ while read -r name count; do
   kubectl -n "$OPERATOR_NAMESPACE" scale deployment "$name" --replicas="$count"
 done <replicas.txt
 kubectl -n "$OPERATOR_NAMESPACE" rollout status deployment -l "app.kubernetes.io/instance=$RELEASE" --timeout=5m
+rm replicas.txt
 ```
 
 ## Restore
@@ -107,9 +114,13 @@ Sessions are made, as it checks each new one; the controller must not, or it wou
 from their first prompt. A Session gets a new UID from Kubernetes, and the database and the bucket
 name it by the old one: the last part changes that.
 
+**The first commands destroy the schema `aaso` that is in the database**, and load the backup in
+its place, in one transaction.
+
 ```sh
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS aaso CASCADE'
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q <database.sql
+test -s database.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q --single-transaction \
+  -c 'DROP SCHEMA IF EXISTS aaso CASCADE' -f - <database.sql
 aws s3 sync "$BACKUP" "$BUCKET" --copy-props metadata-directive
 
 clean='.items |= map(select(.metadata.deletionTimestamp == null)
@@ -141,6 +152,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q --single-transaction <uids.sql
 
 With no Session in the backup, leave out everything from `jq "$clean" sessions.json` on:
 `kubectl create` fails on an empty list.
+
+If it fails halfway, the database and bucket commands can run again, but `kubectl create` fails on
+each object that is already there. So first delete the custom resources that were made, the Sessions
+and then the pools before the rest, with the controller still stopped and the `api` part running:
+its webhook checks deletes with `failurePolicy: Fail`, so they are refused while it is down.
 
 After the start, a Session that was running shows `interrupted` for about half a minute, then its
 next run resumes the saved conversation. This counts as one restart towards `maxCrashRestarts` of

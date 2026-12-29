@@ -115,10 +115,11 @@ from their first prompt. A Session gets a new UID from Kubernetes, and the datab
 name it by the old one: the last part changes that.
 
 **The first commands destroy the schema `aaso` that is in the database**, and load the backup in
-its place, in one transaction.
+its place, in one transaction. So the first of them looks for the line `pg_dump` writes at the end
+of a complete dump, and a cut-off `database.sql` stops the script before anything is dropped.
 
 ```sh
-test -s database.sql
+grep -q 'PostgreSQL database dump complete' database.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q --single-transaction \
   -c 'DROP SCHEMA IF EXISTS aaso CASCADE' -f - <database.sql
 aws s3 sync "$BACKUP" "$BUCKET" --copy-props metadata-directive

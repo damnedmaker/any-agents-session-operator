@@ -20,6 +20,7 @@ jobs:
       code: ${{ steps.paths.outputs.code }}
       gvisor: ${{ steps.paths.outputs.gvisor }}
       kind: ${{ steps.paths.outputs.kind }}
+      pictures: ${{ steps.paths.outputs.pictures }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,7 +28,7 @@ jobs:
           fetch-depth: 2
       - id: paths
         run: |
-          code=true gvisor=true kind=true
+          code=true gvisor=true kind=true pictures=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             # HEAD is the merge of the pull request into its base, so HEAD^1 is the base.
             files=$(git diff --name-only --no-renames HEAD^1 HEAD)
@@ -36,8 +37,10 @@ jobs:
             grep -qE '^(images/gvisor/|cmd/|internal/|test/gvisor/|go\.|\.github/)' <<<"$rest" || gvisor=false
             # The job runs the commands of docs/backup.md.
             [ "$code" = true ] || grep -qx 'docs/backup\.md' <<<"$files" || kind=false
+            # The job ends with the case that applies examples/untrusted.yaml.
+            [ "$code" = true ] || grep -qx 'examples/untrusted\.yaml' <<<"$files" || pictures=false
           fi
-          printf 'code=%s\ngvisor=%s\nkind=%s\n' "$code" "$gvisor" "$kind" | tee -a "$GITHUB_OUTPUT"
+          printf 'code=%s\ngvisor=%s\nkind=%s\npictures=%s\n' "$code" "$gvisor" "$kind" "$pictures" | tee -a "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -186,7 +189,7 @@ jobs:
   # Terminal pictures of the docs from invented objects in a kind cluster.
   pictures:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.pictures != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

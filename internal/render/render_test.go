@@ -1000,9 +1000,11 @@ func TestRevision(t *testing.T) {
 func TestSelfCompactionAndNudgesEnv(t *testing.T) {
 	on := map[string]string{"WRAPPER_SELF_COMPACT": "true"}
 	list := []v1alpha1.Nudge{{Name: "idle", Text: "$(HOME) rest", ContextLimit: 5,
-		InactivityTime: &metav1.Duration{Duration: time.Minute}, SessionTokenUsage: 9}}
+		InactivityTime: &metav1.Duration{Duration: time.Minute}, SessionTokenUsage: 9},
+		{Name: "week", Text: "w", AuthTokenUsage: 80, Window: "sevenDay"}, {Name: "bill", Text: "b", AuthMonthlyCost: ptr.To(25.5)}}
 	// The kubelet expands $(NAME): $$ keeps the text as written.
-	said := `[{"name":"idle","text":"$$(HOME) rest","contextLimit":5,"inactivityTime":60000000000,"sessionTokenUsage":9}]`
+	said := `[{"name":"idle","text":"$$(HOME) rest","contextLimit":5,"inactivityTime":60000000000,"sessionTokenUsage":9},` +
+		`{"name":"week","text":"w","authTokenUsage":80,"window":"sevenDay"},{"name":"bill","text":"b","authMonthlyCost":25.5}]`
 	for name, c := range map[string]struct {
 		change func(*v1alpha1.AgentSpec)
 		want   map[string]string
@@ -1041,8 +1043,8 @@ func TestSelfCompactionAndNudgesEnv(t *testing.T) {
 		}
 		same(t, name, env(mustRender(t, in).Job.Spec.Template.Spec.Containers[0], "WRAPPER_SELF_COMPACT", "WRAPPER_SELF_COMPACT_MIN",
 			"WRAPPER_SELF_COMPACT_REFUSAL", "WRAPPER_NUDGES"), c.want)
-		if noted := render.AgentNote(in.Agent.Spec) != ""; noted != (name == "own server session") {
-			t.Errorf("%s: note %q", name, render.AgentNote(in.Agent.Spec))
+		if noted := strings.Contains(render.AgentNote(in.Agent.Spec, in.Auth), "no self-compaction"); noted != (name == "own server session") {
+			t.Errorf("%s: note %q", name, render.AgentNote(in.Agent.Spec, in.Auth))
 		}
 	}
 }

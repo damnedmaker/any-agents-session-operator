@@ -14,6 +14,7 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
 	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
 
 func (w *world) runMax(d time.Duration) {
@@ -259,8 +260,8 @@ func TestTheFirstLimitReachedKeepsTheReason(t *testing.T) {
 	}
 }
 
-// told is the last token count the pod of a session was given, and how often it was given one.
-func (w *world) told(session string) (last int64, n int) {
+// told is what the pod of a session was told last, and how often it was told.
+func (w *world) told(session string) (last wrapperclient.Usage, n int) {
 	p := w.pod(session)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -283,7 +284,7 @@ func TestAPodIsToldTheTokensOfItsSession(t *testing.T) {
 	w.operate()
 	uid := w.first(first)
 	w.spends(first, uid, 200, 300, 500)
-	w.eventually("the count", func() bool { last, _ := w.told(first); return last == 500 })
+	w.eventually("the count", func() bool { last, _ := w.told(first); return last.SessionTokens == 500 })
 	_, before := w.told(first)
 	time.Sleep(6 * time.Second)
 	if _, n := w.told(first); n != before {
@@ -291,9 +292,9 @@ func TestAPodIsToldTheTokensOfItsSession(t *testing.T) {
 	}
 	w.pod(first).crash()
 	w.eventually("the continuation", func() bool { s := w.session(first); return s.Run == 2 && s.Phase == v1alpha1.PhaseRunning })
-	w.eventually("the count of the run before", func() bool { last, _ := w.told(first); return last == 500 })
+	w.eventually("the count of the run before", func() bool { last, _ := w.told(first); return last.SessionTokens == 500 })
 	w.spends(first, uid, 100, 0, 100)
-	w.eventually("the sum", func() bool { last, _ := w.told(first); return last == 600 })
+	w.eventually("the sum", func() bool { last, _ := w.told(first); return last.SessionTokens == 600 })
 	if got := w.session(first); got.Phase != v1alpha1.PhaseRunning || w.tokenWarnings(first) != 0 {
 		t.Errorf("%+v, processed %v", got, w.done(first))
 	}

@@ -138,7 +138,9 @@ type SelfCompaction struct {
 
 // Nudge is a text typed into a session once all conditions it names hold. It is said once, and
 // again only after they stopped holding.
-// +kubebuilder:validation:XValidation:rule="has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime) || has(self.sessionTokenUsage)",message="a nudge needs a condition"
+// +kubebuilder:validation:XValidation:rule="has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime) || has(self.sessionTokenUsage) || has(self.authTokenUsage) || has(self.authMonthlyCost)",message="a nudge needs a condition"
+// +kubebuilder:validation:XValidation:rule="has(self.authTokenUsage) == has(self.window)",message="authTokenUsage and window need each other"
+// +kubebuilder:validation:XValidation:rule="!(has(self.authTokenUsage) && has(self.authMonthlyCost))",message="authTokenUsage is for a subscription and authMonthlyCost for an API key: set one"
 type Nudge struct {
 	// Name is in the history and the metrics.
 	// +kubebuilder:validation:MaxLength=63
@@ -169,6 +171,22 @@ type Nudge struct {
 	// +kubebuilder:validation:Minimum=1
 	// +optional
 	SessionTokenUsage int64 `json:"sessionTokenUsage,omitempty"`
+	// AuthTokenUsage holds while this percent of a window of the subscription is used, by all its
+	// Sessions. The AgentAuth needs monitorUsage.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	// +optional
+	AuthTokenUsage int32 `json:"authTokenUsage,omitempty"`
+	// Window is the one authTokenUsage is about.
+	// +kubebuilder:validation:Enum=fiveHour;sevenDay
+	// +optional
+	Window string `json:"window,omitempty"`
+	// AuthMonthlyCost holds while the API key has cost this many dollars in the calendar month, by all
+	// its Sessions. The AgentAuth needs monitorUsage.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:ExclusiveMinimum=true
+	// +optional
+	AuthMonthlyCost *float64 `json:"authMonthlyCost,omitempty"`
 }
 
 type AgentSpec struct {

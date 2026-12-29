@@ -46,7 +46,7 @@ func TestEveryConditionOfANudgeHasToHold(t *testing.T) {
 		{300_001, 0, 0, 5_000_000, []string{"spent", "both"}},
 	} {
 		due, _ := decide(configured, facts{c.tokens, time.Duration(c.minutes) * time.Minute,
-			time.Duration(c.waiting) * time.Minute, c.used}, nil)
+			time.Duration(c.waiting) * time.Minute, wrapperclient.Usage{SessionTokens: c.used}}, nil)
 		if got := names(due); !slices.Equal(got, c.want) {
 			t.Errorf("%d tokens, %d min, %d used: %q, want %q", c.tokens, c.minutes, c.used, got, c.want)
 		}
@@ -250,6 +250,42 @@ func TestEachLongToolCallIsNudgedOnce(t *testing.T) {
 	}
 	if turns := g.turns(); len(turns) != 1 {
 		t.Errorf("turns = %q", turns)
+	}
+}
+
+// A login nudge goes by its own window, ends with its figure and is then said again.
+func TestTheUsageOfTheLoginIsNudgedOncePerWindow(t *testing.T) {
+	list := []wrapperclient.Nudge{
+		{Name: "hours", AuthTokenUsage: 80, Window: wrapperclient.WindowFiveHour},
+		{Name: "week", AuthTokenUsage: 80, Window: wrapperclient.WindowSevenDay},
+		{Name: "bill", AuthMonthlyCost: 25.5},
+		{Name: "large", AuthTokenUsage: 80, Window: wrapperclient.WindowFiveHour, ContextLimit: 100},
+	}
+	said := map[string]bool{}
+	for i, c := range []struct {
+		tokens int
+		told   wrapperclient.Usage
+		want   []string
+	}{
+		{0, wrapperclient.Usage{}, nil},
+		{0, wrapperclient.Usage{FiveHourPercent: 79.9, SevenDayPercent: 79.9, MonthlyCostUSD: 25.4}, nil},
+		{0, wrapperclient.Usage{FiveHourPercent: 80}, []string{"hours"}},
+		{101, wrapperclient.Usage{FiveHourPercent: 95}, []string{"large"}},
+		{101, wrapperclient.Usage{SevenDayPercent: 80}, []string{"week"}}, // the five hours reset
+		{101, wrapperclient.Usage{FiveHourPercent: 81, SevenDayPercent: 90}, []string{"hours", "large"}},
+		{0, wrapperclient.Usage{MonthlyCostUSD: 25.5}, []string{"bill"}},
+		{0, wrapperclient.Usage{MonthlyCostUSD: 30}, nil},
+		{0, wrapperclient.Usage{}, nil}, // the next month
+		{0, wrapperclient.Usage{MonthlyCostUSD: 26}, []string{"bill"}},
+	} {
+		due, still := decide(list, facts{tokens: c.tokens, told: c.told}, said)
+		if got := names(due); !slices.Equal(got, c.want) {
+			t.Errorf("step %d: %q, want %q", i, got, c.want)
+		}
+		for _, n := range due {
+			still[n.Name] = true
+		}
+		said = still
 	}
 }
 

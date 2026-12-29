@@ -135,12 +135,23 @@ type Nudge struct {
 	InactivityTime    time.Duration `json:"inactivityTime,omitempty"`
 	ToolWaitTime      time.Duration `json:"toolWaitTime,omitempty"`
 	SessionTokenUsage int64         `json:"sessionTokenUsage,omitempty"`
+	AuthTokenUsage    int32         `json:"authTokenUsage,omitempty"`
+	Window            string        `json:"window,omitempty"`
+	AuthMonthlyCost   float64       `json:"authMonthlyCost,omitempty"`
 }
+
+// The windows a Nudge can name.
+const WindowFiveHour, WindowSevenDay = "fiveHour", "sevenDay"
 
 // Usage is what only the operator knows of the use of tokens, for the nudges.
 type Usage struct {
 	// SessionTokens is the count of tokenMax: over all runs since the last stop at a limit.
 	SessionTokens int64 `json:"session_tokens"`
+	// What all sessions of the login used: percent of the windows of a subscription, or dollars of
+	// an API key in this month. 0 is also an unknown figure.
+	FiveHourPercent float64 `json:"five_hour_percent"`
+	SevenDayPercent float64 `json:"seven_day_percent"`
+	MonthlyCostUSD  float64 `json:"monthly_cost_usd"`
 }
 
 // SelfClose is the end claude asked for.

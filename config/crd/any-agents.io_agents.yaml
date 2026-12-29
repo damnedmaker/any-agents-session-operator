@@ -1567,6 +1567,15 @@ spec:
                     <what to keep>". If mid-task and unsafe, say so and continue.'
                 items:
                   properties:
+                    authMonthlyCost:
+                      exclusiveMinimum: true
+                      minimum: 0
+                      type: number
+                    authTokenUsage:
+                      format: int32
+                      maximum: 100
+                      minimum: 1
+                      type: integer
                     contextLimit:
                       minimum: 1
                       type: integer
@@ -1597,6 +1606,11 @@ spec:
                       x-kubernetes-validations:
                       - message: must be above zero
                         rule: duration(self) > duration('0s')
+                    window:
+                      enum:
+                      - fiveHour
+                      - sevenDay
+                      type: string
                   required:
                   - name
                   - text
@@ -1604,7 +1618,13 @@ spec:
                   x-kubernetes-validations:
                   - message: a nudge needs a condition
                     rule: has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime)
-                      || has(self.sessionTokenUsage)
+                      || has(self.sessionTokenUsage) || has(self.authTokenUsage) ||
+                      has(self.authMonthlyCost)
+                  - message: authTokenUsage and window need each other
+                    rule: has(self.authTokenUsage) == has(self.window)
+                  - message: 'authTokenUsage is for a subscription and authMonthlyCost
+                      for an API key: set one'
+                    rule: '!(has(self.authTokenUsage) && has(self.authMonthlyCost))'
                 maxItems: 16
                 type: array
                 x-kubernetes-list-map-keys:

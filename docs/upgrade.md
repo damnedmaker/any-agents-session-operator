@@ -66,7 +66,9 @@ file, use it as it is. If you deleted it, either
   `rateLimit` and refuses a `Webhook` that uses `find`, with 503. A migration adds the table
   `webhook_hits`.
 - Before you go back to 0.23.0 or older, remove both: the old CRD drops `rateLimit` without a word,
-  and a `Webhook` with `find` stops taking events.
+  and a `Webhook` with `find` stops taking events. The old CRD also drops an Agent's `spec.nudges`,
+  `minimumContextUse` and `minimumContextUseRefusalNudge`, so after going back to 0.23.0 custom
+  nudges are lost and the old `selfCompaction` defaults apply unless the old fields are restored.
 
 ## From 0.22.0
 

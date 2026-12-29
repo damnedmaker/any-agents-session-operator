@@ -17,11 +17,17 @@ const maxPrompt = 256 << 10
 var (
 	ErrTooLarge = errors.New("the prompt is over 256 KiB")
 	ErrTemplate = errors.New("the template cannot be filled with this event")
+	// ErrNoMatch is what a function returns that finds nothing; Fill passes it on.
+	ErrNoMatch = errors.New("the event holds no match")
 )
 
-// Compile parses a template that may use json.
-func Compile(name, text string) (*template.Template, error) {
-	return template.New(name).Funcs(template.FuncMap{"json": toJSON}).Parse(text)
+// Compile parses a template that may use json and more.
+func Compile(name, text string, more ...template.FuncMap) (*template.Template, error) {
+	t := template.New(name).Funcs(template.FuncMap{"json": toJSON})
+	for _, funcs := range more {
+		t.Funcs(funcs)
+	}
+	return t.Parse(text)
 }
 
 func toJSON(v any) (string, error) {
@@ -34,12 +40,15 @@ func toJSON(v any) (string, error) {
 	return strings.TrimSuffix(b.String(), "\n"), nil
 }
 
-// Fill returns ErrTooLarge or ErrTemplate.
+// Fill returns ErrTooLarge, ErrNoMatch or ErrTemplate.
 func Fill(t *template.Template, data any) (string, error) {
 	var w capped
 	if err := t.Execute(&w, data); err != nil {
 		if errors.Is(err, ErrTooLarge) {
 			return "", ErrTooLarge
+		}
+		if errors.Is(err, ErrNoMatch) {
+			return "", ErrNoMatch
 		}
 		// The text of Go's error may quote the event.
 		return "", ErrTemplate

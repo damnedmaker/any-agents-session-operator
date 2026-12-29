@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"text/template"
 	tmpl "text/template/parse"
@@ -26,6 +27,7 @@ type Rules struct {
 	filter          cel.Program // nil: every event passes
 	start, followup *template.Template
 	session, id     *template.Template // nil: the Webhook has none
+	limitKey        *template.Template // nil: the limit, if any, is of all events
 }
 
 // Compile returns an error that names the field, for the status of the Webhook.
@@ -52,6 +54,11 @@ func Compile(s v1alpha1.WebhookSpec) (*Rules, error) {
 	if r.id, err = compileName("id", s.ID); err != nil {
 		return nil, fmt.Errorf("id: %w", err)
 	}
+	if s.RateLimit != nil {
+		if r.limitKey, err = compileName("rateLimit.key", s.RateLimit.Key); err != nil {
+			return nil, fmt.Errorf("rateLimit.key: %w", err)
+		}
+	}
 	return r, nil
 }
 
@@ -64,7 +71,7 @@ func compileName(field, text string) (*template.Template, error) {
 	if text == "" {
 		return nil, nil
 	}
-	t, err := prompt.Compile(field, text)
+	t, err := prompt.Compile(field, text, template.FuncMap{"find": find})
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +79,23 @@ func compileName(field, text string) (*template.Template, error) {
 		requireValues(d.Root)
 	}
 	return t.Funcs(template.FuncMap{"index": strictIndex, "_value": value}).Option("missingkey=error"), nil
+}
+
+// find is the first match of pattern in text, its first group if it has one, and
+// prompt.ErrNoMatch when there is none. The sender writes text; RE2 takes linear time over it.
+func find(pattern, text string) (string, error) {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return "", err
+	}
+	m := re.FindStringSubmatch(text)
+	if len(m) > 1 {
+		m = m[1:]
+	}
+	if len(m) == 0 || m[0] == "" {
+		return "", prompt.ErrNoMatch
+	}
+	return m[0], nil
 }
 
 // requireValues ends every pipeline that inserts into the result with _value.
@@ -201,9 +225,10 @@ func templateData(body any, header map[string]string) map[string]any {
 	return data
 }
 
-// Names fills session and id, each empty when the Webhook has none, or returns errNoName. A null
-// field counts as a missing one only after Prompts, which drops the nulls.
-func (r *Rules) Names(body any, header map[string]string) (name, id string, err error) {
+// Names fills session, id and the key of the rate limit, each empty when the Webhook has none,
+// or returns errNoName, or prompt.ErrNoMatch when find found nothing. A null field counts as a
+// missing one only after Prompts, which drops the nulls.
+func (r *Rules) Names(body any, header map[string]string) (name, id, key string, err error) {
 	data := templateData(body, header)
 	fill := func(t *template.Template, valid func(string) bool) string {
 		if t == nil {
@@ -211,7 +236,10 @@ func (r *Rules) Names(body any, header map[string]string) (name, id string, err 
 		}
 		out, fillErr := prompt.Fill(t, data)
 		out = strings.TrimSpace(out)
-		if fillErr != nil || !valid(out) {
+		switch {
+		case errors.Is(fillErr, prompt.ErrNoMatch):
+			err = prompt.ErrNoMatch
+		case (fillErr != nil || !valid(out)) && err == nil:
 			err = errNoName
 		}
 		return out
@@ -219,10 +247,11 @@ func (r *Rules) Names(body any, header map[string]string) (name, id string, err 
 	name = fill(r.session, func(s string) bool { return len(validation.IsDNS1123Subdomain(s)) == 0 })
 	// The operator's own ids begin with "aaso:".
 	id = fill(r.id, func(s string) bool { return session.ValidRef(s) && !strings.HasPrefix(s, "aaso:") })
+	key = fill(r.limitKey, func(s string) bool { return s != "" })
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return name, id, nil
+	return name, id, key, nil
 }
 
 // dropNulls removes the null fields in place: a copy of a large body costs too much memory.

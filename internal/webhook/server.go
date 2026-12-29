@@ -197,9 +197,26 @@ func (h *Hooks) take(ctx context.Context, hook *v1alpha1.Webhook, rules *Rules, 
 		return entryID, "", err
 	}
 	start, followup, startErr, followupErr := rules.Prompts(body, header)
-	name, dedupID, err := rules.Names(body, header)
+	name, dedupID, key, err := rules.Names(body, header)
+	if errors.Is(err, prompt.ErrNoMatch) {
+		entryID, err := logged(queue.OutcomeFiltered, "a name template found no match")
+		return entryID, "", err
+	}
 	if err != nil {
 		return "", "", err
+	}
+	if limit := hook.Spec.RateLimit; limit != nil {
+		taken, err := h.Queue.TakeHit(ctx, hook.Namespace, hook.Name, key, dedupID, limit.PerHour)
+		if err != nil {
+			return "", "", err
+		}
+		if !taken {
+			// The key is text of the sender: it is not quoted.
+			slog.Warn("webhook: event dropped, over the rate limit",
+				"namespace", hook.Namespace, "webhook", hook.Name, "perHour", limit.PerHour)
+			entryID, err := logged(queue.OutcomeFailed, "rate_limited")
+			return entryID, "", err
+		}
 	}
 	if hook.Spec.Session != "" {
 		// followup is the followupPrompt, else the startPrompt.

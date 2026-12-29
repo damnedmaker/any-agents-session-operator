@@ -158,7 +158,8 @@ func nudges(list []v1alpha1.Nudge) string {
 	out := make([]wrapperclient.Nudge, len(list))
 	for i, n := range list {
 		out[i] = wrapperclient.Nudge{Name: n.Name, Text: n.Text, ContextLimit: n.ContextLimit,
-			InactivityTime: ptr.Deref(n.InactivityTime, metav1.Duration{}).Duration}
+			InactivityTime: ptr.Deref(n.InactivityTime, metav1.Duration{}).Duration,
+			ToolWaitTime:   ptr.Deref(n.ToolWaitTime, metav1.Duration{}).Duration}
 	}
 	b, _ := json.Marshal(out)
 	return string(b)

@@ -118,6 +118,8 @@ type turn struct {
 	local    *time.Timer // ends a command that claude handles without a Stop
 	ended    bool
 	joined   bool // a message other than a nudge was typed into the running turn and read
+	// calls are the open tool calls of the main agent, by id: when each began.
+	calls map[string]time.Time
 }
 
 type message struct {
@@ -944,6 +946,15 @@ func (s *Session) recordLocked(ev transcript.Event) {
 		}
 	}
 	switch ev.Kind {
+	case transcript.ToolUse:
+		// Not covers: the call that makes claude start a turn itself is older than the turn.
+		if s.cur != nil && (ev.Time.IsZero() || ev.Time.After(s.idleSince)) {
+			began := ev.Time
+			if began.IsZero() {
+				began = time.Now()
+			}
+			s.cur.calls[ev.ToolID] = began
+		}
 	case transcript.UserPrompt:
 		if ev.TurnMarker != "" {
 			s.markedLocked(ev.TurnMarker)
@@ -959,6 +970,9 @@ func (s *Session) recordLocked(ev transcript.Event) {
 		}
 	case transcript.ToolResult:
 		s.dialogOpen = false
+		if s.cur != nil {
+			delete(s.cur.calls, ev.ToolID)
+		}
 	}
 	s.logLocked(ev)
 	if ev.Kind == transcript.UserPrompt {
@@ -1269,13 +1283,21 @@ func (s *Session) ContextTokens() int {
 
 // NudgeState is what a nudge goes by; tokens is 0 while the context is unknown. ok is false
 // while nothing may be typed: a dialog, an unread message, a self-command or a command in the turn.
-func (s *Session) NudgeState() (tokens, compactions int, running, ok bool) {
+// calling is when the oldest tool call of the main agent that is still open began, zero without one.
+func (s *Session) NudgeState() (tokens, compactions int, running bool, calling time.Time, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	up := s.state == StateReady && s.cur == nil || s.state == StateBusy && s.cur != nil
 	ok = up && !s.dialogOpen && len(s.queued) == 0 && !s.self.owed && s.self.typing == nil &&
 		(s.cur == nil || s.cur.command == "" && s.cur.shell == "")
-	return s.context, s.compactions, s.cur != nil, ok
+	if s.cur != nil {
+		for _, began := range s.cur.calls {
+			if calling.IsZero() || began.Before(calling) {
+				calling = began
+			}
+		}
+	}
+	return s.context, s.compactions, s.cur != nil, calling, ok
 }
 
 func (t *turn) commandText() string {
@@ -1287,7 +1309,8 @@ func (t *turn) commandText() string {
 
 // startTurnLocked makes a new turn for text the running one.
 func (s *Session) startTurnLocked(text string) *turn {
-	t := &turn{id: newID("turn"), text: text, typed: pty.Squash(text), started: time.Now()}
+	t := &turn{id: newID("turn"), text: text, typed: pty.Squash(text), started: time.Now(),
+		calls: map[string]time.Time{}}
 	s.cur = t
 	s.state = StateBusy
 	if max := s.cfg.Timings.TurnMax; max > 0 {

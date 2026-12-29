@@ -14,6 +14,7 @@ var configured = []wrapperclient.Nudge{
 	{Name: "idle", Text: "rest", ContextLimit: 200_000, InactivityTime: 15 * time.Minute},
 	{Name: "size", Text: "big", ContextLimit: 400_000},
 	{Name: "away", Text: "away", InactivityTime: time.Hour},
+	{Name: "wait", Text: "slow", ContextLimit: 100, ToolWaitTime: 10 * time.Minute},
 }
 
 func names(due []wrapperclient.Nudge) (out []string) {
@@ -25,17 +26,21 @@ func names(due []wrapperclient.Nudge) (out []string) {
 
 func TestEveryConditionOfANudgeHasToHold(t *testing.T) {
 	for _, c := range []struct {
-		tokens, minutes int
-		want            []string
+		tokens, minutes, waiting int
+		want                     []string
 	}{
-		{200_000, 15, nil},
-		{200_001, 14, nil},
-		{200_001, 15, []string{"idle"}},
-		{400_001, 0, []string{"size"}},
-		{0, 60, []string{"away"}},
-		{400_001, 60, []string{"idle", "size", "away"}},
+		{200_000, 15, 0, nil},
+		{200_001, 14, 0, nil},
+		{200_001, 15, 0, []string{"idle"}},
+		{400_001, 0, 0, []string{"size"}},
+		{0, 60, 0, []string{"away"}},
+		{400_001, 60, 0, []string{"idle", "size", "away"}},
+		{101, 0, 10, []string{"wait"}},
+		{101, 0, 9, nil},
+		{100, 0, 10, nil},
 	} {
-		due, _ := decide(configured, facts{c.tokens, time.Duration(c.minutes) * time.Minute}, nil)
+		due, _ := decide(configured, facts{c.tokens, time.Duration(c.minutes) * time.Minute,
+			time.Duration(c.waiting) * time.Minute}, nil)
 		if got := names(due); !slices.Equal(got, c.want) {
 			t.Errorf("%d tokens, %d min: %q, want %q", c.tokens, c.minutes, got, c.want)
 		}
@@ -217,5 +222,27 @@ func TestWorkBetweenTwoChecksMakesANudgeDueAgain(t *testing.T) {
 	time.Sleep(2500 * time.Millisecond)
 	if n := ev.count("session.nudged"); n != 2 {
 		t.Errorf("%d nudges", n)
+	}
+}
+
+// Each long foreground call of the main agent is said once, also the second of two in a row that
+// no check saw ending; a background call returns at once and never counts.
+func TestEachLongToolCallIsNudgedOnce(t *testing.T) {
+	g := newRig(t, scripted(t, turnOf("^go",
+		map[string]any{"tool": "Bash", "background": 60},
+		map[string]any{"tool": "Bash", "sleep": 2.5, "result": "ok"},
+		map[string]any{"tool": "Agent", "sleep": 2.5, "result": "ok"},
+		map[string]any{"text": "worked"}, map[string]any{"sleep": 1.5})),
+		withNudges(wrapperclient.Nudge{Name: "wait", Text: "Slow.", ToolWaitTime: time.Millisecond}),
+		func(c *Config) { c.NudgeEvery = time.Second })
+	ev := g.events("")
+	g.start("go")
+	worked := ev.wait(t, "worked", textIs("worked"))
+	ev.wait(t, "completed", completes(worked.Data["turn_id"]))
+	if n := ev.count("session.nudged"); n != 2 {
+		t.Errorf("%d nudges", n)
+	}
+	if turns := g.turns(); len(turns) != 1 {
+		t.Errorf("turns = %q", turns)
 	}
 }

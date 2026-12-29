@@ -363,6 +363,7 @@ spec:
 |---|---|
 | `contextLimit` | while the context is above this many tokens |
 | `inactivityTime` | once the agent did no work for this long (a duration such as `15m`); background tasks and subagents do not count as work |
+| `toolWaitTime` | while one foreground tool call of the main agent has run this long, waiting for a foreground subagent or a permission included; background calls return at once and the calls of subagents do not count. Claude reads the text when the call returns, which is never interrupted |
 
 - **`name`** is unique in the list and is in the history and the metrics. **`text`** is typed
   exactly as written and cannot start with `/` or `!`. A list has at most 16 nudges.
@@ -372,7 +373,8 @@ spec:
 - **One check a minute,** also during a turn. None while a message is being typed or waits, a
   self-command waits, a question is open or the session is ending. Several nudges due at once are
   one message.
-- **Said once.** A nudge is said again only after its conditions stopped holding; a compaction
+- **Said once.** A nudge is said again only after its conditions stopped holding, for
+  `toolWaitTime` also once the call it was said in is over; a compaction
   starts those with a `contextLimit` anew. The wrapper keeps this in the pod, so a new pod may say
   it once more.
 - **Nothing more is typed** after a compaction when the nudge alone started the turn and the agent

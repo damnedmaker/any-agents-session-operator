@@ -141,11 +141,11 @@ With `WRAPPER_SELF_COMPACT_MIN` above 0, `self_command` refuses `/compact` while
 the main agent is known and below that many tokens; the tool error is
 `WRAPPER_SELF_COMPACT_REFUSAL`.
 
-`WRAPPER_NUDGES` is the list of [nudges](agents.md#nudges) as JSON: `name`, `text`, `contextLimit`
-and `inactivityTime` (in nanoseconds). With it set, the wrapper checks every minute, types the
-texts of the due nudges as one message with the id `aaso:nudge:<random>` and the source `nudge`,
-and publishes one `session.nudged` for each. `idle_ms` of `/v1/state` goes on over a nudge, its
-answer and its `/compact`, unless the agent did other work in between.
+`WRAPPER_NUDGES` is the list of [nudges](agents.md#nudges) as JSON: `name`, `text`, `contextLimit`,
+`inactivityTime` and `toolWaitTime` (both in nanoseconds). With it set, the wrapper checks every
+minute, types the texts of the due nudges as one message with the id `aaso:nudge:<random>` and the
+source `nudge`, and publishes one `session.nudged` for each. `idle_ms` of `/v1/state` goes on over a
+nudge, its answer and its `/compact`, unless the agent did other work in between.
 
 ## Chat tools
 

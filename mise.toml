@@ -127,7 +127,7 @@ description = "Run the load check (data-load) on one API copy"
 run = "test/demand/run.sh load"
 
 [tasks."docs:pictures"]
-description = "Terminal pictures and their text (dist/pictures) from a kind cluster of their own; needs CLUSTER_KUBECONFIG"
+description = "Terminal pictures and their text (dist/pictures) from a kind cluster of their own, then the case untrusted; needs CLUSTER_KUBECONFIG"
 run = '''
 export CLUSTER_NAME=aaso-pictures
 # gVisor needs user namespaces, which the Ubuntu of the CI runner refuses; the gvisor job does
@@ -135,7 +135,8 @@ export CLUSTER_NAME=aaso-pictures
 [ -z "${CI:-}" ] || sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 WORKERS=1 REPLICAS=1 test/cluster/up.sh up
 trap 'test/cluster/up.sh down' EXIT
-scripts/pictures.sh
+# The one cluster CI makes for a pull request, so the case of examples/untrusted.yaml runs here.
+scripts/pictures.sh && test/cluster/up.sh run untrusted
 '''
 
 [tasks."cluster:up"]

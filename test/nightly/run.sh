@@ -63,8 +63,8 @@ up=$root/test/cluster/up.sh
 KC=${CLUSTER_KUBECONFIG:?the absolute path of a kubeconfig of this run}
 export CLUSTER_KUBECONFIG=$KC CLUSTER_NAME=${CLUSTER_NAME:-aaso-nightly} NAMESPACE=${NAMESPACE:-sessions}
 export OPERATOR_NAMESPACE=${OPERATOR_NAMESPACE:-any-agents-session-operator} RELEASE=${RELEASE:-aaso}
-REPOSITORY=${REPOSITORY:-https://github.com/szymonrychu/any-agents-session-operator}
-CHART=${CHART:-oci://ghcr.io/szymonrychu/charts/any-agents-session-operator} # that of up.sh
+REPOSITORY=${REPOSITORY:-https://github.com/damnedmaker/any-agents-session-operator}
+CHART=${CHART:-oci://ghcr.io/damnedmaker/charts/any-agents-session-operator} # that of up.sh
 STOP=$((${NIGHTLY_LIMIT:-6600} - ${NIGHTLY_CLEANUP:-240})) # no step runs past this
 GRACE=${NIGHTLY_GRACE:-60}                                  # from TERM to KILL, for a case's restore
 work=$(mktemp -d)

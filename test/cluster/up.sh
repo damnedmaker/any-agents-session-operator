@@ -30,7 +30,7 @@ NODE_IMAGE=kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e
 CILIUM=1.20.6
 POSTGRES=docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 S3=docker.io/versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
-PUBLISHED=ghcr.io/szymonrychu
+PUBLISHED=ghcr.io/damnedmaker
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 volume=$CLUSTER_NAME-shared

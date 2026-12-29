@@ -41,5 +41,5 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.24.0
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.24.1
   egressRefs: [history]

@@ -8,7 +8,7 @@ your version and every one above it. A version without a section has no notes of
 version of the release there:
 
 ```yaml
-    chart: oci://ghcr.io/szymonrychu/charts/any-agents-session-operator
+    chart: oci://ghcr.io/damnedmaker/charts/any-agents-session-operator
     version: "X.Y.Z"    # the new release
 ```
 
@@ -36,6 +36,13 @@ file, use it as it is. If you deleted it, either
     secretFrom: {name: aaso-any-agents-session-operator-mcp-key, value: key}
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
+
+## From 0.24.0
+
+The project moved to the GitHub organization `damnedmaker`: from 0.24.1 the images and the chart are
+published to `ghcr.io/damnedmaker`, and nothing new appears under the old owner. Install the chart
+from `oci://ghcr.io/damnedmaker/charts/any-agents-session-operator`, and change `image.repository`
+in your values and `spec.harness.image` of every `Agent`.
 
 ## From 0.23.0
 

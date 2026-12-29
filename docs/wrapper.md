@@ -1,8 +1,26 @@
-# Wrapper
+# Wrapper: how the operator talks to a running agent
 
 One process per pod. It drives interactive Claude Code in a PTY and serves it over HTTP on
 `WRAPPER_LISTEN`. Reach it only over a trusted network: in a session pod the network rule of the
 pod admits the operator only.
+
+This is the interface between the operator and its own wrapper image. It makes no promise to
+other agents or other callers: it may change in any release, and another program that serves it
+is not supported. For other agents there is only [a plan](other-agents.md).
+
+## Calls of the operator
+
+| When | Calls |
+|---|---|
+| the pod has an address | `GET /readyz` |
+| then, once claude is not booted yet | `GET /v1/state`; for a later run with a saved transcript `PUT /v1/transcript`; `POST /v1/start` |
+| a message waits, and for a warning near the run time or token limit | `POST /v1/messages` |
+| while the run lasts | `GET /v1/events`, `GET /v1/state`, `GET /v1/transcript`, `GET /v1/subagents`; `GET /v1/messages/{id}` for a message not yet confirmed |
+| the run has been idle long enough, or the agent asked to end | `GET /v1/state`, `POST /v1/close` |
+| a caller of the operator API interrupts, or reads the live events | `POST /v1/interrupt`; `GET /v1/state`, `GET /v1/events` |
+| the last events of an ended run are archived | `POST /v1/saved` |
+
+## Password per run
 
 With `WRAPPER_PASSWORD_SHA256`, the SHA-256 in hex of a password, every request under `/v1/` needs
 `Authorization: Bearer <password>`, else it gets 401 `unauthorized`; `/healthz` and `/readyz` need
@@ -11,6 +29,13 @@ password of its own per run, derived from `mcpGatewayKey` and stored nowhere. Th
 the hash, as it can read all of its pod, but not get the password from it. This holds against
 callers of the port, the agent among them, not against code that can read the memory of the
 wrapper, which has the same user as the agent: that could learn the password of its own run only.
+
+A run id is `<uid of the Session>/<run number>`. The password is the HMAC-SHA256 of
+`aaso-wrapper-password`, a zero byte and the run id under `mcpGatewayKey`, in unpadded URL-safe
+base64. Every operator process derives it again when it calls, and sends the run id as
+`X-Aaso-Run`.
+
+## Requests
 
 | Request | Does |
 |---|---|

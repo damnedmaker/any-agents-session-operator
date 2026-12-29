@@ -4,6 +4,7 @@ package wrapper
 
 import (
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
@@ -20,13 +21,16 @@ type facts struct {
 	idle   time.Duration // since the agent did work; 0 while it does
 	// toolWait is how long the oldest open tool call of the main agent has run; 0 without one.
 	toolWait time.Duration
+	// sessionTokens is what the Session used, as the operator told last; 0 while unknown.
+	sessionTokens int64
 }
 
 // holds reports whether every condition n names holds.
 func holds(n wrapperclient.Nudge, f facts) bool {
 	return (n.ContextLimit == 0 || f.tokens > n.ContextLimit) &&
 		(n.InactivityTime == 0 || f.idle >= n.InactivityTime) &&
-		(n.ToolWaitTime == 0 || f.toolWait >= n.ToolWaitTime)
+		(n.ToolWaitTime == 0 || f.toolWait >= n.ToolWaitTime) &&
+		(n.SessionTokenUsage == 0 || f.sessionTokens >= n.SessionTokenUsage)
 }
 
 // decide returns the nudges that are due, and which of those said before still hold: the others
@@ -69,6 +73,18 @@ func (r *Runtime) nudges(stop <-chan struct{}) {
 	}
 }
 
+// postUsage takes the figures of the operator. It is no activity.
+func (r *Runtime) postUsage(w http.ResponseWriter, req *http.Request) {
+	var told wrapperclient.Usage
+	if !decode(w, req, &told) {
+		return
+	}
+	r.mu.Lock()
+	r.told = told
+	r.mu.Unlock()
+	reply(w, http.StatusOK, map[string]string{})
+}
+
 // nudge types the nudges that are due, if any, as one message. A queued message goes first; a
 // nudge that could not be typed is not spent.
 func (r *Runtime) nudge(state *nudgeState) {
@@ -79,7 +95,7 @@ func (r *Runtime) nudge(state *nudgeState) {
 		r.mu.Unlock()
 		return
 	}
-	sess, rested, nudgeTurn := r.sess, r.rested, r.nudgeTurn
+	sess, rested, nudgeTurn, told := r.sess, r.rested, r.nudgeTurn, r.told
 	r.mu.Unlock()
 	tokens, compactions, running, calling, ok := sess.NudgeState()
 	if compactions != state.compactions {
@@ -112,7 +128,7 @@ func (r *Runtime) nudge(state *nudgeState) {
 	if !calling.IsZero() {
 		toolWait = time.Since(calling)
 	}
-	due, still := decide(r.cfg.Nudges, facts{tokens, idle, toolWait}, state.said)
+	due, still := decide(r.cfg.Nudges, facts{tokens, idle, toolWait, told.SessionTokens}, state.said)
 	state.said = still
 	if len(due) == 0 {
 		return

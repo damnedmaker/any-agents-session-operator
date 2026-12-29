@@ -108,8 +108,9 @@ type Runtime struct {
 	// nudgeTurn says the same of the running turn for the nudges, whatever runs in the
 	// background: rested does not move at its end.
 	nudgeTurn bool
-	rested    time.Time // the end of the last work, for the nudges
-	uploaded  string    // session id of the uploaded transcript
+	rested    time.Time           // the end of the last work, for the nudges
+	told      wrapperclient.Usage // by the operator, for the nudges; 0 until then
+	uploaded  string              // session id of the uploaded transcript
 	stopBoot  context.CancelFunc
 	messages  map[string]*message
 	ended     map[string]ending // turns that are over, by id

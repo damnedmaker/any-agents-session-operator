@@ -411,6 +411,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.nudges[].contextLimit` | integer |  |  | ContextLimit holds while the context of the main agent is above this many tokens. |
 | `spec.nudges[].inactivityTime` | string |  |  | InactivityTime holds once the agent did no work for this long. Kubernetes `meta/v1 Duration`. |
 | `spec.nudges[].name` | string | yes |  | Name is in the history and the metrics. |
+| `spec.nudges[].sessionTokenUsage` | integer (int64) |  |  | SessionTokenUsage holds once the Session used this many tokens, counted as for tokenMax. |
 | `spec.nudges[].text` | string | yes |  | Text is typed exactly as written. It cannot start like a slash or a shell command. |
 | `spec.nudges[].toolWaitTime` | string |  |  | ToolWaitTime holds while one foreground tool call of the main agent has run this long. Kubernetes `meta/v1 Duration`. |
 | `spec.priorityClassName` | string |  |  |  |

@@ -2,8 +2,11 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"slices"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -66,7 +69,8 @@ func (f *follower) warn(ctx context.Context, to wrapperclient.Target, within tim
 }
 
 // watchTokenMax does with tokenMax what watchRunMax does with runMax. What a run used is what
-// the database has counted of its events, so an operator that takes over goes on with it.
+// the database has counted of its events, so an operator that takes over goes on with it. The pod
+// is told the same count while a nudge of the Agent goes by it.
 func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target) {
 	failed := func(what string, err error) {
 		slog.Warn(what, "namespace", ref.Namespace, "session", ref.Name, "run", ref.Run, "err", err)
@@ -75,6 +79,8 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 		wait   time.Duration
 		warned int64 // the limit the agent knows of
 		try    int
+		told   int64 // what the pod knows
+		old    bool  // a wrapper from before the upgrade: it takes no count
 	)
 	for {
 		select {
@@ -91,15 +97,35 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 			return
 		}
 		limit := agent.Spec.TokenMax
-		if limit <= 0 {
+		tell := !old && slices.ContainsFunc(agent.Spec.Nudges, func(n v1alpha1.Nudge) bool { return n.SessionTokenUsage > 0 })
+		if limit <= 0 && !tell {
 			wait = idleLook
 			continue
 		}
 		wait = 5 * time.Second // the count is written about that often
 		used, err := f.Queue.TokensUsed(ctx, string(ref.UID), ref.Run)
-		switch {
-		case err != nil:
+		if err != nil {
 			failed("reading the tokens of a run failed", err)
+			continue
+		}
+		// Before the limits: a warning may take long, and a run at tokenMax still tells its pod.
+		if tell && used != told {
+			// Short: the look at the limit waits for it.
+			call, cancel := context.WithTimeout(ctx, wait)
+			err := f.Wrapper.Usage(call, to, wrapperclient.Usage{SessionTokens: used})
+			cancel()
+			var refused *wrapperclient.Error
+			switch {
+			case err == nil:
+				told = used
+			case errors.As(err, &refused) && refused.Status == http.StatusNotFound:
+				old = true // its nudges do not ask for the count
+			default:
+				failed("telling the pod its tokens failed", err)
+			}
+		}
+		switch {
+		case limit <= 0:
 		case used >= limit:
 			err := f.stopAtLimit(ctx, ref, controller.StoppedByTokens,
 				fmt.Sprintf("stopped after %d tokens, tokenMax of the Agent is %d", used, limit))

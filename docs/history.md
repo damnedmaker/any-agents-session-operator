@@ -22,7 +22,7 @@ What this looks like, from a test cluster with invented objects (pool `release-n
 ```text
 $ kubectl -n sessions get sessions
 NAME                       PHASE     RUN   POOL            AGE
-release-notes-3lcoouoaj7   Running   1     release-notes   12s
+release-notes-f4sqa7epsi   Running   1     release-notes   10s
 ```
 
 One of them described:
@@ -30,33 +30,34 @@ One of them described:
 ![Terminal: kubectl describe of the Session shows its Agent, pool and prompt in the spec, and in the status the Job, pod IP, run 1 and phase Running](images/session.svg)
 
 ```text
-$ kubectl -n sessions describe session release-notes-3lcoouoaj7
-Name:         release-notes-3lcoouoaj7
+$ kubectl -n sessions describe session release-notes-f4sqa7epsi
+Name:         release-notes-f4sqa7epsi
 Namespace:    sessions
 Labels:       <none>
 Annotations:  <none>
 API Version:  any-agents.io/v1alpha1
 Kind:         Session
 Metadata:
-  Creation Timestamp:  2026-12-27T06:35:52Z
+  Creation Timestamp:  2026-12-29T05:38:21Z
   Finalizers:
     any-agents.io/slot
     any-agents.io/cleanup
   Generation:        1
-  Resource Version:  1768
-  UID:               aa412b65-ad53-4437-98b7-40567d2c45d3
+  Resource Version:  2026
+  UID:               b65eb67d-3796-4749-9460-6c713e0ca676
 Spec:
   Agent Ref:  release-notes
   Pool Ref:   release-notes
   Prompt:     notes Write the release notes for 1.4.0.
 Status:
-  Claude Session ID:    be1676aa-ecb3-4243-8e89-e155c58a7823
-  Job Name:             release-notes-3lcoouoaj7-aa412b65-1
-  Last Activity:        2026-12-27T06:36:02Z
+  Claude Session ID:    b5d73685-0614-4574-bef0-ce256d10cb3b
+  Job Name:             release-notes-f4sqa7epsi-b65eb67d-1
+  Last Activity:        2026-12-29T05:38:30Z
   Observed Generation:  1
   Phase:                Running
-  Pod IP:               10.210.1.75
+  Pod IP:               10.210.1.6
   Run:                  1
+  Running Since:        2026-12-29T05:38:29Z
 Events:                 <none>
 ```
 
@@ -66,17 +67,17 @@ The same Session from the API, with the token of its pool:
 
 ```text
 $ curl -fsS -H "Authorization: Bearer $token" \
-  "$api/sessions/sessions/release-notes-3lcoouoaj7" | jq .
+  "$api/sessions/sessions/release-notes-f4sqa7epsi" | jq .
 {
   "namespace": "sessions",
-  "name": "release-notes-3lcoouoaj7",
-  "uid": "aa412b65-ad53-4437-98b7-40567d2c45d3",
+  "name": "release-notes-f4sqa7epsi",
+  "uid": "b65eb67d-3796-4749-9460-6c713e0ca676",
   "agent": "release-notes",
   "pool": "release-notes",
   "phase": "Running",
   "run": 1,
   "unread": 0,
-  "lastActivity": "2026-12-27T06:36:02Z"
+  "lastActivity": "2026-12-29T05:38:30Z"
 }
 ```
 
@@ -89,24 +90,24 @@ $ curl -fsS -H "Authorization: Bearer $admin" "$api/history?namespace=sessions" 
 {
   "runs": [
     {
-      "uid": "aa412b65-ad53-4437-98b7-40567d2c45d3",
+      "uid": "b65eb67d-3796-4749-9460-6c713e0ca676",
       "namespace": "sessions",
-      "session": "release-notes-3lcoouoaj7",
+      "session": "release-notes-f4sqa7epsi",
       "run": 1,
       "agent": "release-notes",
       "pool": "release-notes",
       "labels": {},
       "prompt": "notes Write the release notes for 1.4.0.",
       "reason": "stopped",
-      "startedAt": "2026-12-27T06:35:52.328404Z",
-      "endedAt": "2026-12-27T06:36:08.939183Z",
-      "eraseAt": "2026-12-30T06:36:08.939183Z",
+      "startedAt": "2026-12-29T05:38:21.228778Z",
+      "endedAt": "2026-12-29T05:38:34.498212Z",
+      "eraseAt": "2027-01-01T05:38:34.498212Z",
       "trigger": {
         "kind": "api",
         "name": "",
         "id": "example-1",
         "from": "",
-        "at": "2026-12-27T06:35:52.318603622Z"
+        "at": "2026-12-29T05:38:21.214295605Z"
       },
       "message": "stopped"
     }

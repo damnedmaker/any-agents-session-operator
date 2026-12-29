@@ -223,8 +223,13 @@ YAML
     turn 1
   }
   processed_or_gone() { gone "$session" || has ".type == \"turn.completed\" and (.text | contains(\"$1\"))"; } # message
-  race_worker() { # number delay
-    local i id at='' sent code header body r
+  race_calibrate() { # number: how long after its turn one Session ends, into the file of delays
+    race_session "cal-$1"
+    wait_for 120 "end of the calibration Session $1" gone "$session"
+    past_events "pool=$pool" "$uid" | turn_to_end >>"$tmp/$case.delays" || fail 'a calibration Session has no idle end in the history'
+  }
+  race_worker() { # number latest-delay
+    local i id at='' sent code header body r d
     session=
     for ((i = 1; i <= RACE_MESSAGES; i++)); do
       id="m-$1-$i."
@@ -236,13 +241,15 @@ YAML
       header=$(auth)
       body=$(jq -nc --arg id "$run-$id" --arg ns "$NAMESPACE" --arg s "$session" --arg t "triggers say $id" \
         '{id: $id, namespace: $ns, session: $s, text: $t}')
-      # At the end of the Session, somewhere in the second around it. RANDOM is read here: a
-      # command substitution would give the same number every time.
+      # At the end of the Session. It comes between the idleTimeout and about a second later, by
+      # when the operator last looked, so the aim is anywhere from there to the latest end seen,
+      # with a margin. RANDOM is read here: a command substitution gives the same number every time.
+      d=$(jq -n --argjson hi "$2" --argjson r $((RANDOM % 1000)) '5 + ($hi - 5) * $r / 1000')
       r=$((RANDOM % 900))
-      sleep "$(jq -n --argjson t "$at" --argjson d "$2" --argjson r "$r" '[$t + $d + ($r - 450) / 1000 - now, 0] | max')"
+      sleep "$(jq -n --argjson t "$at" --argjson d "$d" --argjson r "$r" '[$t + $d + ($r - 450) / 1000 - now, 0] | max')"
       sent=$(jq -n now)
       code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H @<(printf '%s\n' "$header") "$API/messages" -d "$body") || code=000
-      jq -nc --arg i "$id" --arg c "$code" --argjson off "$(jq -n "$sent - $at - $2")" '{id: $i, code: $c, off: $off}' >>"$tmp/$case.sent"
+      jq -nc --arg i "$id" --arg c "$code" --argjson off "$(jq -n "$sent - $at - $d")" '{id: $i, code: $c, off: $off}' >>"$tmp/$case.sent"
       # Refused: that Session is over, the next message aims at the end of another.
       if [[ $code == 202 ]]; then wait_for 120 "turn for $id" processed_or_gone "$id"; else session=; fi
     done
@@ -251,10 +258,15 @@ YAML
     local delay w pids=() p s u inside codes bad events
     own_agent race aaso-test <<<'idleTimeout: 5s'
     k patch sessionpool "$pool" --type=merge -p "{\"spec\":{\"maxSessions\":$RACE_WORKERS}}" >&2 || fail 'the pool was not changed'
-    race_session first
-    wait_for 120 'end of the first Session' gone "$session"
-    delay=$(past_events "pool=$pool" "$uid" | turn_to_end) || fail 'the first Session has no idle end in the history'
-    echo "$case: a Session ends ${delay}s after its turn" >&2
+    # As many at once as later race, so the delays are those under this load.
+    for ((w = 1; w <= RACE_WORKERS; w++)); do
+      race_calibrate "$w" &
+      pids+=($!)
+    done
+    for p in "${pids[@]}"; do wait "$p" || exit 1; done
+    delay=$(jq -s 'max' "$tmp/$case.delays")
+    echo "$case: a Session ends $(jq -rs '"\(min) to \(max)"' "$tmp/$case.delays")s after its turn" >&2
+    pids=()
     for ((w = 1; w <= RACE_WORKERS; w++)); do
       race_worker "$w" "$delay" &
       pids+=($!)
@@ -263,14 +275,16 @@ YAML
     check 'not every message was sent' test "$(wc -l <"$tmp/$case.sent")" -eq $((RACE_WORKERS * RACE_MESSAGES))
     inside=$(jq -s '[.[] | select(.off >= -0.5 and .off <= 0.5)] | length' "$tmp/$case.sent")
     codes=$(jq -rs 'group_by(.code) | map("\(.[0].code): \(length)") | join(", ")' "$tmp/$case.sent")
-    echo "$case: $inside messages in the second around the end; answers $codes" >&2
-    check "only $inside messages were in the second around the end: the test missed it" test "$inside" -ge 100
+    echo "$case: $inside messages within half a second of their aim; answers $codes" >&2
+    check "only $inside messages were within half a second of their aim: the test missed it" test "$inside" -ge 100
     check "not both sides of the end were hit, or another answer: $codes" jq -se 'map(.code) | unique == ["202", "404"]' "$tmp/$case.sent"
     while read -r s u; do
       wait_for 200 "end of $s" gone "$s"
       events=$(past_events "pool=$pool" "$u") || fail "no history of $s"
       jq -c 'select(.type == "user.message" and .source == "user") | .text' <<<"$events" >>"$tmp/$case.delivered"
+      turn_to_end <<<"$events" >>"$tmp/$case.ends" 2>/dev/null || true # for the line below only
     done <"$tmp/$case.sessions"
+    echo "$case: the Sessions of the race ended $(jq -rs 'sort | "\(.[0]) to \(.[-1]), median \(.[length / 2 | floor])"' "$tmp/$case.ends")s after their last turn" >&2
     bad=$(jq -rn --slurpfile sent "$tmp/$case.sent" --slurpfile got "$tmp/$case.delivered" '
       [$sent[] | . as $m | ([$got[] | select(contains($m.id))] | length) as $k |
         select($k != (if $m.code == "202" then 1 else 0 end)) | "\($m.id) \($m.code) processed \($k) times"] | .[:5] | join(", ")')

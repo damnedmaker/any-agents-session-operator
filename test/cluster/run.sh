@@ -15,6 +15,7 @@
 #     nudge                                                               (case-nudge.sh)
 #     gv-inside gv-net gv-stop gv-memory gv-image gv-long                 (case-gvisor.sh)
 #     chat                                                               (case-chat.sh)
+#     untrusted                                                          (case-untrusted.sh)
 #     warm                                                               (case-warm.sh)
 #     rolling rolling-upgrade kill outage evict                           (case-ha-fail.sh)
 #
@@ -25,6 +26,7 @@
 # tr-payloads and tr-memory: a webhook that admits their pods aaso-test-*-send (label aaso-test=true).
 # tr-idle-race: the clock of this machine agrees with the cluster's.
 # tr-bad-image: controller.extraArgs [--start-timeout=60s, --start-backoff=1s, --start-backoff-max=5s].
+# untrusted: nodes that gVisor starts on; it brings its own Agent, from examples/untrusted.yaml.
 # gv-*: apiIngressFrom as above (gv-net, gv-stop), and nodes that gVisor starts on (up.sh). gv-long
 # takes GV_LONG_ROUNDS (2) rounds, GV_LONG_EVERY (180) seconds apart.
 # history-load: apiIngressFrom as above, and nodes/proxy for the memory (also tr-memory).

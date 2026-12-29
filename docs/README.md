@@ -56,6 +56,8 @@ Examples:
 - [Data through the MCP server](../examples/data-mcp.yaml), [a daily dream](../examples/dream.yaml)
 - [Reading history](../examples/history.yaml)
 - [Self-command and self-close](../examples/self-command.yaml)
+- [An untrusted repository](../examples/untrusted.yaml), see
+  [hardening](hardening.md#untrusted-repositories)
 - [Helm pre-delete hook](../examples/pre-delete-hook.yaml)
 
 Reference:

@@ -391,7 +391,8 @@ fi
 if wants gvisor; then
   # shellcheck disable=SC2086 # a list of cases
   phase gvisor-default 900 "$defaults" gvisor_cases $defaults
-  phase gvisor-cases 900 'gv-inside gv-net gv-stop gv-memory gv-image' cases gv-inside gv-net gv-stop gv-memory gv-image
+  phase gvisor-cases 900 'gv-inside gv-net gv-stop gv-memory gv-image untrusted' \
+    cases gv-inside gv-net gv-stop gv-memory gv-image untrusted
 fi
 if wants go; then
   step go 1500 '' go_tests || true

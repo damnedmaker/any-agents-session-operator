@@ -10,3 +10,4 @@
 - 2026-12-28: "auth: none" of a Webhook is `auth: {none: {}}`: a structural CRD schema cannot take a string or an object in one field without losing its validation.
 - 2026-12-28: release order: merge the version bump of Chart.yaml and the pins, then tag that commit; tagging first turns lint red on every branch (scripts/check-version.sh asks origin for the tags).
 - 2026-12-28: the wrapper password needed protocol `5`: a wrapper image of `4` ignores `WRAPPER_PASSWORD_SHA256` and serves openly without an error. The operator still takes `4` from a pod, for runs from before the upgrade.
+- 2026-12-29: CI runs no case of test/cluster/run.sh; the only kind cluster of a pull request is that of the `pictures` job, so `mise run docs:pictures` runs the case `untrusted` too. A change of only docs or examples/ does not run it.

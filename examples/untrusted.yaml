@@ -1,0 +1,50 @@
+# An Agent for a repository you do not trust (docs/hardening.md, "Untrusted repositories"), on top
+# of quickstart.yaml: gVisor, one host to fetch from, no write token, no MCP server, no web tools.
+# Give it a Session namespace of its own, replace OWNER/REPO and set the wrapper image as in
+# quickstart.yaml.
+#
+# gVisor is required. The nodes need (docs/gvisor.md, "What it needs"):
+#   - Kubernetes 1.35 or newer and containerd 2.1 or newer, for image volumes
+#   - Linux 5.9 or newer, x86_64 or ARM64
+#   - user namespaces for ordinary users (on Ubuntu kernel.apparmor_restrict_unprivileged_userns=0)
+# The Session namespace must not enforce Pod Security baseline or restricted, and the cluster
+# needs Cilium.
+apiVersion: any-agents.io/v1alpha1
+kind: AgentHttpEgress
+metadata:
+  name: untrusted
+spec:
+  rules:
+    # What git fetch asks for, and not the request that sends a push. A public repository needs
+    # no token. A private one needs "inject" with a token that can only read this repository.
+    - host: github.com
+      methods: [GET, POST]
+      paths: [/OWNER/REPO.git/info/refs, /OWNER/REPO.git/git-upload-pack]
+---
+apiVersion: any-agents.io/v1alpha1
+kind: Agent
+metadata:
+  name: untrusted
+spec:
+  authRef: claude
+  harness:
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.22.0
+  gVisor:
+    enabled: true
+  egressRefs: [untrusted]
+  # No mcpServerRefs, chatRefs on the pool, selfCommand, envs or volumes with Secrets: add none.
+  # WebSearch runs at the model provider, past the network policy of the pod.
+  claudeSettings:
+    permissions:
+      deny: [WebFetch, WebSearch]
+  startHooks:
+    # Into a folder of its own: git refuses a repository at a volume's root, which is root's.
+    - {name: clone, shell: "git clone https://github.com/OWNER/REPO.git repo"}
+---
+apiVersion: any-agents.io/v1alpha1
+kind: SessionPool
+metadata:
+  name: untrusted
+spec:
+  agentRef: untrusted
+  maxSessions: 1

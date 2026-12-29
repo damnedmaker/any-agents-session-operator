@@ -84,6 +84,7 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 		// What the nudges go by. It stays: the pod keeps the nudges it was made with.
 		bySession, byLogin bool
 		login              *metrics.Login // of the run, once read; empty for one that is not monitored
+		of                 loginFigures
 	)
 	for {
 		select {
@@ -117,7 +118,6 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 		}
 		// Before the limits: a warning may take long, and a run at tokenMax still tells its pod.
 		if tell {
-			next := wrapperclient.Usage{SessionTokens: used}
 			if byLogin {
 				if login == nil {
 					if login, err = f.loginOf(ctx, ref); err == nil && login == nil {
@@ -125,13 +125,19 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 					}
 				}
 				if err == nil && login.Auth != "" {
-					err = f.loginUsage(ctx, ref.Namespace, *login, &next)
+					err = f.loginUsage(ctx, ref.Namespace, *login, &of)
 				}
 				if err != nil {
 					failed("reading the usage of the login of a run failed", err)
+				} else {
+					of.read = true
 				}
 			}
-			if (!byLogin || err == nil) && (told == nil || *told != next) {
+			next := of.told
+			next.SessionTokens = used
+			// The token count does not wait for the login. Before its first read there is nothing
+			// to say of it, and zeros would end what its nudges said.
+			if (bySession || of.read) && (told == nil || *told != next) {
 				// Short: the look at the limit waits for it.
 				call, cancel := context.WithTimeout(ctx, wait)
 				err := f.Wrapper.Usage(call, to, next)
@@ -169,19 +175,30 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 	}
 }
 
-// loginUsage fills in the newest figures any session of the login reported. A window that has reset
-// and a new month are 0.
-func (f *follower) loginUsage(ctx context.Context, namespace string, login metrics.Login, out *wrapperclient.Usage) error {
-	usage, err := f.Queue.Usage(ctx)
+// loginFigures is what the pod is told of its login, as last read.
+type loginFigures struct {
+	told    wrapperclient.Usage // without the token count
+	windows map[string]metrics.Window
+	read    bool
+}
+
+// loginUsage takes the newest figures any session of the login reported. An older answer can
+// report less than another before it, so a window never goes down before it resets. A window that
+// has reset and a new month are 0.
+func (f *follower) loginUsage(ctx context.Context, namespace string, login metrics.Login, of *loginFigures) error {
+	windows, cost, err := f.Queue.LoginUsage(ctx, namespace, login)
 	if err != nil {
 		return err
 	}
-	if login.Kind == metrics.KindCost {
-		out.MonthlyCostUSD = usage.Cost[login.Auth]
-		return nil
+	for name, w := range windows {
+		if before := of.windows[name]; before.ResetsAt.Equal(w.ResetsAt) {
+			w.Percent = max(w.Percent, before.Percent)
+			windows[name] = w
+		}
 	}
-	windows := usage.Windows[metrics.Credential{Namespace: namespace, Secret: login.Secret, Key: login.Key}]
-	out.FiveHourPercent, out.SevenDayPercent = windows[metrics.WindowFiveHour].Percent, windows[metrics.WindowWeekly].Percent
+	of.windows = windows
+	of.told = wrapperclient.Usage{FiveHourPercent: windows[metrics.WindowFiveHour].Percent,
+		SevenDayPercent: windows[metrics.WindowWeekly].Percent, MonthlyCostUSD: cost}
 	return nil
 }
 

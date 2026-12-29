@@ -56,6 +56,15 @@ func TestUsageIsKept(t *testing.T) {
 	if got := percents(); !maps.Equal(got, map[string]float64{"weekly": 50}) {
 		t.Fatalf("windows %v", got)
 	}
+	login := func(kind string) metrics.Login { return *run("", kind).Login }
+	windows, _, err := q.LoginUsage(ctx, "ns", login(metrics.KindPercent))
+	check(t, err)
+	if len(windows) != 1 || windows["weekly"].Percent != 50 {
+		t.Fatalf("windows of the login %v", windows)
+	}
+	if windows, _, err = q.LoginUsage(ctx, "other", login(metrics.KindPercent)); err != nil || len(windows) != 0 {
+		t.Fatalf("windows of another namespace %v, %v", windows, err)
+	}
 	// The newer one does replace it, and a time ahead of the database counts as now.
 	store(run("p6", metrics.KindPercent), window("weekly", 30, -time.Hour, time.Hour))
 	if got := percents(); got["weekly"] != 30 {
@@ -66,7 +75,7 @@ func TestUsageIsKept(t *testing.T) {
 	if at.After(time.Now()) {
 		t.Errorf("stored at %v", at)
 	}
-	_, err := q.db.Exec(ctx, `UPDATE usage_windows SET resets_at = now() - interval '1 second'`)
+	_, err = q.db.Exec(ctx, `UPDATE usage_windows SET resets_at = now() - interval '1 second'`)
 	check(t, err)
 	if got := must(q.Usage(ctx))(t).Windows; len(got) != 0 {
 		t.Errorf("after the reset %v", got)
@@ -90,6 +99,13 @@ func TestUsageIsKept(t *testing.T) {
 	}
 	if got := must(q.Usage(ctx))(t).Cost; !maps.Equal(got, map[string]float64{"ns/cost": 0.75}) {
 		t.Errorf("cost %v", got)
+	}
+	for auth, want := range map[string]float64{"ns/cost": 0.75, "ns/other": 0} {
+		l := login(metrics.KindCost)
+		l.Auth = auth
+		if _, got, err := q.LoginUsage(ctx, "ns", l); err != nil || got != want {
+			t.Errorf("cost of %s: %v, %v", auth, got, err)
+		}
 	}
 	want := TokenDay{Day: today, Agent: "ns/agent", Model: "claude-a-1", Input: 1, Output: 2, CacheRead: 3, CacheCreation: 4}
 	if got := days(TokenFilter{}); len(got) != 1 || got[0] != want {

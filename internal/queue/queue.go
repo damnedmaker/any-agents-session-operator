@@ -326,6 +326,9 @@ type Queue interface {
 	Gauges(ctx context.Context) (metrics.Gauges, error)
 	// Usage is what the monitored logins have used.
 	Usage(ctx context.Context) (metrics.Usage, error)
+	// LoginUsage is Usage of one login, only what its kind reports: the windows of a subscription,
+	// whose Secret is in namespace, or the dollars of an API key.
+	LoginUsage(ctx context.Context, namespace string, login metrics.Login) (map[string]metrics.Window, float64, error)
 	// TokenDays returns the tokens per day, agent and model, the oldest day first.
 	TokenDays(ctx context.Context, f TokenFilter) ([]TokenDay, error)
 	// The finished runs; Forget leaves them.

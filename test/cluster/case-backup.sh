@@ -17,12 +17,14 @@ if [[ -z ${transcript:-} ]]; then
   no_token() { [[ -z $(k get secret "$pool-token" --ignore-not-found -o name) ]]; }
 
   case_backup() {
-    local forwards=() old port read='.run == 2 and .type == "turn.completed" and (.text | startswith("read="))'
+    local old port read='.run == 2 and .type == "turn.completed" and (.text | startswith("read="))'
     local DATABASE_URL='postgresql:///postgres?user=postgres' BUCKET=s3://sessions BACKUP=s3://sessions-backup/1
-    trap '[[ -z ${forward:-} ]] || kill "$forward"; ((${#forwards[@]} == 0)) || kill "${forwards[@]}"' EXIT
+    # Not local: the trap runs after the function. forward is that of ha_forward.
+    s3_forward='' forward=''
+    trap 'for f in $s3_forward $forward; do kill "$f" 2>/dev/null || true; done' EXIT
     check 'the aws CLI is not there' command -v aws
     kubectl -n "$OPERATOR_NAMESPACE" port-forward svc/s3 :7070 >"$tmp/s3" 2>&1 &
-    forwards+=("$!")
+    s3_forward=$!
     wait_for 30 'port-forward to S3' grep -q '^Forwarding from 127' "$tmp/s3"
     port=$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$tmp/s3")
     export AWS_ENDPOINT_URL=http://127.0.0.1:$port AWS_REGION=us-east-1 AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY

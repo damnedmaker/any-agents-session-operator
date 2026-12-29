@@ -57,6 +57,12 @@ file, use it as it is. If you deleted it, either
 - While the old and the new copies both run, an old one that reaches a new pod can give its run up.
 - After a rollback the old operator gives up the runs that speak protocol `6`. Set the wrapper
   images back together with it.
+- New: [`rateLimit`](triggers.md#rate-limit) and [`find`](triggers.md#a-session-named-by-a-branch)
+  of a `Webhook`. Set them only once all copies that take webhooks are new: an old copy ignores
+  `rateLimit` and refuses a `Webhook` that uses `find`, with 503. A migration adds the table
+  `webhook_hits`.
+- Before you go back to 0.23.0 or older, remove both: the old CRD drops `rateLimit` without a word,
+  and a `Webhook` with `find` stops taking events.
 
 ## From 0.22.0
 

@@ -640,6 +640,53 @@ func TestAnEventForALivingSession(t *testing.T) {
 	}
 }
 
+func TestBranchEventsAreLimited(t *testing.T) {
+	w := newWorld(t,
+		hook("keyed", v1alpha1.WebhookSpec{Key: "team/owner"}),
+		hook("ci", v1alpha1.WebhookSpec{Session: `{{ find "^agent/([a-z0-9-]+)/" .body.branch }}`,
+			ID: "{{ .body.id }}", StartPrompt: "red",
+			RateLimit: &v1alpha1.WebhookRateLimit{Key: "{{ .body.branch }}", PerHour: 5}}),
+	)
+	_, started := post(w.h, "keyed", `{"n":1}`, "")
+	name := w.entry(started).Session
+	// A second copy counts the same events.
+	_, other := w.copyOf(fmt.Sprintf("hooks%d", schemas.Load()))
+	event := func(branch, id string) (*queue.TriggerEntry, map[string]string) {
+		t.Helper()
+		h := w.h
+		if id == "e3" {
+			h = other
+		}
+		code, answer := answered(h, "ci", fmt.Sprintf(`{"branch":%q,"id":%q}`, branch, id))
+		if code != http.StatusAccepted {
+			t.Fatalf("%s %s: %d", branch, id, code)
+		}
+		e := w.entry(answer["trigger"])
+		return &e, answer
+	}
+
+	if e, a := event("main", "m1"); e.Outcome != queue.OutcomeFiltered || a["session"] != "" {
+		t.Errorf("a branch without a session name: %+v %v", e, a)
+	}
+	mine := "agent/" + name + "/fix"
+	for _, id := range []string{"e1", "e2", "e3", "e4", "e5", "e5"} {
+		if e, a := event(mine, id); e.Outcome != queue.OutcomeSent || a["session"] != name {
+			t.Errorf("%s: %+v %v", id, e, a)
+		}
+	}
+	if e, a := event(mine, "e6"); e.Outcome != queue.OutcomeFailed || e.Reason != "rate_limited" || a["session"] != "" {
+		t.Errorf("the sixth: %+v %v", e, a)
+	}
+	// Another branch has a count of its own.
+	if e, _ := event("agent/"+name+"/more", "o1"); e.Outcome != queue.OutcomeSent {
+		t.Errorf("another branch: %+v", e)
+	}
+	messages, err := w.q.Messages(t.Context(), queue.SessionRef{Namespace: ns, Name: name})
+	if err != nil || len(messages) != 6 {
+		t.Errorf("%d messages, %v", len(messages), err)
+	}
+}
+
 func TestARepeatedEventStartsOneSession(t *testing.T) {
 	w := newWorld(t, hook("once", v1alpha1.WebhookSpec{ID: "{{ .body.id }}"}))
 	code, first := answered(w.h, "once", `{"id":"e1","n":1}`)

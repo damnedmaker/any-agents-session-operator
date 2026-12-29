@@ -31,8 +31,11 @@ Webhook is an address for events of a sender, which start Sessions or go to a li
 | `spec.key` | string |  |  | Key is static text, not with reuse. |
 | `spec.path` | string |  |  | Path is the last part of the address; empty: the uid of the Webhook. |
 | `spec.poolRef` | string |  |  | PoolRef is a SessionPool of the same namespace; not with session. |
+| `spec.rateLimit` | object |  |  | RateLimit drops the events of a key beyond a number per hour. |
+| `spec.rateLimit.key` | string |  |  | Key is a Go template over body and header; events with the same result count together. Empty: all events of the Webhook. |
+| `spec.rateLimit.perHour` | integer (int32) | yes |  | PerHour is how many events of one key are taken in any hour; more are dropped. |
 | `spec.reuse` | boolean |  |  | Reuse sends later events to the session of this Webhook while it is alive. |
-| `spec.session` | string |  |  | Session is a Go template over body and header that names a living Session of the namespace. It gets the event; none is ever started. |
+| `spec.session` | string |  |  | Session is a Go template over body and header that names a living Session of the namespace. It gets the event; none is ever started. {{ find "pattern" value }} takes the name out of a value; an event in which it finds none is ignored. |
 | `spec.startPrompt` | string | yes |  | StartPrompt is a Go template over body and header. |
 | `status` | object |  |  |  |
 | `status.conditions` | []object |  |  | Kubernetes `meta/v1 Condition`. |

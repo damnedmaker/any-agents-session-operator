@@ -23,6 +23,18 @@ type WebhookAuth struct {
 	None *WebhookNoAuth `json:"none,omitempty"`
 }
 
+// WebhookRateLimit bounds the events of one key.
+type WebhookRateLimit struct {
+	// Key is a Go template over body and header; events with the same result count together.
+	// Empty: all events of the Webhook.
+	// +kubebuilder:validation:MaxLength=1024
+	Key string `json:"key,omitempty"`
+	// PerHour is how many events of one key are taken in any hour; more are dropped.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=1000
+	PerHour int32 `json:"perHour"`
+}
+
 // +kubebuilder:validation:XValidation:rule="!(has(self.key) && has(self.reuse) && self.reuse)",message="set key or reuse, not both"
 // +kubebuilder:validation:XValidation:rule="has(self.poolRef) != has(self.session)",message="set exactly one of poolRef and session"
 // +kubebuilder:validation:XValidation:rule="!has(self.session) || has(self.auth) && !has(self.auth.none)",message="session needs auth"
@@ -31,7 +43,8 @@ type WebhookSpec struct {
 	// PoolRef is a SessionPool of the same namespace; not with session.
 	PoolRef ObjectName `json:"poolRef,omitempty"`
 	// Session is a Go template over body and header that names a living Session of the namespace.
-	// It gets the event; none is ever started.
+	// It gets the event; none is ever started. {{ find "pattern" value }} takes the name out of a
+	// value; an event in which it finds none is ignored.
 	// +kubebuilder:validation:MaxLength=1024
 	Session string `json:"session,omitempty"`
 	// ID is a Go template over body and header: an event with an id that was taken before is not
@@ -62,6 +75,8 @@ type WebhookSpec struct {
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:validation:Maximum=87600
 	HistoryHours *int32 `json:"historyHours,omitempty"`
+	// RateLimit drops the events of a key beyond a number per hour.
+	RateLimit *WebhookRateLimit `json:"rateLimit,omitempty"`
 }
 
 type WebhookStatus struct {

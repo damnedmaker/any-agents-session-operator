@@ -109,11 +109,11 @@ type Runtime struct {
 	// background: rested does not move at its end.
 	nudgeTurn bool
 	rested    time.Time // the end of the last work, for the nudges
-	uploaded string    // session id of the uploaded transcript
-	stopBoot context.CancelFunc
-	messages map[string]*message
-	ended    map[string]ending // turns that are over, by id
-	empty    string            // session id of an uploaded transcript without a conversation
+	uploaded  string    // session id of the uploaded transcript
+	stopBoot  context.CancelFunc
+	messages  map[string]*message
+	ended     map[string]ending // turns that are over, by id
+	empty     string            // session id of an uploaded transcript without a conversation
 
 	wish        *string // set by self_close: the explanation
 	closeReason string  // set before closing is closed

@@ -205,6 +205,13 @@ type AgentSpec struct {
 	// warned, at the limit its pod is stopped. The next message continues it with a new count.
 	// +kubebuilder:default="0s"
 	RunMax metav1.Duration `json:"runMax,omitempty"`
+	// TokenMax limits the tokens a Session may use without a stop at a limit; 0 does not. Input,
+	// output, cache read and cache creation tokens of the agent and its subagents count. At 80
+	// percent the agent is warned, at the limit its pod is stopped. The next message continues it
+	// with a new count.
+	// +kubebuilder:default=0
+	// +kubebuilder:validation:Minimum=0
+	TokenMax int64 `json:"tokenMax,omitempty"`
 	// MaxCrashRestarts is how many times in a row the operator continues a Session by itself
 	// after a run that was cut before a turn completed; 0 never does. It waits 30s, then 2m,
 	// then 8m each time. Past it the Session ends. An idle run whose pod was stopped does not

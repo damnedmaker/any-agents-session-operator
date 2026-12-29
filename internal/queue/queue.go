@@ -143,6 +143,8 @@ const (
 	ReasonSelfClosed = "self_closed"
 	// ReasonRunMax ends a run, not its Session.
 	ReasonRunMax = "run_max"
+	// ReasonTokenMax ends a run, not its Session.
+	ReasonTokenMax = "token_max"
 )
 
 type TriggerEntry struct {
@@ -310,6 +312,9 @@ type Queue interface {
 	Forget(ctx context.Context, s SessionRef) error
 	// The counters of the business metrics; Forget leaves them.
 	RunState(ctx context.Context, uid string, run int32) (metrics.RunState, int64, error)
+	// TokensUsed is what the counted events of the runs of a Session say it used, up to run and
+	// since the last one a limit stopped.
+	TokensUsed(ctx context.Context, uid string, run int32) (int64, error)
 	// RunContext is how full the agents of the run are, else of the run of the session before it
 	// that said so; nil if none did.
 	RunContext(ctx context.Context, uid string, run int32) (*metrics.Context, error)

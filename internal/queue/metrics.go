@@ -15,7 +15,7 @@ import (
 // maxModels is how many models one agent has series for; the rest count as metrics.Other.
 const maxModels = 16
 
-var endReasons = []string{ReasonIdle, ReasonSelfClosed, ReasonRunMax, "stopped", "claude_died", "boot_failed", "never_started", "interrupted", "aborted", "lost"}
+var endReasons = []string{ReasonIdle, ReasonSelfClosed, ReasonRunMax, ReasonTokenMax, "stopped", "claude_died", "boot_failed", "never_started", "interrupted", "aborted", "lost"}
 
 // RunState returns what was counted of a run, and up to which seq.
 func (q *Postgres) RunState(ctx context.Context, uid string, run int32) (metrics.RunState, int64, error) {
@@ -28,6 +28,16 @@ func (q *Postgres) RunState(ctx context.Context, uid string, run int32) (metrics
 		return metrics.RunState{}, 0, nil
 	}
 	return s, seq, err
+}
+
+// TokensUsed adds up the runs of a Session up to run, those after the last one a limit stopped:
+// a crash does not start the count anew.
+func (q *Postgres) TokensUsed(ctx context.Context, uid string, run int32) (used int64, err error) {
+	err = q.db.QueryRow(ctx, `SELECT coalesce(sum((state->>'tokens')::bigint), 0)::bigint FROM runs
+		WHERE session_uid = $1 AND run <= $2 AND run > coalesce((SELECT max(run) FROM runs
+			WHERE session_uid = $1 AND run < $2 AND ended IN ($3, $4)), 0)`,
+		uid, run, ReasonRunMax, ReasonTokenMax).Scan(&used)
+	return used, err
 }
 
 // RunContext is how full the agents of a run are, or were in the last run before that said so.

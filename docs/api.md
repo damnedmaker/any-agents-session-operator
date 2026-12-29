@@ -423,7 +423,7 @@ An entry of `runs`:
 | `prompt` | The first 200 characters of the prompt of the Session, the same for each of its runs. Only known token shapes are masked in it. |
 | `trigger` | What started the Session, see [triggers.md](triggers.md#what-triggered-a-session). |
 | `message` | What the status of the Session said, for example why the image could not be pulled; for `self_closed` the first 4096 characters of the agent's explanation. |
-| `reason` | Why it ended: `idle`, `self_closed`, `run_max` (only the run, the Session goes on with its next message), `stopped`, `claude_died`, `boot_failed`, `never_started`, `interrupted`, `aborted`, `lost` (the `reason` of `aaso_runs_total`). |
+| `reason` | Why it ended: `idle`, `self_closed`, `run_max`, `token_max` (both only the run, the Session goes on with its next message), `stopped`, `claude_died`, `boot_failed`, `never_started`, `interrupted`, `aborted`, `lost` (the `reason` of `aaso_runs_total`). |
 | `startedAt`, `endedAt`, `eraseAt` | RFC 3339. |
 
 ### The events of a run

@@ -159,7 +159,33 @@ spec:
   used stops them without the warning; `stopMessage` still tells the agent.
 - The warning wakes an idle agent and starts its `idleTimeout` again. In the history it is a
   `user.message` with an id that starts with `aaso:runmax:`.
-- It does not limit tokens or dollars. For a single turn there is `turnMax`.
+- It does not limit tokens (that is [`tokenMax`](#token-limit)) or dollars. For a single turn there
+  is `turnMax`.
+
+## Token limit
+
+`tokenMax` limits the tokens a Session may use. It is off by default.
+
+```yaml
+kind: Agent
+spec:
+  tokenMax: 20000000      # default 0: no limit
+```
+
+It works as [`runMax`](#run-time-limit) does: the agent is warned at 80 percent, at the limit the
+pod is stopped (the history shows the reason `token_max`), and the next message continues the
+conversation with a new count. A stop at `runMax` starts a new count too. A crash does not, and
+neither does a restart of the operator.
+
+- **What counts:** input, output, cache read and cache creation tokens of every message of the agent
+  and its subagents, as the transcript reports them. Cache reads are usually the largest part: each
+  request reads the conversation again, so size the limit with `aaso_tokens_total`
+  ([operations](operations.md)), not with the size of the context.
+- **It can overshoot.** A message is counted when the next one starts or its turn ends, and the
+  count is read within a few seconds; a slow warning call can delay that check by up to 45 s. One
+  large step can pass the limit before the warning.
+- It is a count the session pod reports, so it bounds a busy agent, not one that falsifies its
+  transcript. It does not limit dollars.
 
 ## Volumes of a Session
 

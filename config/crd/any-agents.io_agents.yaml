@@ -2759,6 +2759,11 @@ spec:
                 format: int64
                 minimum: 30
                 type: integer
+              tokenMax:
+                default: 0
+                format: int64
+                minimum: 0
+                type: integer
               tolerations:
                 items:
                   properties:

@@ -12,3 +12,4 @@
 - 2026-12-28: the wrapper password needed protocol `5`: a wrapper image of `4` ignores `WRAPPER_PASSWORD_SHA256` and serves openly without an error. The operator still takes `4` from a pod, for runs from before the upgrade.
 - 2026-12-29: CI runs no case of test/cluster/run.sh; the only kind cluster of a pull request is that of the `pictures` job, so `mise run docs:pictures` runs the case `untrusted` too. A change of only docs or examples/ does not run it.
 - 2026-12-29: the warning before `runMax` goes to the pod past the queue: as a queued message, one that was not read would continue the stopped Session by itself. A crash keeps the count (`status.runTime`), or an agent could reset its limit by killing its pod.
+- 2026-12-29: `tokenMax` shares the condition `RunMaxReached` (reason `TokenMax`) and sums the counted `runs.state.tokens` since the last limit stop, so no status field and no wrapper change; it lags by one message and one chunk.

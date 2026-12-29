@@ -56,9 +56,11 @@ const (
 	// reasonRunCut and reasonIdleCut say whether claude was at work when the run was cut.
 	reasonRunCut  = "RunCut"
 	reasonIdleCut = "IdleCut"
-	// ConditionRunMax ends the current run at runMax of its Agent. It stays until a message
+	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent. It stays until a message
 	// continues the Session or the Session ends.
 	ConditionRunMax = "RunMaxReached"
+	// StoppedByTokens is the reason of that condition when tokenMax ended the run.
+	StoppedByTokens = "TokenMax"
 
 	// ConditionTranscript is False while the last history of a run is not in the archive.
 	ConditionTranscript = "TranscriptSaved"
@@ -334,7 +336,7 @@ func (r *SessionReconciler) abort(ctx context.Context, s *v1alpha1.Session) (ctr
 	return ctrl.Result{}, r.finish(ctx, s, v1alpha1.PhaseFailed, message)
 }
 
-// pause ends the run that reached runMax.
+// pause ends the run that reached runMax or tokenMax.
 func (r *SessionReconciler) pause(ctx context.Context, s *v1alpha1.Session) (ctrl.Result, error) {
 	wait, err := r.teardown(ctx, s)
 	if wait > 0 || err != nil {
@@ -509,6 +511,9 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 		!meta.IsStatusConditionTrue(s.Status.Conditions, ConditionAborted)
 	if paused {
 		reason = queue.ReasonRunMax
+		if meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax).Reason == StoppedByTokens {
+			reason = queue.ReasonTokenMax
+		}
 	} else {
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
 	}

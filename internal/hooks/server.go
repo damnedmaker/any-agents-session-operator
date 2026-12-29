@@ -24,6 +24,7 @@ import (
 const (
 	SessionStart       = "SessionStart"
 	UserPromptSubmit   = "UserPromptSubmit"
+	PreToolUse         = "PreToolUse"
 	PostToolUse        = "PostToolUse"
 	PostToolUseFailure = "PostToolUseFailure"
 	Stop               = "Stop"
@@ -35,7 +36,7 @@ const (
 )
 
 // Events lists every served hook event.
-var Events = []string{SessionStart, UserPromptSubmit, PostToolUse, PostToolUseFailure, Stop, StopFailure, SubagentStop, Interrupt}
+var Events = []string{SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop, StopFailure, SubagentStop, Interrupt}
 
 // MaxBodyBytes caps a hook request body.
 const MaxBodyBytes = 4 << 20

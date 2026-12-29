@@ -45,7 +45,7 @@ func TestOnlyTheRunsPasswordOpensTheAPI(t *testing.T) {
 
 	for _, route := range []string{
 		"PUT /v1/transcript", "GET /v1/transcript", "POST /v1/start", "POST /v1/messages", "GET /v1/messages/a",
-		"POST /v1/interrupt", "POST /v1/saved", "POST /v1/close", "GET /v1/events", "GET /v1/subagents", "GET /v1/state",
+		"POST /v1/interrupt", "POST /v1/saved", "POST /v1/usage", "POST /v1/close", "GET /v1/events", "GET /v1/subagents", "GET /v1/state",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		for _, authorization := range []string{"", password, "Bearer x", "Bearer " + wrapperclient.PasswordHash(password)} {

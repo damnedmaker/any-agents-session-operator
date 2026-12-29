@@ -904,7 +904,8 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 	must(t, agent("quiet", []v1alpha1.Nudge{}))
 	got := &v1alpha1.Agent{}
 	must(t, w.get("plain", got))
-	if want := (&v1alpha1.SelfCompaction{Enabled: ptr.To(true)}); !reflect.DeepEqual(got.Spec.SelfCompaction, want) {
+	if want := (&v1alpha1.SelfCompaction{Enabled: ptr.To(true), MinimumContextUse: ptr.To(150_000),
+		MinimumContextUseRefusalNudge: "Your context is still too small to compact. Go on with your work."}); !reflect.DeepEqual(got.Spec.SelfCompaction, want) {
 		t.Errorf("%+v", got.Spec.SelfCompaction)
 	}
 	var list []string
@@ -920,19 +921,29 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 		t.Errorf("an empty list: %#v", got.Spec.Nudges)
 	}
 	for name, n := range map[string]v1alpha1.Nudge{
-		"none":     {Name: "a", Text: "t"},
-		"zero":     {Name: "a", Text: "t", InactivityTime: &metav1.Duration{}},
-		"no-text":  {Name: "a", ContextLimit: 1},
-		"bad-name": {Name: "a b", Text: "t", ContextLimit: 1},
-		"slash":    {Name: "a", Text: "/compact", ContextLimit: 1},
-		"shell":    {Name: "a", Text: "!ls", ContextLimit: 1},
-		"spaced":   {Name: "a", Text: " \n/compact", ContextLimit: 1},
+		"none":        {Name: "a", Text: "t"},
+		"zero":        {Name: "a", Text: "t", InactivityTime: &metav1.Duration{}},
+		"negative":    {Name: "a", Text: "t", SessionTokenUsage: -1},
+		"windowless":  {Name: "a", Text: "t", AuthTokenUsage: 80},
+		"only-window": {Name: "a", Text: "t", ContextLimit: 1, Window: "fiveHour"},
+		"monthly":     {Name: "a", Text: "t", AuthTokenUsage: 80, Window: "monthly"},
+		"above-100":   {Name: "a", Text: "t", AuthTokenUsage: 101, Window: "fiveHour"},
+		"free":        {Name: "a", Text: "t", AuthMonthlyCost: ptr.To(0.0)},
+		"both-logins": {Name: "a", Text: "t", AuthTokenUsage: 80, Window: "fiveHour", AuthMonthlyCost: ptr.To(1.0)},
+		"no-text":     {Name: "a", ContextLimit: 1},
+		"bad-name":    {Name: "a b", Text: "t", ContextLimit: 1},
+		"slash":       {Name: "a", Text: "/compact", ContextLimit: 1},
+		"shell":       {Name: "a", Text: "!ls", ContextLimit: 1},
+		"spaced":      {Name: "a", Text: " \n/compact", ContextLimit: 1},
 	} {
 		if err := agent(name, []v1alpha1.Nudge{n}); !apierrors.IsInvalid(err) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	must(t, agent("inside", []v1alpha1.Nudge{{Name: "a", Text: "Run /compact now!", ContextLimit: 1}}))
+	must(t, agent("spent", []v1alpha1.Nudge{{Name: "a", Text: "t", SessionTokenUsage: 1}}))
+	must(t, agent("login", []v1alpha1.Nudge{{Name: "a", Text: "t", AuthTokenUsage: 100, Window: "sevenDay"},
+		{Name: "b", Text: "t", AuthMonthlyCost: ptr.To(0.5)}}))
 	twice := v1alpha1.Nudge{Name: "a", Text: "t", ContextLimit: 1}
 	if err := agent("twice", []v1alpha1.Nudge{twice, twice}); !apierrors.IsInvalid(err) {
 		t.Errorf("twice: %v", err)

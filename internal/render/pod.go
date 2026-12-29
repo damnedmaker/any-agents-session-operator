@@ -3,6 +3,7 @@ package render
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -122,6 +123,11 @@ func (in Input) env(login []corev1.EnvVar) []corev1.EnvVar {
 	if selfCompaction(spec) {
 		add("true", "WRAPPER_SELF_COMPACT")
 	}
+	// Also with self-compaction off: selfCommand may allow /compact.
+	if c := spec.SelfCompaction; c != nil && ptr.Deref(c.MinimumContextUse, 0) > 0 {
+		add(strconv.Itoa(*c.MinimumContextUse), "WRAPPER_SELF_COMPACT_MIN")
+		add(literal(c.MinimumContextUseRefusalNudge), "WRAPPER_SELF_COMPACT_REFUSAL")
+	}
 	if len(spec.Nudges) > 0 {
 		add(literal(nudges(spec.Nudges)), "WRAPPER_NUDGES")
 	}
@@ -153,18 +159,26 @@ func nudges(list []v1alpha1.Nudge) string {
 	out := make([]wrapperclient.Nudge, len(list))
 	for i, n := range list {
 		out[i] = wrapperclient.Nudge{Name: n.Name, Text: n.Text, ContextLimit: n.ContextLimit,
-			InactivityTime: ptr.Deref(n.InactivityTime, metav1.Duration{}).Duration}
+			InactivityTime: ptr.Deref(n.InactivityTime, metav1.Duration{}).Duration,
+			ToolWaitTime:   ptr.Deref(n.ToolWaitTime, metav1.Duration{}).Duration, SessionTokenUsage: n.SessionTokenUsage,
+			AuthTokenUsage: n.AuthTokenUsage, Window: n.Window, AuthMonthlyCost: ptr.Deref(n.AuthMonthlyCost, 0)}
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
 }
 
 // AgentNote is what an accepted Agent says about itself, "" for nothing.
-func AgentNote(spec v1alpha1.AgentSpec) string {
+func AgentNote(spec v1alpha1.AgentSpec, auth *v1alpha1.AgentAuth) string {
+	var notes []string
 	if selfCompactionWanted(spec) && !selfCompaction(spec) {
-		return "no self-compaction: without selfCommand, the MCP server session takes the place of the wrapper's"
+		notes = append(notes, "no self-compaction: without selfCommand, the MCP server session takes the place of the wrapper's")
 	}
-	return ""
+	for _, n := range spec.Nudges {
+		if err := checkNudge(n, auth); err != nil {
+			notes = append(notes, fmt.Sprintf("nudge %q cannot fire: %v", n.Name, err))
+		}
+	}
+	return strings.Join(notes, "; ")
 }
 
 // literal keeps a value as written: the kubelet expands $(NAME) in values.

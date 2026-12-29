@@ -129,10 +129,29 @@ type State struct {
 // Nudge is one entry of WRAPPER_NUDGES: a text and the conditions under which it is typed. A
 // zero condition is not set.
 type Nudge struct {
-	Name           string        `json:"name"`
-	Text           string        `json:"text"`
-	ContextLimit   int           `json:"contextLimit,omitempty"`
-	InactivityTime time.Duration `json:"inactivityTime,omitempty"`
+	Name              string        `json:"name"`
+	Text              string        `json:"text"`
+	ContextLimit      int           `json:"contextLimit,omitempty"`
+	InactivityTime    time.Duration `json:"inactivityTime,omitempty"`
+	ToolWaitTime      time.Duration `json:"toolWaitTime,omitempty"`
+	SessionTokenUsage int64         `json:"sessionTokenUsage,omitempty"`
+	AuthTokenUsage    int32         `json:"authTokenUsage,omitempty"`
+	Window            string        `json:"window,omitempty"`
+	AuthMonthlyCost   float64       `json:"authMonthlyCost,omitempty"`
+}
+
+// The windows a Nudge can name.
+const WindowFiveHour, WindowSevenDay = "fiveHour", "sevenDay"
+
+// Usage is what only the operator knows of the use of tokens, for the nudges.
+type Usage struct {
+	// SessionTokens is the count of tokenMax: over all runs since the last stop at a limit.
+	SessionTokens int64 `json:"session_tokens"`
+	// What all sessions of the login used: percent of the windows of a subscription, or dollars of
+	// an API key in this month. 0 is also an unknown figure.
+	FiveHourPercent float64 `json:"five_hour_percent"`
+	SevenDayPercent float64 `json:"seven_day_percent"`
+	MonthlyCostUSD  float64 `json:"monthly_cost_usd"`
 }
 
 // SelfClose is the end claude asked for.
@@ -335,6 +354,11 @@ func (c *Client) Close(ctx context.Context, to Target) error {
 // Saved tells the wrapper that every event up to seq is in the archive.
 func (c *Client) Saved(ctx context.Context, to Target, seq uint64) error {
 	return c.call(ctx, http.MethodPost, to, "/v1/saved", map[string]uint64{"seq": seq}, nil)
+}
+
+// Usage gives the wrapper the newest figures.
+func (c *Client) Usage(ctx context.Context, to Target, u Usage) error {
+	return c.call(ctx, http.MethodPost, to, "/v1/usage", u, nil)
 }
 
 // download is a file of the pod with its limits.

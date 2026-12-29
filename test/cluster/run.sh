@@ -18,6 +18,7 @@
 #     untrusted                                                          (case-untrusted.sh)
 #     warm                                                               (case-warm.sh)
 #     rolling rolling-upgrade kill outage evict                           (case-ha-fail.sh)
+#     backup                                                              (case-backup.sh)
 #
 # The named cases may need: networkPolicy.enabled with apiIngressFrom admitting READER_LABELS from
 # NAMESPACE (history-*, data-network); mcpServer.enabled with a static token (data-*), with
@@ -35,6 +36,7 @@
 # deploy/postgres -- psql -U postgres"), S3_URL (the bucket as a pod of NAMESPACE reaches it, e.g.
 # http://s3.db.svc.cluster.local:7070/sessions), S3_USER (access:secret), S3_REGION, S3_PREFIX.
 # rolling to evict: see case-ha-fail.sh; on a throwaway cluster only, alone, one after another.
+# backup: on a cluster of up.sh only, whose database, bucket and objects it deletes; it needs aws.
 # tr-payloads, tr-memory and history-load run python in PYTHON_IMAGE.
 # The objects named aaso-test* in NAMESPACE are replaced and deleted, so one run at a time; with an
 # operator image pinned by digest WRAPPER_IMAGE must be set. GVISOR=1 runs the Sessions in gVisor.
@@ -104,8 +106,15 @@ setup_failed() {
   exit 1
 }
 
+release_wrapper() { # the wrapper image of the operator's version
+  local operator
+  operator=$(kubectl -n "$OPERATOR_NAMESPACE" get deploy -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=controller" \
+    -o jsonpath='{.items[0].spec.template.spec.containers[0].image}') || return
+  echo "${operator/session-operator:/session-wrapper:}"
+}
+
 setup() {
-  local operator file case_files=() webhook
+  local file case_files=() webhook
   pull='[]' storage='' gvisor=''
   cleanup >&2 || return
   webhook=$(kubectl -n "$OPERATOR_NAMESPACE" get svc -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=webhook" \
@@ -127,9 +136,7 @@ setup() {
   fi
   for file in "$here"/case-*.sh "$here"/*.py; do case_files+=("--from-file=$file"); done
   if [[ -z $WRAPPER_IMAGE ]]; then
-    operator=$(kubectl -n "$OPERATOR_NAMESPACE" get deploy -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=controller" \
-      -o jsonpath='{.items[0].spec.template.spec.containers[0].image}') || return
-    WRAPPER_IMAGE=${operator/session-operator:/session-wrapper:}
+    WRAPPER_IMAGE=$(release_wrapper) || return
   fi
   # By name: other Services of the API's pods carry its labels too.
   api_service=$(kubectl -n "$OPERATOR_NAMESPACE" get svc -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=api" \
@@ -436,7 +443,7 @@ loaded() { # case...
 }
 loaded "${cases[@]}"
 # They change what the others use (the token, the controller, the release): alone, after them.
-alone=(data-rotate history-expiry rolling rolling-upgrade kill outage evict)
+alone=(data-rotate history-expiry rolling rolling-upgrade kill outage evict backup)
 setup || setup_failed 'see the lines above'
 for c in "${cases[@]}"; do
   [[ " ${alone[*]} " == *" $c "* ]] || run_case "$c" >&2 &

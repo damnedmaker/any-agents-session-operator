@@ -1,8 +1,26 @@
-# Wrapper
+# Wrapper: how the operator talks to a running agent
 
 One process per pod. It drives interactive Claude Code in a PTY and serves it over HTTP on
 `WRAPPER_LISTEN`. Reach it only over a trusted network: in a session pod the network rule of the
 pod admits the operator only.
+
+This is the interface between the operator and its own wrapper image. It makes no promise to
+other agents or other callers: it may change in any release, and another program that serves it
+is not supported. For other agents there is only [a plan](other-agents.md).
+
+## Calls of the operator
+
+| When | Calls |
+|---|---|
+| the pod has an address | `GET /readyz` |
+| then, until claude is ready (a warm pod: once it is taken) | `GET /v1/state`; for a later run with a saved transcript `PUT /v1/transcript`; `POST /v1/start` |
+| a message waits, and for a warning near the run time or token limit | `POST /v1/messages` |
+| while the run lasts | `GET /v1/events`, `GET /v1/state`, `GET /v1/transcript`; `GET /v1/messages/{id}` for a message not yet confirmed |
+| the run has been idle long enough, or the agent asked to end | `GET /v1/state`, `POST /v1/close` |
+| a caller of the operator API interrupts, or reads the live events | `POST /v1/interrupt`; `GET /v1/state`, `GET /v1/events` |
+| the last events and the transcript of an ended run are archived | `GET /v1/subagents`, `POST /v1/saved` |
+
+## Password per run
 
 With `WRAPPER_PASSWORD_SHA256`, the SHA-256 in hex of a password, every request under `/v1/` needs
 `Authorization: Bearer <password>`, else it gets 401 `unauthorized`; `/healthz` and `/readyz` need
@@ -11,6 +29,13 @@ password of its own per run, derived from `mcpGatewayKey` and stored nowhere. Th
 the hash, as it can read all of its pod, but not get the password from it. This holds against
 callers of the port, the agent among them, not against code that can read the memory of the
 wrapper, which has the same user as the agent: that could learn the password of its own run only.
+
+A run id is `<uid of the Session>/<run number>`. The password is the HMAC-SHA256 of
+`aaso-wrapper-password`, a zero byte and the run id under `mcpGatewayKey`, in unpadded URL-safe
+base64. Every operator process derives it again when it calls, and sends the run id as
+`X-Aaso-Run`.
+
+## Requests
 
 | Request | Does |
 |---|---|
@@ -22,6 +47,7 @@ wrapper, which has the same user as the agent: that could learn the password of 
 | `POST /v1/interrupt` | stop the running turn |
 | `POST /v1/close` | end an idle run: 202, also repeated; 409 `busy` while `idle_ms` is 0 for work that runs, 409 `not_started` before the start |
 | `POST /v1/saved` `{"seq"}` | the caller has every event up to `seq`: the process may end. 409 `not_ended` before `run.ended` or for a smaller `seq` |
+| `POST /v1/usage` `{"session_tokens", "five_hour_percent", "seven_day_percent", "monthly_cost_usd"}` | the newest token count of the whole Session and usage of its login, 0 for an unknown figure, for the [nudges](#self-compaction-and-nudges); it replaces the last one and is no activity |
 | `GET /v1/events` | server-sent events, resumable with `Last-Event-ID` |
 | `GET /v1/subagents` | the subagent files of this run, `application/gzip`: a tar of `<claude session id>/agent-<id>.jsonl` and `.meta.json`; 404 `no_subagents` |
 | `GET /v1/state`, `/healthz`, `/readyz` | status; `state` has `background`, the unfinished background tasks, `run_id`, `last_seq`, the newest event, `ready_once`, `transcript_bytes`, `self_close` `{"explanation"}` (the first 4096 characters) once the agent asked to end, and `idle_ms`: 0 while a turn, a delivery, the boot or background work runs, else the time since the last of them ended; with `self_close`, background work does not count |
@@ -137,11 +163,17 @@ compaction after its turn: `session.compacted` carries the `turn_id` of the turn
 `/compact` with a text on top of `WRAPPER_SELF_COMMAND`, and the settings of claude get
 `autoCompactEnabled: true`, `autoCompactWindow: 1000000` and `idleCompaction: false`.
 
-`WRAPPER_NUDGES` is the list of [nudges](agents.md#nudges) as JSON: `name`, `text`, `contextLimit`
-and `inactivityTime` (in nanoseconds). With it set, the wrapper checks every minute, types the
-texts of the due nudges as one message with the id `aaso:nudge:<random>` and the source `nudge`,
-and publishes one `session.nudged` for each. `idle_ms` of `/v1/state` goes on over a nudge, its
-answer and its `/compact`, unless the agent did other work in between.
+With `WRAPPER_SELF_COMPACT_MIN` above 0, `self_command` refuses `/compact` while the context of
+the main agent is known and below that many tokens; the tool error is
+`WRAPPER_SELF_COMPACT_REFUSAL`.
+
+`WRAPPER_NUDGES` is the list of [nudges](agents.md#nudges) as JSON: `name`, `text`, `contextLimit`,
+`inactivityTime` and `toolWaitTime` (both in nanoseconds), and `sessionTokenUsage`, `authTokenUsage`
+with `window` (`fiveHour` or `sevenDay`) and `authMonthlyCost`, held against the last
+`POST /v1/usage` and never true before one. With it set, the wrapper checks every
+minute, types the texts of the due nudges as one message with the id `aaso:nudge:<random>` and the
+source `nudge`, and publishes one `session.nudged` for each. `idle_ms` of `/v1/state` goes on over a
+nudge, its answer and its `/compact`, unless the agent did other work in between.
 
 ## Chat tools
 

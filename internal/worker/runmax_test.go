@@ -14,6 +14,7 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
 	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
 
 func (w *world) runMax(d time.Duration) {
@@ -256,5 +257,68 @@ func TestTheFirstLimitReachedKeepsTheReason(t *testing.T) {
 	time.Sleep(time.Until(w.session(first).RunningSince.Add(23 * time.Second)))
 	if got := w.session(first); got.Phase != v1alpha1.PhaseRunning || reason() != controller.StoppedByTokens || w.warnings(first) != 0 {
 		t.Errorf("reason %q, %+v, processed %v", reason(), got, w.done(first))
+	}
+}
+
+// told is what the pod of a session was told last, and how often it was told.
+func (w *world) told(session string) (last wrapperclient.Usage, n int) {
+	p := w.pod(session)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n = len(p.told); n > 0 {
+		last = p.told[n-1]
+	}
+	return last, n
+}
+
+// Without a tokenMax too. The next pod is given the total of the Session, not of its own run.
+func TestAPodIsToldTheTokensOfItsSession(t *testing.T) {
+	w := newWorld(t)
+	w.options = func(o *worker.Options) { o.ContinueBackoff = 100 * time.Millisecond }
+	w.idle(0)
+	var a v1alpha1.Agent
+	must(t, w.get("a", &a))
+	a.Spec.Nudges = []v1alpha1.Nudge{{Name: "spent", Text: "Costly.", SessionTokenUsage: 1000}}
+	must(t, k8s.Update(context.Background(), &a))
+	first := name(w.enqueue(w.pool("p", 1), "one"))
+	w.operate()
+	uid := w.first(first)
+	w.spends(first, uid, 200, 300, 500)
+	w.eventually("the count", func() bool { last, _ := w.told(first); return last.SessionTokens == 500 })
+	_, before := w.told(first)
+	time.Sleep(6 * time.Second)
+	if _, n := w.told(first); n != before {
+		t.Errorf("an unchanged count was given %d times", n-before+1)
+	}
+	w.pod(first).crash()
+	w.eventually("the continuation", func() bool { s := w.session(first); return s.Run == 2 && s.Phase == v1alpha1.PhaseRunning })
+	w.eventually("the count of the run before", func() bool { last, _ := w.told(first); return last.SessionTokens == 500 })
+	w.spends(first, uid, 100, 0, 100)
+	w.eventually("the sum", func() bool { last, _ := w.told(first); return last.SessionTokens == 600 })
+	if got := w.session(first); got.Phase != v1alpha1.PhaseRunning || w.tokenWarnings(first) != 0 {
+		t.Errorf("%+v, processed %v", got, w.done(first))
+	}
+}
+
+func TestAPodWithoutUsageIsToldOnce(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	var a v1alpha1.Agent
+	must(t, w.get("a", &a))
+	a.Spec.Nudges = []v1alpha1.Nudge{{Name: "spent", Text: "Costly.", SessionTokenUsage: 1000}}
+	must(t, k8s.Update(context.Background(), &a))
+	first := name(w.enqueue(w.pool("p", 1), "one"))
+	w.operate()
+	uid := w.first(first)
+	p := w.pod(first)
+	p.mu.Lock()
+	p.noUsage = true
+	p.mu.Unlock()
+	w.spends(first, uid, 500, 0, 500)
+	w.eventually("the try", func() bool { _, n := w.told(first); return n == 1 })
+	w.spends(first, uid, 100, 0, 600)
+	time.Sleep(6 * time.Second)
+	if _, n := w.told(first); n != 1 {
+		t.Errorf("told %d times", n)
 	}
 }

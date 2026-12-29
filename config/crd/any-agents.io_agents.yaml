@@ -1567,6 +1567,15 @@ spec:
                     <what to keep>". If mid-task and unsafe, say so and continue.'
                 items:
                   properties:
+                    authMonthlyCost:
+                      exclusiveMinimum: true
+                      minimum: 0
+                      type: number
+                    authTokenUsage:
+                      format: int32
+                      maximum: 100
+                      minimum: 1
+                      type: integer
                     contextLimit:
                       minimum: 1
                       type: integer
@@ -1580,6 +1589,10 @@ spec:
                       maxLength: 63
                       pattern: ^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$
                       type: string
+                    sessionTokenUsage:
+                      format: int64
+                      minimum: 1
+                      type: integer
                     text:
                       maxLength: 4096
                       minLength: 1
@@ -1587,13 +1600,31 @@ spec:
                       x-kubernetes-validations:
                       - message: cannot start with / or !
                         rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
+                    toolWaitTime:
+                      maxLength: 32
+                      type: string
+                      x-kubernetes-validations:
+                      - message: must be above zero
+                        rule: duration(self) > duration('0s')
+                    window:
+                      enum:
+                      - fiveHour
+                      - sevenDay
+                      type: string
                   required:
                   - name
                   - text
                   type: object
                   x-kubernetes-validations:
                   - message: a nudge needs a condition
-                    rule: has(self.contextLimit) || has(self.inactivityTime)
+                    rule: has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime)
+                      || has(self.sessionTokenUsage) || has(self.authTokenUsage) ||
+                      has(self.authMonthlyCost)
+                  - message: authTokenUsage and window need each other
+                    rule: has(self.authTokenUsage) == has(self.window)
+                  - message: 'authTokenUsage is for a subscription and authMonthlyCost
+                      for an API key: set one'
+                    rule: '!(has(self.authTokenUsage) && has(self.authMonthlyCost))'
                 maxItems: 16
                 type: array
                 x-kubernetes-list-map-keys:
@@ -1963,6 +1994,16 @@ spec:
                   enabled:
                     default: true
                     type: boolean
+                  minimumContextUse:
+                    default: 150000
+                    minimum: 0
+                    type: integer
+                  minimumContextUseRefusalNudge:
+                    default: Your context is still too small to compact. Go on with
+                      your work.
+                    maxLength: 4096
+                    minLength: 1
+                    type: string
                 type: object
               serviceAccountName:
                 type: string

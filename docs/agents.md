@@ -76,7 +76,7 @@ metadata: {name: builder}
 spec:
   authRef: claude               # required, an AgentAuth; see login.md
   harness:                      # the agent container; image is required
-    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.23.0
+    image: ghcr.io/szymonrychu/any-agents-session-wrapper:0.24.0
     resources: {requests: {cpu: "1", memory: 2Gi}}
     # securityContext: {...}
   envs:
@@ -297,7 +297,8 @@ What you have to know:
 - `/config` must not be on the list: the ESC does not close it, the next message is lost as key
   presses, and in the test they switched auto-compact off.
 - `/reload-plugins` changes no MCP tools without `--force`, which needs `reload-plugins *`.
-- `compact *` in a loop keeps a session going for ever. There is no limit.
+- `compact *` in a loop keeps a session going for ever with `minimumContextUse: 0`
+  ([self-compaction](#self-compaction)). Above 0 the loop ends once the context is below it.
 - `skill *`, for a skill of your own, also allows more skills in the text behind it.
 - `effort`, `config` and `autocompact` change the settings of the session. With
   [self-compaction](#self-compaction) on, `autocompact` changes no window: the one of its settings
@@ -314,11 +315,19 @@ kind: Agent
 spec:
   selfCompaction:
     enabled: true             # default true
+    minimumContextUse: 150000 # default; 0 is no limit
+    minimumContextUseRefusalNudge: 'Your context is still too small to compact. Go on with your work.' # default
 ```
 
 - **The agent decides.** It compacts with [`self_command`](#self-command-and-self-close)
   `/compact <what to keep>`, which is allowed here also without `selfCommand`; every other command
   still needs it.
+- **Not too early.** While the context of the main agent (as [nudges](#nudges) count it) is below
+  `minimumContextUse` tokens, the agent's `/compact` is refused and the agent gets
+  `minimumContextUseRefusalNudge` instead. While the context is unknown, nothing is refused. This
+  also holds for a `/compact` that only `selfCommand` allows, and not for `/compact` of a caller,
+  other commands or auto-compaction. A nudge with a lower `contextLimit` asks in vain. A nudge with
+  only `inactivityTime` that asks for `/compact` is refused on a small context and costs a turn.
 - **Auto-compaction** stays on as a safety net, with a window of 1M (capped at the model's own),
   and idle compaction is off. `autoCompactEnabled`, `autoCompactWindow` and `idleCompaction` in
   `claudeSettings` of the Agent win.
@@ -354,16 +363,34 @@ spec:
 |---|---|
 | `contextLimit` | while the context is above this many tokens |
 | `inactivityTime` | once the agent did no work for this long (a duration such as `15m`); background tasks and subagents do not count as work |
+| `toolWaitTime` | while one foreground tool call of the main agent has run this long, the time it waits for a foreground subagent or a permission included, timed from its own start; background calls return at once and the calls of subagents do not count. Claude reads the text when the call returns, which is never interrupted. See [below](#nudges-during-a-tool-call) |
+| `sessionTokenUsage` | once the Session used this many tokens, counted as for [`tokenMax`](#token-limit) |
+| `authTokenUsage` with `window` | while all Sessions of the login together used this percent (1 to 100) of a window of the subscription, `window: fiveHour` or `sevenDay` |
+| `authMonthlyCost` | while all Sessions of the login together cost this many dollars in this calendar month (UTC); with an API key |
 
 - **`name`** is unique in the list and is in the history and the metrics. **`text`** is typed
   exactly as written and cannot start with `/` or `!`. A list has at most 16 nudges.
 - **The context** is the input, cache read, cache creation and output tokens of the last answer of
   the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
   unknown until the next answer, and no `contextLimit` holds.
+- **The tokens of the Session** are the count of `tokenMax`, also without a `tokenMax`: input, output
+  and cache tokens of the agent and its subagents, over all pods of the Session, starting anew after
+  a stop at `tokenMax` or `runMax`. The operator tells the pod, about 10 seconds after a message is
+  counted (when the next one starts or its turn ends); the check below comes on top. No
+  `sessionTokenUsage` holds until a new pod was told.
+- **The usage of the login** needs [`monitorUsage`](usage.md) in the `AgentAuth`. It is the newest
+  figure any session of that login reported, and the operator tells every running session of it, on
+  the same way and as fast as the tokens above. So all of them get the nudge at a limit, each
+  once. After the reset of the window, or in a new month, it can be said again.
+  [What the figures leave out](usage.md#what-the-figures-leave-out) holds here too. One nudge takes
+  a percentage or dollars, not both. If the login cannot give the figure (`monitorUsage` off, an
+  endpoint, or the other kind of login), the `Accepted` condition of the Agent stays `True` and its
+  message says `nudge "<name>" cannot fire` and why.
 - **One check a minute,** also during a turn. None while a message is being typed or waits, a
-  self-command waits, a question is open or the session is ending. Several nudges due at once are
-  one message.
-- **Said once.** A nudge is said again only after its conditions stopped holding; a compaction
+  self-command waits, a question or permission dialog is open or the session is ending. Several
+  nudges due at once are one message.
+- **Said once.** A nudge is said again only after its conditions stopped holding, for
+  `toolWaitTime` also once the call it was said in is over; a compaction
   starts those with a `contextLimit` anew. The wrapper keeps this in the pod, so a new pod may say
   it once more.
 - **Nothing more is typed** after a compaction when the nudge alone started the turn and the agent
@@ -375,3 +402,13 @@ spec:
 - Each nudge costs one turn on the full context. The history shows it as `session.nudged` and as a
   `user.message` of source `nudge`.
 - A change applies when the next pod of a session starts.
+  One that removes the last `sessionTokenUsage` nudge also stops the tokens being told to the pods
+  already running.
+
+### Nudges during a tool call
+
+- Nothing is typed while a permission or confirmation dialog is open, and nothing clears that when
+  the dialog is answered: a call that showed one is normally not nudged.
+- A typed nudge waits until the call returns, and only one message waits at a time: a second nudge
+  with a longer `toolWaitTime` is not said during the same call.
+- `toolWaitTime` together with `inactivityTime` practically never holds, as a running call is work.

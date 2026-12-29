@@ -5,6 +5,9 @@
 # rolling-upgrade: UPGRADE is the command that upgrades the operator, for example
 # "test/cluster/up.sh operator" after an install with OPERATOR_VERSION. Without it helm upgrades
 # the release to the chart of this working tree with one more label, which replaces every pod.
+# If the wrapper protocol of this working tree is not that of the running release, the Agents of the
+# case get the wrapper image of the new version once a new copy leads.
+# After a protocol change kill, outage and evict must not follow rolling-upgrade in the same run.sh call.
 # outage: up.sh's Deployments postgres and s3 in OPERATOR_NAMESPACE, and a CNI with NetworkPolicy.
 if [[ -z ${transcript:-} ]]; then
   case_rolling() {
@@ -33,15 +36,40 @@ if [[ -z ${transcript:-} ]]; then
     fi
   }
 
+  ha_led_anew() { # process of the upgrade: a new copy leads, or the upgrade is over
+    local h
+    ! kill -0 "$1" 2>/dev/null || { h=$(ha_holder any-agents-session-operator) &&
+      jq -e --arg h "$h" 'all(.items[]; .metadata.name != $h)' "$tmp/$case.before" >/dev/null; }
+  }
+  # The operator and the image of the Agents go together (docs/upgrade.md): with another wrapper
+  # protocol no new run starts until both are new. The 8 tries of a start bridge the time between.
+  ha_new_wrapper() { # the wrapper image, protocol of the release before, protocol of the new one
+    local image
+    [[ $2 != "$3" ]] || return 0             # new runs have to start on the old image
+    [[ $WRAPPER_IMAGE == "$1" ]] || return 0 # one that was set by hand stays
+    image=$(release_wrapper) || return
+    k patch agent "$pool" "$churn" --type=merge -p "{\"spec\":{\"harness\":{\"image\":\"$image\"}}}" >&2
+  }
+
   case_rolling_upgrade() {
-    local from to
+    local from to wrapper upgrade old new
     ha_up
     ha_control
     ha_gate
+    # The old protocol from a pod of the running release, the new one from the source.
+    old=$(k get pod "$(session=$gate session_pod)" -o json | jq -er \
+      '.spec.containers[] | select(.name == "agent") | .env[] | select(.name == "WRAPPER_PROTOCOL") | .value') ||
+      fail 'no wrapper protocol of the running release'
+    new=$(sed -n 's/^const Protocol = "\(.*\)"$/\1/p' "$here/../../internal/wrapperclient/client.go")
+    check 'no wrapper protocol in the source' test -n "$new"
     from=$(ha_now)
     ha_pods >"$tmp/$case.before"
-    check 'the upgrade failed' ha_upgrade
-    ha_rollout
+    wrapper=$(release_wrapper)
+    { ha_upgrade && ha_rollout; } &
+    upgrade=$!
+    wait_for 1200 'new leader' ha_led_anew "$upgrade"
+    check 'the Agents did not get the new wrapper image' ha_new_wrapper "$wrapper" "$old" "$new"
+    check 'the upgrade failed' wait "$upgrade"
     sleep 20
     to=$(ha_now)
     ha_pods >"$tmp/$case.after"

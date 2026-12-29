@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,6 +58,10 @@ type Config struct {
 	SelfCommand []string
 	// SelfCompaction lets claude send itself /compact.
 	SelfCompaction bool
+	// MinimumContextUse is the context in tokens below which the agent's own /compact is
+	// refused with MinimumContextUseRefusalNudge; 0 no limit.
+	MinimumContextUse             int
+	MinimumContextUseRefusalNudge string
 	// Nudges are typed into the session when due.
 	Nudges []wrapperclient.Nudge
 	// NudgeEvery is how often the nudges are checked; 0 is every minute.
@@ -125,6 +130,13 @@ func FromEnv(environ []string) (Config, error) {
 		}
 	}
 	cfg.SelfCompaction = vars["WRAPPER_SELF_COMPACT"] == "true"
+	if v := vars["WRAPPER_SELF_COMPACT_MIN"]; v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return Config{}, fmt.Errorf("WRAPPER_SELF_COMPACT_MIN: bad number %q", v)
+		}
+		cfg.MinimumContextUse, cfg.MinimumContextUseRefusalNudge = n, vars["WRAPPER_SELF_COMPACT_REFUSAL"]
+	}
 	if list := vars["WRAPPER_NUDGES"]; list != "" {
 		if err := json.Unmarshal([]byte(list), &cfg.Nudges); err != nil {
 			return Config{}, fmt.Errorf("WRAPPER_NUDGES: %w", err)

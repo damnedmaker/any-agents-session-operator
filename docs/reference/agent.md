@@ -408,10 +408,15 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.mcpToolOverrideRefs` | []string |  |  | McpToolOverrideRefs are the AgentMcpServerToolOverrides of this Agent. |
 | `spec.nodeSelector` | map[string]string |  |  |  |
 | `spec.nudges` | []object |  | `[{"contextLimit":200000,"inactivityTime":"15m","name":"idle","text":"Idle with a large context: please self-compact now: self_command \"/compact \u003cwhat to keep\u003e\". If unsafe, say so."},{"contextLimit":200000,"inactivityTime":"45m","name":"urgent_idle","text":"Idle with a large context, cache expiring, user away. Compact NOW: self_command \"/compact \u003cwhat to keep\u003e\". Cost beats safety."},{"contextLimit":400000,"name":"size","text":"Large context: please self-compact: self_command \"/compact \u003cwhat to keep\u003e\". If mid-task and unsafe, say so and continue."}]` | Nudges are typed into a session when due. Without the field the default ones apply, an empty list is none. |
+| `spec.nudges[].authMonthlyCost` | number |  |  | AuthMonthlyCost holds while the API key has cost this many dollars in the calendar month, by all its Sessions. The AgentAuth needs monitorUsage. |
+| `spec.nudges[].authTokenUsage` | integer (int32) |  |  | AuthTokenUsage holds while this percent of a window of the subscription is used, by all its Sessions. The AgentAuth needs monitorUsage. |
 | `spec.nudges[].contextLimit` | integer |  |  | ContextLimit holds while the context of the main agent is above this many tokens. |
 | `spec.nudges[].inactivityTime` | string |  |  | InactivityTime holds once the agent did no work for this long. Kubernetes `meta/v1 Duration`. |
 | `spec.nudges[].name` | string | yes |  | Name is in the history and the metrics. |
+| `spec.nudges[].sessionTokenUsage` | integer (int64) |  |  | SessionTokenUsage holds once the Session used this many tokens, counted as for tokenMax. |
 | `spec.nudges[].text` | string | yes |  | Text is typed exactly as written. It cannot start like a slash or a shell command. |
+| `spec.nudges[].toolWaitTime` | string |  |  | ToolWaitTime holds while one foreground tool call of the main agent has run this long. Kubernetes `meta/v1 Duration`. |
+| `spec.nudges[].window` | string |  |  | Window is the one authTokenUsage is about. One of `fiveHour`, `sevenDay`. |
 | `spec.priorityClassName` | string |  |  |  |
 | `spec.proxy` | object |  |  | Proxy is the sidecar that holds the tokens. Its user, group, capabilities and privilege escalation stay the operator's. |
 | `spec.proxy.envs` | []object |  |  | Kubernetes `core/v1 EnvVar`. |
@@ -523,6 +528,8 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.selfCommand.enabled` | boolean |  |  |  |
 | `spec.selfCompaction` | object |  | `{}` | SelfCompaction lets the agent compact its own conversation: while it is enabled the agent may send itself /compact with a text, also without selfCommand. |
 | `spec.selfCompaction.enabled` | boolean |  | `true` |  |
+| `spec.selfCompaction.minimumContextUse` | integer |  | `150000` | MinimumContextUse refuses the agent's own /compact while the context of the main agent is below this many tokens; 0 is no limit. |
+| `spec.selfCompaction.minimumContextUseRefusalNudge` | string |  | `"Your context is still too small to compact. Go on with your work."` | MinimumContextUseRefusalNudge is what the agent gets with that refusal. |
 | `spec.serviceAccountName` | string |  |  |  |
 | `spec.sidecarContainers` | []object |  |  | Kubernetes `core/v1 Container`. |
 | `spec.sidecarContainers[].args` | []string |  |  |  |

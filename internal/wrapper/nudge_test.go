@@ -14,6 +14,9 @@ var configured = []wrapperclient.Nudge{
 	{Name: "idle", Text: "rest", ContextLimit: 200_000, InactivityTime: 15 * time.Minute},
 	{Name: "size", Text: "big", ContextLimit: 400_000},
 	{Name: "away", Text: "away", InactivityTime: time.Hour},
+	{Name: "wait", Text: "slow", ContextLimit: 100, ToolWaitTime: 10 * time.Minute},
+	{Name: "spent", Text: "costly", SessionTokenUsage: 5_000_000},
+	{Name: "both", Text: "costly and big", ContextLimit: 300_000, SessionTokenUsage: 5_000_000},
 }
 
 func names(due []wrapperclient.Nudge) (out []string) {
@@ -25,19 +28,27 @@ func names(due []wrapperclient.Nudge) (out []string) {
 
 func TestEveryConditionOfANudgeHasToHold(t *testing.T) {
 	for _, c := range []struct {
-		tokens, minutes int
-		want            []string
+		tokens, minutes, waiting int
+		used                     int64
+		want                     []string
 	}{
-		{200_000, 15, nil},
-		{200_001, 14, nil},
-		{200_001, 15, []string{"idle"}},
-		{400_001, 0, []string{"size"}},
-		{0, 60, []string{"away"}},
-		{400_001, 60, []string{"idle", "size", "away"}},
+		{200_000, 15, 0, 0, nil},
+		{200_001, 14, 0, 0, nil},
+		{200_001, 15, 0, 0, []string{"idle"}},
+		{400_001, 0, 0, 0, []string{"size"}},
+		{0, 60, 0, 0, []string{"away"}},
+		{400_001, 60, 0, 0, []string{"idle", "size", "away"}},
+		{101, 0, 10, 0, []string{"wait"}},
+		{101, 0, 9, 0, nil},
+		{100, 0, 10, 0, nil},
+		{0, 0, 0, 4_999_999, nil},
+		{300_000, 0, 0, 5_000_000, []string{"spent"}},
+		{300_001, 0, 0, 5_000_000, []string{"spent", "both"}},
 	} {
-		due, _ := decide(configured, facts{c.tokens, time.Duration(c.minutes) * time.Minute}, nil)
+		due, _ := decide(configured, facts{c.tokens, time.Duration(c.minutes) * time.Minute,
+			time.Duration(c.waiting) * time.Minute, wrapperclient.Usage{SessionTokens: c.used}}, nil)
 		if got := names(due); !slices.Equal(got, c.want) {
-			t.Errorf("%d tokens, %d min: %q, want %q", c.tokens, c.minutes, got, c.want)
+			t.Errorf("%d tokens, %d min, %d used: %q, want %q", c.tokens, c.minutes, c.used, got, c.want)
 		}
 	}
 }
@@ -217,5 +228,99 @@ func TestWorkBetweenTwoChecksMakesANudgeDueAgain(t *testing.T) {
 	time.Sleep(2500 * time.Millisecond)
 	if n := ev.count("session.nudged"); n != 2 {
 		t.Errorf("%d nudges", n)
+	}
+}
+
+// Each long foreground call of the main agent is said once, also the second of two in a row that
+// no check saw ending; a background call returns at once and never counts.
+func TestEachLongToolCallIsNudgedOnce(t *testing.T) {
+	g := newRig(t, scripted(t, turnOf("^go",
+		map[string]any{"tool": "Bash", "background": 60},
+		map[string]any{"tool": "Bash", "sleep": 2.5, "result": "ok"},
+		map[string]any{"tool": "Agent", "sleep": 2.5, "result": "ok"},
+		map[string]any{"text": "worked"}, map[string]any{"sleep": 1.5})),
+		withNudges(wrapperclient.Nudge{Name: "wait", Text: "Slow.", ToolWaitTime: time.Millisecond}),
+		func(c *Config) { c.NudgeEvery = time.Second })
+	ev := g.events("")
+	g.start("go")
+	worked := ev.wait(t, "worked", textIs("worked"))
+	ev.wait(t, "completed", completes(worked.Data["turn_id"]))
+	if n := ev.count("session.nudged"); n != 2 {
+		t.Errorf("%d nudges", n)
+	}
+	if turns := g.turns(); len(turns) != 1 {
+		t.Errorf("turns = %q", turns)
+	}
+}
+
+// A login nudge goes by its own window, ends with its figure and is then said again.
+func TestTheUsageOfTheLoginIsNudgedOncePerWindow(t *testing.T) {
+	list := []wrapperclient.Nudge{
+		{Name: "hours", AuthTokenUsage: 80, Window: wrapperclient.WindowFiveHour},
+		{Name: "week", AuthTokenUsage: 80, Window: wrapperclient.WindowSevenDay},
+		{Name: "bill", AuthMonthlyCost: 25.5},
+		{Name: "large", AuthTokenUsage: 80, Window: wrapperclient.WindowFiveHour, ContextLimit: 100},
+	}
+	said := map[string]bool{}
+	for i, c := range []struct {
+		tokens int
+		told   wrapperclient.Usage
+		want   []string
+	}{
+		{0, wrapperclient.Usage{}, nil},
+		{0, wrapperclient.Usage{FiveHourPercent: 79.9, SevenDayPercent: 79.9, MonthlyCostUSD: 25.4}, nil},
+		{0, wrapperclient.Usage{FiveHourPercent: 80}, []string{"hours"}},
+		{101, wrapperclient.Usage{FiveHourPercent: 95}, []string{"large"}},
+		{101, wrapperclient.Usage{SevenDayPercent: 80}, []string{"week"}}, // the five hours reset
+		{101, wrapperclient.Usage{FiveHourPercent: 81, SevenDayPercent: 90}, []string{"hours", "large"}},
+		{0, wrapperclient.Usage{MonthlyCostUSD: 25.5}, []string{"bill"}},
+		{0, wrapperclient.Usage{MonthlyCostUSD: 30}, nil},
+		{0, wrapperclient.Usage{}, nil}, // the next month
+		{0, wrapperclient.Usage{MonthlyCostUSD: 26}, []string{"bill"}},
+	} {
+		due, still := decide(list, facts{tokens: c.tokens, told: c.told}, said)
+		if got := names(due); !slices.Equal(got, c.want) {
+			t.Errorf("step %d: %q, want %q", i, got, c.want)
+		}
+		for _, n := range due {
+			still[n.Name] = true
+		}
+		said = still
+	}
+}
+
+// The figure comes from the operator, also during a turn: until it is there nothing is said, and
+// more use does not say it again.
+func TestTheTokensOfTheSessionAreToldAndNudgedOnce(t *testing.T) {
+	g := newRig(t, scripted(t, turnOf("^go",
+		map[string]any{"text": "working"}, map[string]any{"await_input": true}, map[string]any{"tool": "Bash", "result": "ok"},
+		map[string]any{"text": "heard"}, map[string]any{"sleep": 1})),
+		withNudges(wrapperclient.Nudge{Name: "spent", Text: "Costly.", SessionTokenUsage: 1000}))
+	ev := g.events("")
+	g.start("go")
+	ev.wait(t, "working", textIs("working"))
+	tell := func(body string, want int) {
+		if code, out := g.do("POST", "/v1/usage", body); code != want {
+			t.Errorf("%s: %d %v", body, code, out)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	tell(`{"session_tokens":999}`, 200)
+	tell(`{`, 400)
+	if n := ev.count("session.nudged"); n != 0 {
+		t.Errorf("%d nudges below the limit", n)
+	}
+	tell(`{"session_tokens":1000}`, 200)
+	if e := ev.wait(t, "nudged", typed("session.nudged")); e.Data["name"] != "spent" {
+		t.Errorf("session.nudged = %v", e.Data)
+	}
+	tell(`{"session_tokens":2000}`, 200)
+	heard := ev.wait(t, "heard", textIs("heard"))
+	ev.wait(t, "completed", completes(heard.Data["turn_id"]))
+	if n := ev.count("session.nudged"); n != 1 {
+		t.Errorf("%d nudges", n)
+	}
+	if n := ev.count("turn.started"); n != 1 {
+		t.Errorf("%d turns", n)
 	}
 }

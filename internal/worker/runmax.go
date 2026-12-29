@@ -2,8 +2,10 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
+	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
 	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
 	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
@@ -66,7 +69,8 @@ func (f *follower) warn(ctx context.Context, to wrapperclient.Target, within tim
 }
 
 // watchTokenMax does with tokenMax what watchRunMax does with runMax. What a run used is what
-// the database has counted of its events, so an operator that takes over goes on with it.
+// the database has counted of its events, so an operator that takes over goes on with it. The pod
+// is told the same count, and what its login has used, while a nudge of the Agent goes by them.
 func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target) {
 	failed := func(what string, err error) {
 		slog.Warn(what, "namespace", ref.Namespace, "session", ref.Name, "run", ref.Run, "err", err)
@@ -75,6 +79,12 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 		wait   time.Duration
 		warned int64 // the limit the agent knows of
 		try    int
+		told   *wrapperclient.Usage // what the pod knows; nil before the first time
+		old    bool                 // a wrapper from before the upgrade: it takes no usage
+		// What the nudges go by. It stays: the pod keeps the nudges it was made with.
+		bySession, byLogin bool
+		login              *metrics.Login // of the run, once read; empty for one that is not monitored
+		of                 loginFigures
 	)
 	for {
 		select {
@@ -91,15 +101,61 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 			return
 		}
 		limit := agent.Spec.TokenMax
-		if limit <= 0 {
+		for _, n := range agent.Spec.Nudges {
+			bySession = bySession || n.SessionTokenUsage > 0
+			byLogin = byLogin || n.AuthTokenUsage > 0 || n.AuthMonthlyCost != nil
+		}
+		tell := !old && (bySession || byLogin)
+		if limit <= 0 && !tell {
 			wait = idleLook
 			continue
 		}
 		wait = 5 * time.Second // the count is written about that often
 		used, err := f.Queue.TokensUsed(ctx, string(ref.UID), ref.Run)
-		switch {
-		case err != nil:
+		if err != nil {
 			failed("reading the tokens of a run failed", err)
+			continue
+		}
+		// Before the limits: a warning may take long, and a run at tokenMax still tells its pod.
+		if tell {
+			if byLogin {
+				if login == nil {
+					if login, err = f.loginOf(ctx, ref); err == nil && login == nil {
+						login = &metrics.Login{}
+					}
+				}
+				if err == nil && login.Auth != "" {
+					err = f.loginUsage(ctx, ref.Namespace, *login, &of)
+				}
+				if err != nil {
+					failed("reading the usage of the login of a run failed", err)
+				} else {
+					of.read = true
+				}
+			}
+			next := of.told
+			next.SessionTokens = used
+			// A count of 0 alone says nothing and is not sent; once the login is read, its zeros
+			// are. The count does not wait for the login: before the first read it goes with zero
+			// login figures.
+			if (bySession && used > 0 || of.read) && (told == nil || *told != next) {
+				// Short: the look at the limit waits for it.
+				call, cancel := context.WithTimeout(ctx, wait)
+				err := f.Wrapper.Usage(call, to, next)
+				cancel()
+				var refused *wrapperclient.Error
+				switch {
+				case err == nil:
+					told = &next
+				case errors.As(err, &refused) && refused.Status == http.StatusNotFound:
+					old = true // its nudges do not ask for the usage
+				default:
+					failed("telling the pod its usage failed", err)
+				}
+			}
+		}
+		switch {
+		case limit <= 0:
 		case used >= limit:
 			err := f.stopAtLimit(ctx, ref, controller.StoppedByTokens,
 				fmt.Sprintf("stopped after %d tokens, tokenMax of the Agent is %d", used, limit))
@@ -118,6 +174,33 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 			}
 		}
 	}
+}
+
+// loginFigures is what the pod is told of its login, as last read.
+type loginFigures struct {
+	told    wrapperclient.Usage // without the token count
+	windows map[string]metrics.Window
+	read    bool
+}
+
+// loginUsage takes the newest figures any session of the login reported. An older answer can
+// report less than another before it, so a window never goes down before it resets. A window that
+// has reset and a new month are 0.
+func (f *follower) loginUsage(ctx context.Context, namespace string, login metrics.Login, of *loginFigures) error {
+	windows, cost, err := f.Queue.LoginUsage(ctx, namespace, login)
+	if err != nil {
+		return err
+	}
+	for name, w := range windows {
+		if before := of.windows[name]; before.ResetsAt.Equal(w.ResetsAt) {
+			w.Percent = max(w.Percent, before.Percent)
+			windows[name] = w
+		}
+	}
+	of.windows = windows
+	of.told = wrapperclient.Usage{FiveHourPercent: windows[metrics.WindowFiveHour].Percent,
+		SevenDayPercent: windows[metrics.WindowWeekly].Percent, MonthlyCostUSD: cost}
+	return nil
 }
 
 // watchRunMax warns the agent at 80 percent of runMax and marks the run at the limit; its

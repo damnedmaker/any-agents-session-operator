@@ -39,11 +39,15 @@ file, use it as it is. If you deleted it, either
 
 ## From 0.23.0
 
-- **Nudges are a list,** [`spec.nudges`](agents.md#nudges) of the Agent.
+- **Nudges are a list,** [`spec.nudges`](agents.md#nudges) of the Agent, with the conditions
+  `contextLimit`, `inactivityTime`, `toolWaitTime`, `sessionTokenUsage`, `authTokenUsage` and
+  `authMonthlyCost`. The last two need `monitorUsage` in the `AgentAuth`.
   `selfCompaction.minTokens`, `maxTokens`, `idleAfter`, `urgentIdleAfter` and `repeatTokens` are
   gone: remove them from your Agents, and write them as a list if they were not the defaults.
 - `selfCompaction.enabled: false` no longer stops the nudges, and the default texts ask for
   `/compact`: set `nudges: []` too.
+- An agent's own `/compact` is now refused below 150000 tokens of context
+  ([`selfCompaction.minimumContextUse`](agents.md#self-compaction), `0` for no limit).
 - A nudge is no longer repeated as the context grows, and its text has no numbers.
 - The history event `session.nudged` has `name` instead of `reason`, and the metric
   `aaso_compaction_nudges_total{reason}` is now `aaso_nudges_total{nudge}`.
@@ -62,7 +66,9 @@ file, use it as it is. If you deleted it, either
   `rateLimit` and refuses a `Webhook` that uses `find`, with 503. A migration adds the table
   `webhook_hits`.
 - Before you go back to 0.23.0 or older, remove both: the old CRD drops `rateLimit` without a word,
-  and a `Webhook` with `find` stops taking events.
+  and a `Webhook` with `find` stops taking events. The old CRD also drops an Agent's `spec.nudges`,
+  `minimumContextUse` and `minimumContextUseRefusalNudge`, so after going back to 0.23.0 custom
+  nudges are lost and the old `selfCompaction` defaults apply unless the old fields are restored.
 
 ## From 0.22.0
 

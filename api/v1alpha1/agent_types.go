@@ -122,11 +122,25 @@ type SelfCompaction struct {
 	// +kubebuilder:default=true
 	// +optional
 	Enabled *bool `json:"enabled,omitempty"`
+	// MinimumContextUse refuses the agent's own /compact while the context of the main agent is
+	// below this many tokens; 0 is no limit.
+	// +kubebuilder:default=150000
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	MinimumContextUse *int `json:"minimumContextUse,omitempty"`
+	// MinimumContextUseRefusalNudge is what the agent gets with that refusal.
+	// +kubebuilder:default="Your context is still too small to compact. Go on with your work."
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	// +optional
+	MinimumContextUseRefusalNudge string `json:"minimumContextUseRefusalNudge,omitempty"`
 }
 
 // Nudge is a text typed into a session once all conditions it names hold. It is said once, and
 // again only after they stopped holding.
-// +kubebuilder:validation:XValidation:rule="has(self.contextLimit) || has(self.inactivityTime)",message="a nudge needs a condition"
+// +kubebuilder:validation:XValidation:rule="has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime) || has(self.sessionTokenUsage) || has(self.authTokenUsage) || has(self.authMonthlyCost)",message="a nudge needs a condition"
+// +kubebuilder:validation:XValidation:rule="has(self.authTokenUsage) == has(self.window)",message="authTokenUsage and window need each other"
+// +kubebuilder:validation:XValidation:rule="!(has(self.authTokenUsage) && has(self.authMonthlyCost))",message="authTokenUsage is for a subscription and authMonthlyCost for an API key: set one"
 type Nudge struct {
 	// Name is in the history and the metrics.
 	// +kubebuilder:validation:MaxLength=63
@@ -147,6 +161,32 @@ type Nudge struct {
 	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
 	// +optional
 	InactivityTime *metav1.Duration `json:"inactivityTime,omitempty"`
+	// ToolWaitTime holds while one foreground tool call of the main agent has run this long.
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
+	// +optional
+	ToolWaitTime *metav1.Duration `json:"toolWaitTime,omitempty"`
+	// SessionTokenUsage holds once the Session used this many tokens, counted as for tokenMax.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	SessionTokenUsage int64 `json:"sessionTokenUsage,omitempty"`
+	// AuthTokenUsage holds while this percent of a window of the subscription is used, by all its
+	// Sessions. The AgentAuth needs monitorUsage.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	// +optional
+	AuthTokenUsage int32 `json:"authTokenUsage,omitempty"`
+	// Window is the one authTokenUsage is about.
+	// +kubebuilder:validation:Enum=fiveHour;sevenDay
+	// +optional
+	Window string `json:"window,omitempty"`
+	// AuthMonthlyCost holds while the API key has cost this many dollars in the calendar month, by all
+	// its Sessions. The AgentAuth needs monitorUsage.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:ExclusiveMinimum=true
+	// +optional
+	AuthMonthlyCost *float64 `json:"authMonthlyCost,omitempty"`
 }
 
 type AgentSpec struct {

@@ -4,6 +4,7 @@ package wrapper
 
 import (
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
@@ -18,12 +19,24 @@ const defaultNudgeEvery = time.Minute
 type facts struct {
 	tokens int           // in the context of the main agent; 0 while unknown
 	idle   time.Duration // since the agent did work; 0 while it does
+	// toolWait is how long the oldest open tool call of the main agent has run; 0 without one.
+	toolWait time.Duration
+	// told is what the operator told last; 0 while unknown.
+	told wrapperclient.Usage
 }
 
 // holds reports whether every condition n names holds.
 func holds(n wrapperclient.Nudge, f facts) bool {
+	percent := f.told.FiveHourPercent
+	if n.Window == wrapperclient.WindowSevenDay {
+		percent = f.told.SevenDayPercent
+	}
 	return (n.ContextLimit == 0 || f.tokens > n.ContextLimit) &&
-		(n.InactivityTime == 0 || f.idle >= n.InactivityTime)
+		(n.InactivityTime == 0 || f.idle >= n.InactivityTime) &&
+		(n.ToolWaitTime == 0 || f.toolWait >= n.ToolWaitTime) &&
+		(n.SessionTokenUsage == 0 || f.told.SessionTokens >= n.SessionTokenUsage) &&
+		(n.AuthTokenUsage == 0 || percent >= float64(n.AuthTokenUsage)) &&
+		(n.AuthMonthlyCost == 0 || f.told.MonthlyCostUSD >= n.AuthMonthlyCost)
 }
 
 // decide returns the nudges that are due, and which of those said before still hold: the others
@@ -66,6 +79,18 @@ func (r *Runtime) nudges(stop <-chan struct{}) {
 	}
 }
 
+// postUsage takes the figures of the operator. It is no activity.
+func (r *Runtime) postUsage(w http.ResponseWriter, req *http.Request) {
+	var told wrapperclient.Usage
+	if !decode(w, req, &told) {
+		return
+	}
+	r.mu.Lock()
+	r.told = told
+	r.mu.Unlock()
+	reply(w, http.StatusOK, map[string]string{})
+}
+
 // nudge types the nudges that are due, if any, as one message. A queued message goes first; a
 // nudge that could not be typed is not spent.
 func (r *Runtime) nudge(state *nudgeState) {
@@ -76,9 +101,9 @@ func (r *Runtime) nudge(state *nudgeState) {
 		r.mu.Unlock()
 		return
 	}
-	sess, rested, nudgeTurn := r.sess, r.rested, r.nudgeTurn
+	sess, rested, nudgeTurn, told := r.sess, r.rested, r.nudgeTurn, r.told
 	r.mu.Unlock()
-	tokens, compactions, running, ok := sess.NudgeState()
+	tokens, compactions, running, calling, ok := sess.NudgeState()
 	if compactions != state.compactions {
 		state.compactions = compactions
 		// The context started anew. A nudge without a limit stays said: it would else follow
@@ -92,9 +117,11 @@ func (r *Runtime) nudge(state *nudgeState) {
 	if !ok {
 		return
 	}
-	// Work since a nudge was said ended its inactivity, also work no check has seen.
+	// Work since a nudge was said ended its inactivity, and a call begun since then says that the
+	// one it was said in is over: both also when no check has seen it.
 	for _, n := range r.cfg.Nudges {
-		if n.InactivityTime > 0 && rested.After(state.saidAt[n.Name]) {
+		if n.InactivityTime > 0 && rested.After(state.saidAt[n.Name]) ||
+			n.ToolWaitTime > 0 && calling.After(state.saidAt[n.Name]) {
 			delete(state.said, n.Name)
 		}
 	}
@@ -103,7 +130,11 @@ func (r *Runtime) nudge(state *nudgeState) {
 	if running && !nudgeTurn {
 		idle = 0
 	}
-	due, still := decide(r.cfg.Nudges, facts{tokens, idle}, state.said)
+	var toolWait time.Duration
+	if !calling.IsZero() {
+		toolWait = time.Since(calling)
+	}
+	due, still := decide(r.cfg.Nudges, facts{tokens, idle, toolWait, told}, state.said)
 	state.said = still
 	if len(due) == 0 {
 		return

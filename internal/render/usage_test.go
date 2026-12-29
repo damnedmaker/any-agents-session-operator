@@ -51,6 +51,35 @@ func TestCheckUsageLimit(t *testing.T) {
 	}
 }
 
+func TestTheNoteOfANudgeThatCannotFire(t *testing.T) {
+	key := &v1alpha1.AuthSecret{SecretKeyRef: loginKey}
+	subscription := monitored("claude", v1alpha1.AgentAuthSpec{Subscription: key})
+	apiKey := monitored("key", v1alpha1.AgentAuthSpec{APIKey: key})
+	off := subscription.DeepCopy()
+	off.Spec.MonitorUsage = false
+	endpoint := &v1alpha1.AgentAuth{ObjectMeta: metav1.ObjectMeta{Name: "own"}, Spec: v1alpha1.AgentAuthSpec{Endpoint: &v1alpha1.AuthEndpoint{}}}
+	size := v1alpha1.Nudge{Name: "size", ContextLimit: 1}
+	week := v1alpha1.Nudge{Name: "week", AuthTokenUsage: 80, Window: "sevenDay"}
+	bill := v1alpha1.Nudge{Name: "bill", AuthMonthlyCost: ptr.To(25.5)}
+	for name, c := range map[string]struct {
+		nudge v1alpha1.Nudge
+		auth  *v1alpha1.AgentAuth
+		want  string
+	}{
+		"another condition":       {size, off, ""},
+		"percent":                 {week, subscription, ""},
+		"dollars":                 {bill, apiKey, ""},
+		"not monitored":           {week, off, `nudge "week" cannot fire: monitorUsage of AgentAuth "claude" is off`},
+		"an endpoint":             {week, endpoint, `nudge "week" cannot fire: AgentAuth "own" is an endpoint, its usage is not known`},
+		"percent on an API key":   {week, apiKey, `nudge "week" cannot fire: AgentAuth "key" is an API key, it has authMonthlyCost`},
+		"dollars on subscription": {bill, subscription, `nudge "bill" cannot fire: AgentAuth "claude" is a subscription, it has authTokenUsage`},
+	} {
+		if got := render.AgentNote(v1alpha1.AgentSpec{Nudges: []v1alpha1.Nudge{size, c.nudge}}, c.auth); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestAMonitoredRun(t *testing.T) {
 	key := &v1alpha1.AuthSecret{SecretKeyRef: loginKey}
 	for kind, spec := range map[string]v1alpha1.AgentAuthSpec{

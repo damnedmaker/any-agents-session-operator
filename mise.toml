@@ -139,6 +139,16 @@ trap 'test/cluster/up.sh down' EXIT
 scripts/pictures.sh && test/cluster/up.sh run untrusted
 '''
 
+[tasks."ci:kind"]
+description = "The cluster cases CI runs for a pull request, in a kind cluster of their own; needs aws and CLUSTER_KUBECONFIG"
+run = '''
+export CLUSTER_NAME=aaso-ci
+WORKERS=1 REPLICAS=1 test/cluster/up.sh up
+trap 'test/cluster/up.sh down' EXIT
+# The endpoint cases are what docs/login.md says is tested.
+test/cluster/up.sh run endpoint-x-api-key endpoint-bearer backup
+'''
+
 [tasks."cluster:up"]
 description = "kind cluster with the operator; needs CLUSTER_KUBECONFIG (parameters in test/cluster/up.sh)"
 run = "test/cluster/up.sh up"

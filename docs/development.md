@@ -49,6 +49,11 @@ Cluster test against an installed operator, asks no model (parameters at the top
 
     NAMESPACE=sessions test/cluster/run.sh
 
+The cluster cases CI runs for a pull request, in a kind cluster of their own; needs `aws` too, for
+the case `backup`, which runs the commands of [the backup guide](backup.md):
+
+    CLUSTER_KUBECONFIG=$PWD/ci.kubeconfig mise run ci:kind
+
 One webhook event per second for a time (default 600 s) with one open event stream, to run beside
 an upgrade or a lost copy; it needs `webhook.enabled`:
 

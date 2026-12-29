@@ -1048,6 +1048,7 @@ func (f *fake) tool(s step, n int, esc *escState) bool {
 		input = map[string]any{}
 	}
 	f.assistantLine(map[string]any{"type": "tool_use", "id": id, "name": s.Tool, "input": input})
+	f.hook("PreToolUse", map[string]any{"tool_name": s.Tool, "tool_input": input, "tool_use_id": id})
 	result, failed := s.Result, s.Fail
 	if s.Call != "" {
 		result, failed = f.call(s.Call, input)

@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
       - id: paths
         run: |
@@ -44,6 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       # Go build and module folders. Saved once per go.sum and mise.toml, so pull requests add
       # to the 10 GB of the repository only when those change. The tests run with -count=1.
@@ -74,6 +77,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - *gocache
       # With the exact version in the folder, setup-envtest asks GitHub for nothing.
@@ -108,6 +113,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - *gocache
       - run: mise run generate
@@ -120,6 +127,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: helm lint charts/any-agents-session-operator -f helmfile.values.yaml --set adminToken.value=ci --set mcpGatewayKey.value=ci-only-key-of-thirty-two-chars-long
       - run: helm template ci charts/any-agents-session-operator -f helmfile.values.yaml --set adminToken.value=ci --set mcpGatewayKey.value=ci-only-key-of-thirty-two-chars-long >/dev/null
@@ -143,6 +152,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # The operator and wrapper Dockerfiles build linux/amd64 only.
       - run: docker buildx build --platform ${{ matrix.image == 'gvisor' && 'linux/amd64,linux/arm64' || 'linux/amd64' }} -f images/${{ matrix.image }}/Dockerfile .
@@ -159,6 +170,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - *gocache
       - name: Let ordinary users make user namespaces, which Ubuntu refuses
@@ -180,6 +193,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: CLUSTER_KUBECONFIG="$RUNNER_TEMP/kubeconfig" mise run docs:pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -196,6 +211,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: CLUSTER_KUBECONFIG="$RUNNER_TEMP/kubeconfig" mise run ci:kind
 
@@ -204,7 +221,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: mise run secrets
       - run: pre-commit validate-config
+
+  # The one check a pull request needs. A skipped job counts as passed only if changes, which
+  # decides what is skipped, succeeded. A new job goes into needs.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [changes, lint, test, generated, chart, images, gvisor, pictures, kind, gitleaks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: No job failed or was cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e '.changes.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"

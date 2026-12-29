@@ -53,6 +53,8 @@ type RunView struct {
 	Trigger   *queue.Trigger    `json:"trigger,omitempty"` // of the Session
 	Message   string            `json:"message,omitempty"` // of the end
 	Context   *metrics.Context  `json:"context,omitempty"`
+	// Models are the tokens of the run by model, of all its agents.
+	Models map[string]metrics.ModelTokens `json:"models,omitempty"`
 }
 
 // Cursor names v as After of the following page.
@@ -195,6 +197,7 @@ func (s *Server) Runs(ctx context.Context, c Caller, q RunQuery) (RunList, error
 			Labels: run.Labels, Prompt: run.Prompt, Reason: run.Reason,
 			StartedAt: run.StartedAt.UTC(), EndedAt: run.EndedAt.UTC(), EraseAt: run.EraseAt.UTC(),
 			Trigger: utc(run.Trigger), Message: run.Message, Context: run.Context.Brief(),
+			Models: run.Models,
 		})
 	}
 	if more {

@@ -29,6 +29,7 @@ func shape(t *testing.T, q *Postgres) (lines string) {
 func TestUndoAndUpAgain(t *testing.T) {
 	q, _ := newQueue(t)
 	stored := add(t, q, poolA, "kept", 1)
+	record(t, q, Run{UID: "u", Namespace: "ns", Session: "s", Run: 1, Prompt: "kept"})
 	before := fstest.MapFS{}
 	source := fstest.MapFS{
 		"migrations/9999_test.sql":      {Data: []byte(`ALTER TABLE items ADD COLUMN extra int NOT NULL DEFAULT 1`)},
@@ -78,5 +79,8 @@ func TestUndoAndUpAgain(t *testing.T) {
 	}
 	if got := must(q.Get(t.Context(), stored.ID))(t); got.Prompt != "kept" || got.State != StateQueued {
 		t.Fatalf("stored item: %+v", got)
+	}
+	if got := must(q.GetRun(t.Context(), "u", 1))(t); got.Prompt != "kept" || got.Models != nil {
+		t.Fatalf("stored run: %+v", got)
 	}
 }

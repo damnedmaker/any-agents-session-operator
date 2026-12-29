@@ -29,6 +29,7 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
 	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
 	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
+	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
 	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
 	"github.com/szymonrychu/any-agents-session-operator/internal/render"
 	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
@@ -122,9 +123,13 @@ func TestAFinishedRunIsInTheHistory(t *testing.T) {
 		t.Fatalf("a running run is listed: %+v", got)
 	}
 	uid := string(w.object(name(item)).UID)
+	w.pod(name(item)).uses(5)
 	w.pod(name(item)).exit()
 	w.eventually("the run", func() bool { return len(w.runs()) == 1 })
 	got := w.runs()[0]
+	if want := spent(5); !maps.Equal(got.Models, want) {
+		t.Errorf("models %v", got.Models)
+	}
 	if !maps.Equal(got.Labels, map[string]string{"team": "x", "ticket": "7"}) {
 		t.Errorf("labels %v", got.Labels)
 	}
@@ -252,6 +257,27 @@ func TestClosingARunSurvivesACrash(t *testing.T) {
 				t.Errorf("rows %+v, before %+v", got, before)
 			}
 		})
+	}
+}
+
+// spent is what a run that used input tokens of the model of pod.uses says of it.
+func spent(input int64) map[string]metrics.ModelTokens {
+	return map[string]metrics.ModelTokens{"claude-a-1": {Input: input}}
+}
+
+// A run that was cut, and the one that continued it and was stopped, each say what they used.
+func TestCutAndStoppedRunsHaveTheirOwnTokens(t *testing.T) {
+	w, s, _ := holding(t, 100*time.Millisecond, nil)
+	w.saved(s, 1, 1)
+	w.pod(s).uses(10)
+	w.crashRun(s, 1, 1)
+	w.saved(s, 2, 1)
+	w.pod(s).uses(20)
+	w.stopSession(s)
+	w.eventually("both runs", func() bool { return len(w.runs()) == 2 })
+	got := w.runs()
+	if got[0].Reason != "stopped" || !maps.Equal(got[0].Models, spent(20)) || !maps.Equal(got[1].Models, spent(10)) {
+		t.Errorf("%+v", got)
 	}
 }
 

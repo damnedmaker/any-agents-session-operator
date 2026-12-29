@@ -16,13 +16,12 @@ spec:
       - reload-plugins
       - reload-skills
       - self-close
-  selfCompaction:           # on without the block; these are the defaults
+  selfCompaction:           # on without the block
     enabled: true
-    minTokens: 200000
-    idleAfter: 15m
-    urgentIdleAfter: 45m
-    maxTokens: 400000
-    repeatTokens: 50000
+  nudges:                   # without the field there are three default ones (docs/agents.md, "Nudges")
+    - name: size
+      contextLimit: 400000
+      text: 'Large context: please self-compact: self_command "/compact <what to keep>".'
 ---
 apiVersion: any-agents.io/v1alpha1
 kind: SessionPool

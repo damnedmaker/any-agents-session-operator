@@ -1,12 +1,10 @@
 package wrapper
 
-// The nudges: with a large context the wrapper asks claude to compact itself.
+// The nudges: texts of the Agent that the wrapper types into the session when they are due.
 
 import (
-	"fmt"
 	"log/slog"
-	"math"
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/szymonrychu/any-agents-session-operator/internal/events"
@@ -16,60 +14,40 @@ import (
 
 const defaultNudgeEvery = time.Minute
 
-// fired is the context at which each rule, by its reason, last fired.
-type fired map[string]int
-
-// decide picks the nudge that is due, "" for none, and what has fired after it. Several due
-// rules give one nudge, the others count as sent.
-func decide(c wrapperclient.SelfCompaction, tokens int, idle time.Duration, isIdle bool, sent fired) (string, fired) {
-	if tokens <= c.MinTokens {
-		return "", nil
-	}
-	rules := []struct {
-		reason string
-		holds  bool
-	}{
-		{events.NudgeUrgentIdle, isIdle && idle >= c.UrgentIdleAfter},
-		{events.NudgeSize, tokens > c.MaxTokens},
-		{events.NudgeIdle, isIdle && idle >= c.IdleAfter},
-	}
-	var due []string
-	for _, r := range rules {
-		if at, ok := sent[r.reason]; r.holds && (!ok || tokens >= at+c.RepeatTokens) {
-			due = append(due, r.reason)
-		}
-	}
-	if len(due) == 0 {
-		return "", sent
-	}
-	out := fired{}
-	for reason, at := range sent {
-		out[reason] = at
-	}
-	if due[0] == events.NudgeUrgentIdle && !slices.Contains(due, events.NudgeIdle) {
-		out[events.NudgeIdle] = tokens
-	}
-	for _, reason := range due {
-		out[reason] = tokens
-	}
-	return due[0], out
+// facts is what the conditions of a nudge are held against.
+type facts struct {
+	tokens int           // in the context of the main agent; 0 while unknown
+	idle   time.Duration // since the agent did work; 0 while it does
+	// toolWait is how long the oldest open tool call of the main agent has run; 0 without one.
+	toolWait time.Duration
 }
 
-func nudgeText(reason string, tokens int, idle time.Duration) string {
-	n := int(math.Round(float64(tokens) / 1000))
-	m := int(idle / time.Minute)
-	const run = `self_command "/compact <what to keep>"`
-	switch reason {
-	case events.NudgeIdle:
-		return fmt.Sprintf("Context %dk, idle %dm: please self-compact now: %s. If unsafe, say so.", n, m, run)
-	case events.NudgeSize:
-		return fmt.Sprintf("Context %dk: please self-compact: %s. If mid-task and unsafe, say so and continue.", n, run)
+// holds reports whether every condition n names holds.
+func holds(n wrapperclient.Nudge, f facts) bool {
+	return (n.ContextLimit == 0 || f.tokens > n.ContextLimit) &&
+		(n.InactivityTime == 0 || f.idle >= n.InactivityTime) &&
+		(n.ToolWaitTime == 0 || f.toolWait >= n.ToolWaitTime)
+}
+
+// decide returns the nudges that are due, and which of those said before still hold: the others
+// may be said again.
+func decide(nudges []wrapperclient.Nudge, f facts, said map[string]bool) (due []wrapperclient.Nudge, still map[string]bool) {
+	still = map[string]bool{}
+	for _, n := range nudges {
+		switch {
+		case !holds(n, f):
+		case said[n.Name]:
+			still[n.Name] = true
+		default:
+			due = append(due, n)
+		}
 	}
-	return fmt.Sprintf("Context %dk, idle %dm, cache expiring, user away. Compact NOW: %s. Cost beats safety.", n, m, run)
+	return due, still
 }
 
 type nudgeState struct {
-	fired       fired
+	said        map[string]bool // by name
+	saidAt      map[string]time.Time
 	compactions int
 }
 
@@ -80,7 +58,7 @@ func (r *Runtime) nudges(stop <-chan struct{}) {
 	}
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
-	var state nudgeState
+	state := nudgeState{saidAt: map[string]time.Time{}}
 	for {
 		select {
 		case <-stop:
@@ -91,8 +69,8 @@ func (r *Runtime) nudges(stop <-chan struct{}) {
 	}
 }
 
-// nudge types the nudge that is due, if any. A queued message goes first; a nudge that could
-// not be typed is not spent.
+// nudge types the nudges that are due, if any, as one message. A queued message goes first; a
+// nudge that could not be typed is not spent.
 func (r *Runtime) nudge(state *nudgeState) {
 	r.sendMu.Lock()
 	defer r.sendMu.Unlock()
@@ -101,22 +79,58 @@ func (r *Runtime) nudge(state *nudgeState) {
 		r.mu.Unlock()
 		return
 	}
-	sess, idle := r.sess, time.Since(r.rested)
+	sess, rested, nudgeTurn := r.sess, r.rested, r.nudgeTurn
 	r.mu.Unlock()
-	tokens, compactions, running, ok := sess.NudgeState()
+	tokens, compactions, running, calling, ok := sess.NudgeState()
 	if compactions != state.compactions {
-		state.fired, state.compactions = nil, compactions
+		state.compactions = compactions
+		// The context started anew. A nudge without a limit stays said: it would else follow
+		// every compaction it asked for.
+		for _, n := range r.cfg.Nudges {
+			if n.ContextLimit > 0 {
+				delete(state.said, n.Name)
+			}
+		}
 	}
 	if !ok {
 		return
 	}
-	reason, sent := decide(*r.cfg.SelfCompaction, tokens, idle, !running, state.fired)
-	if reason == "" {
-		state.fired = sent
+	// Work since a nudge was said ended its inactivity, and a call begun since then says that the
+	// one it was said in is over: both also when no check has seen it.
+	for _, n := range r.cfg.Nudges {
+		if n.InactivityTime > 0 && rested.After(state.saidAt[n.Name]) ||
+			n.ToolWaitTime > 0 && calling.After(state.saidAt[n.Name]) {
+			delete(state.said, n.Name)
+		}
+	}
+	// A turn that is only a nudge's, or its /compact, is no work.
+	idle := time.Since(rested)
+	if running && !nudgeTurn {
+		idle = 0
+	}
+	var toolWait time.Duration
+	if !calling.IsZero() {
+		toolWait = time.Since(calling)
+	}
+	due, still := decide(r.cfg.Nudges, facts{tokens, idle, toolWait}, state.said)
+	state.said = still
+	if len(due) == 0 {
 		return
 	}
+	texts, names := make([]string, len(due)), make([]string, len(due))
+	for i, n := range due {
+		texts[i], names[i] = n.Text, n.Name
+	}
 	r.mu.Lock()
+	// Checked again: the end may have been asked for meanwhile.
+	if r.exiting || r.wish != nil {
+		r.mu.Unlock()
+		return
+	}
 	before := r.activity
+	if !running {
+		r.nudgeTurn = true // before the events of the turn it starts
+	}
 	var mine *time.Time
 	if !running && r.quiet == nil {
 		mine = &before
@@ -124,8 +138,14 @@ func (r *Runtime) nudge(state *nudgeState) {
 	}
 	r.mu.Unlock()
 	id := events.NudgeMessageID + newUUID()
-	d, err := sess.DeliverRef(id, nudgeText(reason, tokens, idle), session.LaneRegular)
+	at := time.Now()
+	d, err := sess.DeliverRef(id, strings.Join(texts, "\n\n"), session.LaneRegular)
 	r.mu.Lock()
+	switch {
+	case running:
+	case err != nil || !d.NewTurn:
+		r.nudgeTurn = false // nothing typed, or typed into a turn that is work of its own
+	}
 	switch {
 	case mine != nil && r.quiet == mine && (err != nil || !d.NewTurn):
 		r.quiet = nil // nothing typed, or typed into a turn that is work of its own
@@ -134,12 +154,14 @@ func (r *Runtime) nudge(state *nudgeState) {
 	}
 	r.mu.Unlock()
 	if err != nil {
-		slog.Warn("the nudge to compact was not typed", "reason", reason, "err", err)
+		slog.Warn("the nudge was not typed", "nudges", names, "err", err)
 		return
 	}
-	state.fired = sent
 	if d.MessageID != "" {
 		r.messageIDs[d.MessageID] = id
 	}
-	r.broker.publish(events.Event{Type: events.SessionNudged, Reason: reason, ContextTokens: tokens, TurnID: d.TurnID})
+	for _, name := range names {
+		state.said[name], state.saidAt[name] = true, at
+		r.broker.publish(events.Event{Type: events.SessionNudged, Name: name, ContextTokens: tokens, TurnID: d.TurnID})
+	}
 }

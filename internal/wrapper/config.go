@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,8 +56,14 @@ type Config struct {
 	MCPConfig string
 	// SelfCommand lists the commands the agent may run in its session; nil offers no tools.
 	SelfCommand []string
-	// SelfCompaction nudges claude to compact and lets it send itself /compact; nil does not.
-	SelfCompaction *wrapperclient.SelfCompaction
+	// SelfCompaction lets claude send itself /compact.
+	SelfCompaction bool
+	// MinimumContextUse is the context in tokens below which the agent's own /compact is
+	// refused with MinimumContextUseRefusalNudge; 0 no limit.
+	MinimumContextUse             int
+	MinimumContextUseRefusalNudge string
+	// Nudges are typed into the session when due.
+	Nudges []wrapperclient.Nudge
 	// NudgeEvery is how often the nudges are checked; 0 is every minute.
 	NudgeEvery time.Duration
 	// ChatURL is where the chat tools send their calls, with a trailing slash; empty offers none.
@@ -122,9 +129,17 @@ func FromEnv(environ []string) (Config, error) {
 			return Config{}, fmt.Errorf("WRAPPER_SELF_COMMAND: %w", err)
 		}
 	}
-	if v := vars["WRAPPER_SELF_COMPACTION"]; v != "" {
-		if err := json.Unmarshal([]byte(v), &cfg.SelfCompaction); err != nil {
-			return Config{}, fmt.Errorf("WRAPPER_SELF_COMPACTION: %w", err)
+	cfg.SelfCompaction = vars["WRAPPER_SELF_COMPACT"] == "true"
+	if v := vars["WRAPPER_SELF_COMPACT_MIN"]; v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return Config{}, fmt.Errorf("WRAPPER_SELF_COMPACT_MIN: bad number %q", v)
+		}
+		cfg.MinimumContextUse, cfg.MinimumContextUseRefusalNudge = n, vars["WRAPPER_SELF_COMPACT_REFUSAL"]
+	}
+	if list := vars["WRAPPER_NUDGES"]; list != "" {
+		if err := json.Unmarshal([]byte(list), &cfg.Nudges); err != nil {
+			return Config{}, fmt.Errorf("WRAPPER_NUDGES: %w", err)
 		}
 	}
 	if cfg.ConfigDir == "" {

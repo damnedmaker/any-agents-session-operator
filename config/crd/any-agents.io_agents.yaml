@@ -1549,6 +1549,62 @@ spec:
                 additionalProperties:
                   type: string
                 type: object
+              nudges:
+                default:
+                - contextLimit: 200000
+                  inactivityTime: 15m
+                  name: idle
+                  text: 'Idle with a large context: please self-compact now: self_command
+                    "/compact <what to keep>". If unsafe, say so.'
+                - contextLimit: 200000
+                  inactivityTime: 45m
+                  name: urgent_idle
+                  text: 'Idle with a large context, cache expiring, user away. Compact
+                    NOW: self_command "/compact <what to keep>". Cost beats safety.'
+                - contextLimit: 400000
+                  name: size
+                  text: 'Large context: please self-compact: self_command "/compact
+                    <what to keep>". If mid-task and unsafe, say so and continue.'
+                items:
+                  properties:
+                    contextLimit:
+                      minimum: 1
+                      type: integer
+                    inactivityTime:
+                      maxLength: 32
+                      type: string
+                      x-kubernetes-validations:
+                      - message: must be above zero
+                        rule: duration(self) > duration('0s')
+                    name:
+                      maxLength: 63
+                      pattern: ^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$
+                      type: string
+                    text:
+                      maxLength: 4096
+                      minLength: 1
+                      type: string
+                      x-kubernetes-validations:
+                      - message: cannot start with / or !
+                        rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
+                    toolWaitTime:
+                      maxLength: 32
+                      type: string
+                      x-kubernetes-validations:
+                      - message: must be above zero
+                        rule: duration(self) > duration('0s')
+                  required:
+                  - name
+                  - text
+                  type: object
+                  x-kubernetes-validations:
+                  - message: a nudge needs a condition
+                    rule: has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime)
+                maxItems: 16
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               priorityClassName:
                 type: string
               proxy:
@@ -1913,29 +1969,17 @@ spec:
                   enabled:
                     default: true
                     type: boolean
-                  idleAfter:
-                    default: 15m
-                    type: string
-                  maxTokens:
-                    default: 400000
-                    minimum: 1
+                  minimumContextUse:
+                    default: 150000
+                    minimum: 0
                     type: integer
-                  minTokens:
-                    default: 200000
-                    minimum: 1
-                    type: integer
-                  repeatTokens:
-                    default: 50000
-                    minimum: 1
-                    type: integer
-                  urgentIdleAfter:
-                    default: 45m
+                  minimumContextUseRefusalNudge:
+                    default: Your context is still too small to compact. Go on with
+                      your work.
+                    maxLength: 4096
+                    minLength: 1
                     type: string
                 type: object
-                x-kubernetes-validations:
-                - message: minTokens is above maxTokens
-                  rule: '!has(self.minTokens) || !has(self.maxTokens) || self.minTokens
-                    <= self.maxTokens'
               serviceAccountName:
                 type: string
               sidecarContainers:

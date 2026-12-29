@@ -54,7 +54,7 @@ func (r *Runtime) serveTools() error {
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}})
 	// Without it claude looks a tool up before it can call it.
 	meta := mcp.Meta{"anthropic/alwaysLoad": true}
-	compaction := r.cfg.SelfCompaction != nil
+	compaction := r.cfg.SelfCompaction
 	if r.cfg.SelfCommand != nil || compaction {
 		mcp.AddTool(server, &mcp.Tool{Name: "self_command", Meta: meta,
 			Description: "Run a slash command in your own session. It runs after your current reply is over, " +
@@ -83,7 +83,7 @@ func answer(text string) (*mcp.CallToolResult, any, error) {
 }
 
 func (r *Runtime) selfCommand(_ context.Context, _ *mcp.CallToolRequest, in selfCommandInput) (*mcp.CallToolResult, any, error) {
-	if err := checkCommand(r.cfg.SelfCommand, r.cfg.SelfCompaction != nil, in.Command, in.Next); err != nil {
+	if err := checkCommand(r.cfg.SelfCommand, r.cfg.SelfCompaction, in.Command, in.Next); err != nil {
 		return nil, nil, err
 	}
 	// Under the lock: the closing drops what is held, so nothing may be added after it began.
@@ -95,10 +95,17 @@ func (r *Runtime) selfCommand(_ context.Context, _ *mcp.CallToolRequest, in self
 	case r.sess == nil:
 		return nil, nil, errNotStarted
 	}
+	name, _, _ := session.SlashCommand(in.Command)
+	if name == "compact" && r.cfg.MinimumContextUse > 0 {
+		// An unknown context (0) refuses nothing: a guess must not keep the agent from compacting.
+		if n := r.sess.ContextTokens(); n > 0 && n < r.cfg.MinimumContextUse {
+			return nil, nil, errors.New(r.cfg.MinimumContextUseRefusalNudge)
+		}
+	}
 	if err := r.sess.SelfCommand(in.Command, in.Next); err != nil {
 		return nil, nil, err
 	}
-	if name, _, _ := session.SlashCommand(in.Command); name != "compact" || in.Next != "" {
+	if name != "compact" || in.Next != "" {
 		r.quiet = nil
 	}
 	return answer(selfCommandAnswer)

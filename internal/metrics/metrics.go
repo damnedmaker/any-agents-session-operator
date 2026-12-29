@@ -26,12 +26,12 @@ const (
 	ToolCalls       = "aaso_tool_calls_total"          // agent, tool, result
 	UsagePercent    = "aaso_usage_percent"             // auth, window
 	UsageReset      = "aaso_usage_reset_timestamp_seconds"
-	Cost            = "aaso_cost_usd_total"          // auth, agent
-	Nudges          = "aaso_compaction_nudges_total" // pool, agent, reason
-	Compactions     = "aaso_compactions_total"       // agent, kind
-	ContextTokens   = "aaso_context_tokens"          // pool, agent, session, subagent, type
-	ContextWindow   = "aaso_context_window_tokens"   // pool, agent, session, subagent, type
-	ContextPeak     = "aaso_context_peak_tokens"     // histogram: agent, kind
+	Cost            = "aaso_cost_usd_total"        // auth, agent
+	Nudges          = "aaso_nudges_total"          // pool, agent, nudge
+	Compactions     = "aaso_compactions_total"     // agent, kind
+	ContextTokens   = "aaso_context_tokens"        // pool, agent, session, subagent, type
+	ContextWindow   = "aaso_context_window_tokens" // pool, agent, session, subagent, type
+	ContextPeak     = "aaso_context_peak_tokens"   // histogram: agent, kind
 )
 
 // Other stands for every name outside the set of a label.
@@ -60,6 +60,8 @@ type Run struct {
 	Run                             int32
 	Namespace, Session, Pool, Agent string
 	Login                           *Login // nil: the usage of the run is not counted
+	// Nudges are the names the Agent configures: no other one becomes a label.
+	Nudges []string
 }
 
 // RunState is what the events of a run said so far.
@@ -178,11 +180,11 @@ func Fold(s *RunState, run Run, mcpServers, models []string, e events.Event) []S
 	case events.UsageReported:
 		out = s.usage(run, e)
 	case events.SessionNudged:
-		reason := e.Reason
-		if reason != events.NudgeIdle && reason != events.NudgeUrgentIdle && reason != events.NudgeSize {
-			reason = Other
+		name := e.Name
+		if !slices.Contains(run.Nudges, name) {
+			name = Other
 		}
-		out = []Sample{{Name: Nudges, Labels: []string{run.Pool, run.Agent, reason}, Value: 1}}
+		out = []Sample{{Name: Nudges, Labels: []string{run.Pool, run.Agent, name}, Value: 1}}
 	case events.AgentToolResult:
 		s.toolResult(e)
 		result := "ok"

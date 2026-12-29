@@ -39,10 +39,27 @@ file, use it as it is. If you deleted it, either
 
 ## From 0.23.0
 
-Running Sessions go on. A migration adds the column `models` to `history`, and the version before
-runs beside it. A run that was alive during the upgrade can miss tokens in its
-[`models`](api.md#history).
-
+- **Nudges are a list,** [`spec.nudges`](agents.md#nudges) of the Agent, with the conditions
+  `contextLimit`, `inactivityTime` and `toolWaitTime`.
+  `selfCompaction.minTokens`, `maxTokens`, `idleAfter`, `urgentIdleAfter` and `repeatTokens` are
+  gone: remove them from your Agents, and write them as a list if they were not the defaults.
+- `selfCompaction.enabled: false` no longer stops the nudges, and the default texts ask for
+  `/compact`: set `nudges: []` too.
+- An agent's own `/compact` is now refused below 150000 tokens of context
+  ([`selfCompaction.minimumContextUse`](agents.md#self-compaction), `0` for no limit).
+- A nudge is no longer repeated as the context grows, and its text has no numbers.
+- The history event `session.nudged` has `name` instead of `reason`, and the metric
+  `aaso_compaction_nudges_total{reason}` is now `aaso_nudges_total{nudge}`.
+- The wrapper protocol is now `6`. Upgrade the operator and the wrapper image of every `Agent`
+  (`spec.harness.image`) together: between the two steps new runs fail with the condition
+  `StartFailed`, and the log of the `agent` container names the image to set.
+- Sessions that started before the upgrade go on. This holds only for pods on wrapper protocol
+  `5`: a pod still on protocol `4` is given up.
+- A migration adds the column `models` to `history`, and the version before runs beside it. A run
+  that was alive during the upgrade can miss tokens in its [`models`](api.md#history).
+- While the old and the new copies both run, an old one that reaches a new pod can give its run up.
+- After a rollback the old operator gives up the runs that speak protocol `6`. Set the wrapper
+  images back together with it.
 - New: [`rateLimit`](triggers.md#rate-limit) and [`find`](triggers.md#a-session-named-by-a-branch)
   of a `Webhook`. Set them only once all copies that take webhooks are new: an old copy ignores
   `rateLimit` and refuses a `Webhook` that uses `find`, with 503. A migration adds the table

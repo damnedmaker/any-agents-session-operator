@@ -119,9 +119,16 @@ func (in Input) env(login []corev1.EnvVar) []corev1.EnvVar {
 		list, _ := json.Marshal(append([]v1alpha1.AllowedCommand{}, s.AllowedCommands...))
 		add(string(list), "WRAPPER_SELF_COMMAND")
 	}
-	if c := selfCompaction(spec); c != nil {
-		b, _ := json.Marshal(c)
-		add(string(b), "WRAPPER_SELF_COMPACTION")
+	if selfCompaction(spec) {
+		add("true", "WRAPPER_SELF_COMPACT")
+	}
+	// Also with self-compaction off: selfCommand may allow /compact.
+	if c := spec.SelfCompaction; c != nil && ptr.Deref(c.MinimumContextUse, 0) > 0 {
+		add(strconv.Itoa(*c.MinimumContextUse), "WRAPPER_SELF_COMPACT_MIN")
+		add(literal(c.MinimumContextUseRefusalNudge), "WRAPPER_SELF_COMPACT_REFUSAL")
+	}
+	if len(spec.Nudges) > 0 {
+		add(literal(nudges(spec.Nudges)), "WRAPPER_NUDGES")
 	}
 	if len(in.Session.Spec.ChatRefs) > 0 {
 		add("http://"+in.serviceAddress(in.Chat)+chatPath, "WRAPPER_CHAT_URL")
@@ -135,30 +142,33 @@ func (in Input) env(login []corev1.EnvVar) []corev1.EnvVar {
 	return append(out, spec.Envs...)
 }
 
-// selfCompaction is what the wrapper gets of the block, nil when it is off. An Agent with an
-// MCP server of its own named session and no selfCommand has none either: the wrapper's server
-// takes that name.
-func selfCompaction(spec v1alpha1.AgentSpec) *wrapperclient.SelfCompaction {
-	c := ptr.Deref(spec.SelfCompaction, v1alpha1.SelfCompaction{})
+// selfCompaction reports whether the agent may compact itself. An Agent with an MCP server of
+// its own named session and no selfCommand may not: the wrapper's server takes that name.
+func selfCompaction(spec v1alpha1.AgentSpec) bool {
 	selfCommand := spec.SelfCommand != nil && spec.SelfCommand.Enabled
-	if !ptr.Deref(c.Enabled, true) || !selfCommand && linksSessionServer(spec) {
-		return nil
+	return selfCompactionWanted(spec) && (selfCommand || !linksSessionServer(spec))
+}
+
+func selfCompactionWanted(spec v1alpha1.AgentSpec) bool {
+	return spec.SelfCompaction == nil || ptr.Deref(spec.SelfCompaction.Enabled, true)
+}
+
+// nudges is the list as the wrapper reads it.
+func nudges(list []v1alpha1.Nudge) string {
+	out := make([]wrapperclient.Nudge, len(list))
+	for i, n := range list {
+		out[i] = wrapperclient.Nudge{Name: n.Name, Text: n.Text, ContextLimit: n.ContextLimit,
+			InactivityTime: ptr.Deref(n.InactivityTime, metav1.Duration{}).Duration,
+			ToolWaitTime:   ptr.Deref(n.ToolWaitTime, metav1.Duration{}).Duration}
 	}
-	// The API server fills the defaults in; these are for a spec that did not pass it.
-	return &wrapperclient.SelfCompaction{
-		MinTokens:       cmp.Or(c.MinTokens, 200_000),
-		IdleAfter:       cmp.Or(c.IdleAfter.Duration, 15*time.Minute),
-		UrgentIdleAfter: cmp.Or(c.UrgentIdleAfter.Duration, 45*time.Minute),
-		MaxTokens:       cmp.Or(c.MaxTokens, 400_000),
-		RepeatTokens:    cmp.Or(c.RepeatTokens, 50_000),
-	}
+	b, _ := json.Marshal(out)
+	return string(b)
 }
 
 // AgentNote is what an accepted Agent says about itself, "" for nothing.
 func AgentNote(spec v1alpha1.AgentSpec) string {
-	enabled := spec.SelfCompaction == nil || ptr.Deref(spec.SelfCompaction.Enabled, true)
-	if enabled && selfCompaction(spec) == nil {
-		return "no nudges to compact: without selfCommand, the MCP server session takes the place of the wrapper's"
+	if selfCompactionWanted(spec) && !selfCompaction(spec) {
+		return "no self-compaction: without selfCommand, the MCP server session takes the place of the wrapper's"
 	}
 	return ""
 }

@@ -139,7 +139,7 @@ func TestEveryCallCarriesThePasswordOfItsRun(t *testing.T) {
 
 // A pod that started before an upgrade speaks the protocol before this one.
 func TestProtocolOfAnAnswer(t *testing.T) {
-	for protocol, accepted := range map[string]bool{wrapperclient.Protocol: true, "4": true, "3": false, "": false} {
+	for protocol, accepted := range map[string]bool{wrapperclient.Protocol: true, "5": true, "4": false, "": false} {
 		c, to := client(t, func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("X-Aaso-Protocol", protocol) })
 		err := c.Interrupt(context.Background(), to)
 		if accepted && err != nil || !accepted && !errors.Is(err, wrapperclient.ErrViolation) {

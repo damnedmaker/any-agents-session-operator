@@ -33,7 +33,7 @@ const (
 	SessionTrimmed Type = "session.trimmed"
 	// SessionCompacted: claude compacted the conversation.
 	SessionCompacted Type = "session.compacted"
-	// SessionNudged: the wrapper asked claude to compact (Reason, ContextTokens, TurnID).
+	// SessionNudged: the wrapper typed a nudge (Name, ContextTokens, TurnID).
 	SessionNudged Type = "session.nudged"
 	// SessionCloseRequested: claude asked for the end of the session; Text says why.
 	SessionCloseRequested Type = "session.close_requested"
@@ -92,15 +92,8 @@ const StopMessageID = "aaso:stop:"
 // SelfMessageID starts the ids of the messages that follow a self-command.
 const SelfMessageID = "aaso:self:"
 
-// NudgeMessageID starts the ids of the nudges to compact.
+// NudgeMessageID starts the ids of the nudges.
 const NudgeMessageID = "aaso:nudge:"
-
-// Reasons of a nudge.
-const (
-	NudgeIdle       = "idle"
-	NudgeUrgentIdle = "urgent_idle"
-	NudgeSize       = "size"
-)
 
 // UsageWindow is one rate limit window of a subscription.
 type UsageWindow struct {

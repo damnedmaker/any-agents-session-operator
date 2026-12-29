@@ -298,3 +298,26 @@ func TestAPodIsToldTheTokensOfItsSession(t *testing.T) {
 		t.Errorf("%+v, processed %v", got, w.done(first))
 	}
 }
+
+func TestAPodWithoutUsageIsToldOnce(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	var a v1alpha1.Agent
+	must(t, w.get("a", &a))
+	a.Spec.Nudges = []v1alpha1.Nudge{{Name: "spent", Text: "Costly.", SessionTokenUsage: 1000}}
+	must(t, k8s.Update(context.Background(), &a))
+	first := name(w.enqueue(w.pool("p", 1), "one"))
+	w.operate()
+	uid := w.first(first)
+	p := w.pod(first)
+	p.mu.Lock()
+	p.noUsage = true
+	p.mu.Unlock()
+	w.spends(first, uid, 500, 0, 500)
+	w.eventually("the try", func() bool { _, n := w.told(first); return n == 1 })
+	w.spends(first, uid, 100, 0, 600)
+	time.Sleep(6 * time.Second)
+	if _, n := w.told(first); n != 1 {
+		t.Errorf("told %d times", n)
+	}
+}

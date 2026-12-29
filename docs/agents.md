@@ -392,6 +392,8 @@ spec:
 - Each nudge costs one turn on the full context. The history shows it as `session.nudged` and as a
   `user.message` of source `nudge`.
 - A change applies when the next pod of a session starts.
+  One that removes the last `sessionTokenUsage` nudge also stops the tokens being told to the pods
+  already running.
 
 ### Nudges during a tool call
 

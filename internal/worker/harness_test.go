@@ -395,6 +395,8 @@ type pod struct {
 	closed  func()
 	// deaf fails every POST /v1/saved.
 	deaf bool
+	// told are the token counts the operator gave the pod.
+	told []int64
 	// ended is the seq of the run.ended event, savedSeq what the operator said it has.
 	ended, savedSeq uint64
 	saved           chan struct{}
@@ -756,6 +758,10 @@ func (p *pod) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, files)
 		}
 		return
+	case "POST /v1/usage":
+		var in wrapperclient.Usage
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		p.told = append(p.told, in.SessionTokens)
 	case "POST /v1/saved":
 		var in struct{ Seq uint64 }
 		_ = json.NewDecoder(r.Body).Decode(&in)

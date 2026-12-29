@@ -40,7 +40,7 @@ file, use it as it is. If you deleted it, either
 ## From 0.23.0
 
 - **Nudges are a list,** [`spec.nudges`](agents.md#nudges) of the Agent, with the conditions
-  `contextLimit`, `inactivityTime` and `toolWaitTime`.
+  `contextLimit`, `inactivityTime`, `toolWaitTime` and `sessionTokenUsage`.
   `selfCompaction.minTokens`, `maxTokens`, `idleAfter`, `urgentIdleAfter` and `repeatTokens` are
   gone: remove them from your Agents, and write them as a list if they were not the defaults.
 - `selfCompaction.enabled: false` no longer stops the nudges, and the default texts ask for

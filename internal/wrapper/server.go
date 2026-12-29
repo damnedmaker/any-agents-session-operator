@@ -46,6 +46,7 @@ func (r *Runtime) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /v1/interrupt", r.postInterrupt)
 	mux.HandleFunc("POST /v1/saved", r.postSaved)
+	mux.HandleFunc("POST /v1/usage", r.postUsage)
 	mux.HandleFunc("POST /v1/close", func(w http.ResponseWriter, _ *http.Request) {
 		if err := r.closeIdle(); err != nil {
 			failSession(w, err)

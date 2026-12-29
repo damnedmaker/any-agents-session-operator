@@ -364,12 +364,18 @@ spec:
 | `contextLimit` | while the context is above this many tokens |
 | `inactivityTime` | once the agent did no work for this long (a duration such as `15m`); background tasks and subagents do not count as work |
 | `toolWaitTime` | while one foreground tool call of the main agent has run this long, the time it waits for a foreground subagent or a permission included, timed from its own start; background calls return at once and the calls of subagents do not count. Claude reads the text when the call returns, which is never interrupted. See [below](#nudges-during-a-tool-call) |
+| `sessionTokenUsage` | once the Session used this many tokens, counted as for [`tokenMax`](#token-limit) |
 
 - **`name`** is unique in the list and is in the history and the metrics. **`text`** is typed
   exactly as written and cannot start with `/` or `!`. A list has at most 16 nudges.
 - **The context** is the input, cache read, cache creation and output tokens of the last answer of
   the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
   unknown until the next answer, and no `contextLimit` holds.
+- **The tokens of the Session** are the count of `tokenMax`, also without a `tokenMax`: input, output
+  and cache tokens of the agent and its subagents, over all pods of the Session, starting anew after
+  a stop at `tokenMax` or `runMax`. The operator tells the pod, about 10 seconds after a message is
+  counted (when the next one starts or its turn ends); the check below comes on top. No
+  `sessionTokenUsage` holds until a new pod was told.
 - **One check a minute,** also during a turn. None while a message is being typed or waits, a
   self-command waits, a question or permission dialog is open or the session is ending. Several
   nudges due at once are one message.

@@ -923,6 +923,7 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 	for name, n := range map[string]v1alpha1.Nudge{
 		"none":     {Name: "a", Text: "t"},
 		"zero":     {Name: "a", Text: "t", InactivityTime: &metav1.Duration{}},
+		"negative": {Name: "a", Text: "t", SessionTokenUsage: -1},
 		"no-text":  {Name: "a", ContextLimit: 1},
 		"bad-name": {Name: "a b", Text: "t", ContextLimit: 1},
 		"slash":    {Name: "a", Text: "/compact", ContextLimit: 1},
@@ -934,6 +935,7 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 		}
 	}
 	must(t, agent("inside", []v1alpha1.Nudge{{Name: "a", Text: "Run /compact now!", ContextLimit: 1}}))
+	must(t, agent("spent", []v1alpha1.Nudge{{Name: "a", Text: "t", SessionTokenUsage: 1}}))
 	twice := v1alpha1.Nudge{Name: "a", Text: "t", ContextLimit: 1}
 	if err := agent("twice", []v1alpha1.Nudge{twice, twice}); !apierrors.IsInvalid(err) {
 		t.Errorf("twice: %v", err)

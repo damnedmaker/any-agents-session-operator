@@ -138,7 +138,7 @@ type SelfCompaction struct {
 
 // Nudge is a text typed into a session once all conditions it names hold. It is said once, and
 // again only after they stopped holding.
-// +kubebuilder:validation:XValidation:rule="has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime)",message="a nudge needs a condition"
+// +kubebuilder:validation:XValidation:rule="has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime) || has(self.sessionTokenUsage)",message="a nudge needs a condition"
 type Nudge struct {
 	// Name is in the history and the metrics.
 	// +kubebuilder:validation:MaxLength=63
@@ -165,6 +165,10 @@ type Nudge struct {
 	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
 	// +optional
 	ToolWaitTime *metav1.Duration `json:"toolWaitTime,omitempty"`
+	// SessionTokenUsage holds once the Session used this many tokens, counted as for tokenMax.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	SessionTokenUsage int64 `json:"sessionTokenUsage,omitempty"`
 }
 
 type AgentSpec struct {

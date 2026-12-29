@@ -15,6 +15,8 @@ var configured = []wrapperclient.Nudge{
 	{Name: "size", Text: "big", ContextLimit: 400_000},
 	{Name: "away", Text: "away", InactivityTime: time.Hour},
 	{Name: "wait", Text: "slow", ContextLimit: 100, ToolWaitTime: 10 * time.Minute},
+	{Name: "spent", Text: "costly", SessionTokenUsage: 5_000_000},
+	{Name: "both", Text: "costly and big", ContextLimit: 300_000, SessionTokenUsage: 5_000_000},
 }
 
 func names(due []wrapperclient.Nudge) (out []string) {
@@ -27,22 +29,26 @@ func names(due []wrapperclient.Nudge) (out []string) {
 func TestEveryConditionOfANudgeHasToHold(t *testing.T) {
 	for _, c := range []struct {
 		tokens, minutes, waiting int
+		used                     int64
 		want                     []string
 	}{
-		{200_000, 15, 0, nil},
-		{200_001, 14, 0, nil},
-		{200_001, 15, 0, []string{"idle"}},
-		{400_001, 0, 0, []string{"size"}},
-		{0, 60, 0, []string{"away"}},
-		{400_001, 60, 0, []string{"idle", "size", "away"}},
-		{101, 0, 10, []string{"wait"}},
-		{101, 0, 9, nil},
-		{100, 0, 10, nil},
+		{200_000, 15, 0, 0, nil},
+		{200_001, 14, 0, 0, nil},
+		{200_001, 15, 0, 0, []string{"idle"}},
+		{400_001, 0, 0, 0, []string{"size"}},
+		{0, 60, 0, 0, []string{"away"}},
+		{400_001, 60, 0, 0, []string{"idle", "size", "away"}},
+		{101, 0, 10, 0, []string{"wait"}},
+		{101, 0, 9, 0, nil},
+		{100, 0, 10, 0, nil},
+		{0, 0, 0, 4_999_999, nil},
+		{300_000, 0, 0, 5_000_000, []string{"spent"}},
+		{300_001, 0, 0, 5_000_000, []string{"spent", "both"}},
 	} {
 		due, _ := decide(configured, facts{c.tokens, time.Duration(c.minutes) * time.Minute,
-			time.Duration(c.waiting) * time.Minute}, nil)
+			time.Duration(c.waiting) * time.Minute, c.used}, nil)
 		if got := names(due); !slices.Equal(got, c.want) {
-			t.Errorf("%d tokens, %d min: %q, want %q", c.tokens, c.minutes, got, c.want)
+			t.Errorf("%d tokens, %d min, %d used: %q, want %q", c.tokens, c.minutes, c.used, got, c.want)
 		}
 	}
 }
@@ -244,5 +250,41 @@ func TestEachLongToolCallIsNudgedOnce(t *testing.T) {
 	}
 	if turns := g.turns(); len(turns) != 1 {
 		t.Errorf("turns = %q", turns)
+	}
+}
+
+// The figure comes from the operator, also during a turn: until it is there nothing is said, and
+// more use does not say it again.
+func TestTheTokensOfTheSessionAreToldAndNudgedOnce(t *testing.T) {
+	g := newRig(t, scripted(t, turnOf("^go",
+		map[string]any{"text": "working"}, map[string]any{"await_input": true}, map[string]any{"tool": "Bash", "result": "ok"},
+		map[string]any{"text": "heard"}, map[string]any{"sleep": 1})),
+		withNudges(wrapperclient.Nudge{Name: "spent", Text: "Costly.", SessionTokenUsage: 1000}))
+	ev := g.events("")
+	g.start("go")
+	ev.wait(t, "working", textIs("working"))
+	tell := func(body string, want int) {
+		if code, out := g.do("POST", "/v1/usage", body); code != want {
+			t.Errorf("%s: %d %v", body, code, out)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	tell(`{"session_tokens":999}`, 200)
+	tell(`{`, 400)
+	if n := ev.count("session.nudged"); n != 0 {
+		t.Errorf("%d nudges below the limit", n)
+	}
+	tell(`{"session_tokens":1000}`, 200)
+	if e := ev.wait(t, "nudged", typed("session.nudged")); e.Data["name"] != "spent" {
+		t.Errorf("session.nudged = %v", e.Data)
+	}
+	tell(`{"session_tokens":2000}`, 200)
+	heard := ev.wait(t, "heard", textIs("heard"))
+	ev.wait(t, "completed", completes(heard.Data["turn_id"]))
+	if n := ev.count("session.nudged"); n != 1 {
+		t.Errorf("%d nudges", n)
+	}
+	if n := ev.count("turn.started"); n != 1 {
+		t.Errorf("%d turns", n)
 	}
 }

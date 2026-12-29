@@ -1580,6 +1580,10 @@ spec:
                       maxLength: 63
                       pattern: ^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$
                       type: string
+                    sessionTokenUsage:
+                      format: int64
+                      minimum: 1
+                      type: integer
                     text:
                       maxLength: 4096
                       minLength: 1
@@ -1600,6 +1604,7 @@ spec:
                   x-kubernetes-validations:
                   - message: a nudge needs a condition
                     rule: has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime)
+                      || has(self.sessionTokenUsage)
                 maxItems: 16
                 type: array
                 x-kubernetes-list-map-keys:

@@ -106,8 +106,15 @@ setup_failed() {
   exit 1
 }
 
+release_wrapper() { # the wrapper image of the operator's version
+  local operator
+  operator=$(kubectl -n "$OPERATOR_NAMESPACE" get deploy -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=controller" \
+    -o jsonpath='{.items[0].spec.template.spec.containers[0].image}') || return
+  echo "${operator/session-operator:/session-wrapper:}"
+}
+
 setup() {
-  local operator file case_files=() webhook
+  local file case_files=() webhook
   pull='[]' storage='' gvisor=''
   cleanup >&2 || return
   webhook=$(kubectl -n "$OPERATOR_NAMESPACE" get svc -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=webhook" \
@@ -129,9 +136,7 @@ setup() {
   fi
   for file in "$here"/case-*.sh "$here"/*.py; do case_files+=("--from-file=$file"); done
   if [[ -z $WRAPPER_IMAGE ]]; then
-    operator=$(kubectl -n "$OPERATOR_NAMESPACE" get deploy -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=controller" \
-      -o jsonpath='{.items[0].spec.template.spec.containers[0].image}') || return
-    WRAPPER_IMAGE=${operator/session-operator:/session-wrapper:}
+    WRAPPER_IMAGE=$(release_wrapper) || return
   fi
   # By name: other Services of the API's pods carry its labels too.
   api_service=$(kubectl -n "$OPERATOR_NAMESPACE" get svc -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=api" \

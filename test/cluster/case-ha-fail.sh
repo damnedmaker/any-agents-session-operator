@@ -5,6 +5,7 @@
 # rolling-upgrade: UPGRADE is the command that upgrades the operator, for example
 # "test/cluster/up.sh operator" after an install with OPERATOR_VERSION. Without it helm upgrades
 # the release to the chart of this working tree with one more label, which replaces every pod.
+# The Agents of the case get the wrapper image of the new version once a new copy leads.
 # outage: up.sh's Deployments postgres and s3 in OPERATOR_NAMESPACE, and a CNI with NetworkPolicy.
 if [[ -z ${transcript:-} ]]; then
   case_rolling() {
@@ -33,15 +34,33 @@ if [[ -z ${transcript:-} ]]; then
     fi
   }
 
+  ha_led_anew() { # process of the upgrade: a new copy leads, or the upgrade is over
+    local h
+    ! kill -0 "$1" 2>/dev/null || { h=$(ha_holder any-agents-session-operator) &&
+      jq -e --arg h "$h" 'all(.items[]; .metadata.name != $h)' "$tmp/$case.before" >/dev/null; }
+  }
+  # The operator and the image of the Agents go together (docs/upgrade.md): with another wrapper
+  # protocol no new run starts until both are new. The 8 tries of a start bridge the time between.
+  ha_new_wrapper() { # the wrapper image of the release before
+    local image
+    [[ $WRAPPER_IMAGE == "$1" ]] || return 0 # one that was set by hand stays
+    image=$(release_wrapper) || return
+    k patch agent "$pool" "$churn" --type=merge -p "{\"spec\":{\"harness\":{\"image\":\"$image\"}}}" >&2
+  }
+
   case_rolling_upgrade() {
-    local from to
+    local from to wrapper upgrade
     ha_up
     ha_control
     ha_gate
     from=$(ha_now)
     ha_pods >"$tmp/$case.before"
-    check 'the upgrade failed' ha_upgrade
-    ha_rollout
+    wrapper=$(release_wrapper)
+    { ha_upgrade && ha_rollout; } &
+    upgrade=$!
+    wait_for 1200 'new leader' ha_led_anew "$upgrade"
+    check 'the Agents did not get the new wrapper image' ha_new_wrapper "$wrapper"
+    check 'the upgrade failed' wait "$upgrade"
     sleep 20
     to=$(ha_now)
     ha_pods >"$tmp/$case.after"

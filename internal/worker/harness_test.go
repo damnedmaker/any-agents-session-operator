@@ -45,6 +45,7 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
 	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
 	"github.com/szymonrychu/any-agents-session-operator/internal/render"
+	"github.com/szymonrychu/any-agents-session-operator/internal/transcript"
 	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
 	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
@@ -698,6 +699,15 @@ func (p *pod) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.claude = in.Resume; p.claude == "" {
 			p.claude = "11111111-1111-4111-8111-" + fmt.Sprintf("%012d", schemas.Add(1))
+		}
+		// As the wrapper: what a resumed conversation has is a duplicate. Only for the warnings
+		// before runMax: other tests have to see what the operator sends again.
+		if in.Resume != "" {
+			_ = transcript.ReadMarkers(strings.NewReader(p.transcript), func(id string) {
+				if strings.HasPrefix(id, "aaso:runmax:") {
+					p.seen[id] = true
+				}
+			})
 		}
 		p.publishLocked("session.started", map[string]any{"claude_session_id": p.claude})
 		reply(202, map[string]string{"claude_session_id": p.claude})

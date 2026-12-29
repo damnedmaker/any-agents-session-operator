@@ -95,6 +95,7 @@ for every sender.
 | waiting for a slot, starting, working, idle | alive |
 | cut by a crash, a lost pod or a drained node, and to be continued | alive |
 | Claude did not get ready, the next try is due | alive |
+| stopped by [`runMax`](agents.md#run-time-limit), for up to `idleTimeout` | alive |
 | idle for `idleTimeout`, stopped, deleted, removed from the queue | ended |
 | closed by its agent with `self_close` | ended |
 | failed for good: too many crashes, 8 failed starts, broken pod protocol | ended |

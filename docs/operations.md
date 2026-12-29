@@ -40,7 +40,7 @@ Prometheus scrape them.
 | `aaso_queue_oldest_wait_seconds` | gauge | `pool` | How long the oldest item waits for its first start |
 | `aaso_queue_wait_seconds` | histogram | `pool`, `kind` (`new`, `resume`) | Wait until the first start |
 | `aaso_sessions` | gauge | `pool`, `phase` | Sessions that exist |
-| `aaso_runs_total` | counter | `pool`, `agent`, `reason` | Ended runs: `idle`, `self_closed`, `stopped`, `claude_died`, `boot_failed`, `never_started`, `interrupted`, `aborted`, `lost` |
+| `aaso_runs_total` | counter | `pool`, `agent`, `reason` | Ended runs: `idle`, `self_closed`, `run_max`, `stopped`, `claude_died`, `boot_failed`, `never_started`, `interrupted`, `aborted`, `lost` |
 | `aaso_oldest_turn_seconds` | gauge | `pool`, `agent` | How long the oldest running turn takes; absent without one |
 | `aaso_turns_total` | counter | `pool`, `agent`, `result` (`completed`, `failed`, `interrupted`) | Ended turns of the main agent |
 | `aaso_turn_duration_seconds` | histogram | `agent` | Duration of those turns |

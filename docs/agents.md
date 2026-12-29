@@ -132,6 +132,35 @@ service account tokens are refused, and so are environment variables that overri
 or the CA of the operator. An `AgentHttpEgress` rule injects a credential over `http` only
 towards a Service of the cluster.
 
+## Run time limit
+
+`runMax` limits how long a Session runs without a pause. It is off by default.
+
+```yaml
+kind: Agent
+spec:
+  runMax: 8h      # default 0s: no limit
+```
+
+| When | What happens |
+|---|---|
+| 80 percent of the time is over | The agent gets a message that says how much is left and asks it to save its work |
+| The time is over | The pod is stopped, also in the middle of a turn: `stopMessage` is typed and the `stopHooks` run. The slot is free. The history shows the reason `run_max` |
+| The next message | Continues the conversation in a new pod, with a new count |
+| No message for `idleTimeout` | The Session ends as an idle one; `0` never ends it |
+
+- **The count** is the time since Claude was ready, idle time included. Waiting in the queue, the
+  start of the pod and the time as a [warm](warm.md) Session do not count.
+- **A crash or a drained node** does not start a new count: the run that continues the Session goes
+  on with it, without the time between the two. A restart of the operator changes nothing.
+- **Any message continues it,** also one from another agent. A message that waited when the pod
+  stopped does so at once.
+- **A changed value** counts within 30 seconds, also for running Sessions. One below the time already
+  used stops them without the warning; `stopMessage` still tells the agent.
+- The warning wakes an idle agent and starts its `idleTimeout` again. In the history it is a
+  `user.message` with an id that starts with `aaso:runmax:`.
+- It does not limit tokens or dollars. For a single turn there is `turnMax`.
+
 ## Volumes of a Session
 
 A `SessionPool` and a `Session` describe volumes as a StatefulSet does: `volumeClaimTemplates`,

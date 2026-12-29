@@ -389,8 +389,8 @@ spec:
 
 ### Nudges during a tool call
 
-- Nothing is typed while a permission dialog waits: a call that waits for one is nudged only if the
-  dialog was answered and the call still runs.
+- Nothing is typed while a permission or confirmation dialog is open, and nothing clears that when
+  the dialog is answered: a call that showed one is normally not nudged.
 - A typed nudge waits until the call returns, and only one message waits at a time: a second nudge
   with a longer `toolWaitTime` is not said during the same call.
 - `toolWaitTime` together with `inactivityTime` practically never holds, as a running call is work.

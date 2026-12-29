@@ -40,6 +40,13 @@ func TestRenderHooksPermissionsAndEnv(t *testing.T) {
 		if hook["type"] != "http" || hook["url"] != url || hook["headers"].(map[string]any)["Authorization"] != "Bearer tok" {
 			t.Errorf("%s hook = %v", event, hook)
 		}
+		want := 30.0
+		if event == "PreToolUse" {
+			want = 5
+		}
+		if hook["timeout"] != want {
+			t.Errorf("%s timeout = %v", event, hook["timeout"])
+		}
 	}
 	if doc["permissions"].(map[string]any)["defaultMode"] != "bypassPermissions" {
 		t.Errorf("permissions = %v", doc["permissions"])

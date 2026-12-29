@@ -124,6 +124,7 @@ type turn struct {
 type openCall struct {
 	began   time.Time // zero until claude ran the PreToolUse hook: the call waits for those before it
 	message string    // the assistant message that made it, once its record was read
+	tool    string    // from the PreToolUse hook
 }
 
 type message struct {
@@ -784,7 +785,7 @@ func (s *Session) onToolStart(_ context.Context, p hooks.Payload) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.open[p.ToolUseID]
-	c.began = time.Now()
+	c.began, c.tool = time.Now(), p.ToolName
 	s.open[p.ToolUseID] = c
 	return nil
 }
@@ -796,10 +797,21 @@ func (s *Session) onToolDone(_ context.Context, p hooks.Payload) error {
 	s.startedLocked(p)
 	// A subagent's call says nothing about a dialog that a call of the main agent may wait in.
 	// Without such a call the dialog can only be the subagent's.
-	if p.AgentID == "" || len(s.open) == 0 {
+	if p.AgentID == "" || !s.mayAwaitDialogLocked() {
 		s.dialogOpen = false
 	}
 	return nil
+}
+
+// mayAwaitDialogLocked: a call of the main agent has started that can show a dialog of its own.
+// Agent and Task only wait for a subagent.
+func (s *Session) mayAwaitDialogLocked() bool {
+	for _, c := range s.open {
+		if !c.began.IsZero() && c.tool != "Agent" && c.tool != "Task" {
+			return true
+		}
+	}
+	return false
 }
 
 // onSubagentStop tells the window of a subagent that used no tool. It fires for Claude's internal
@@ -1289,6 +1301,9 @@ func (s *Session) beginTurn(text, ref string) (*turn, error) {
 
 // beginLocked takes the free slot for a turn typing text.
 func (s *Session) beginLocked(text, ref, source string) *turn {
+	// A hook that came after an interrupt left its call open. Not in startTurnLocked: the first
+	// hook of a self-started turn can come before the turn.
+	clear(s.open)
 	t := s.startTurnLocked(text)
 	t.ref = ref
 	if name, _, ok := SlashCommand(text); ok {

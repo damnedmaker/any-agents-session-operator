@@ -16,6 +16,8 @@ import (
 const (
 	// HookTimeoutSeconds is the timeout of every hook.
 	HookTimeoutSeconds = 30
+	// preToolUseTimeoutSeconds is short: claude waits for this hook before each tool call.
+	preToolUseTimeoutSeconds = 5
 	// ManagedDir holds managed-settings.json inside the image; Claude may not edit it.
 	ManagedDir = "/etc/claude-code"
 )
@@ -73,11 +75,15 @@ func hook(t HookTarget, event string) map[string]any {
 	if event == hooks.SessionStart {
 		return map[string]any{"type": "command", "command": forward(t, event), "timeout": HookTimeoutSeconds}
 	}
+	timeout := HookTimeoutSeconds
+	if event == hooks.PreToolUse {
+		timeout = preToolUseTimeoutSeconds
+	}
 	return map[string]any{
 		"type":    "http",
 		"url":     t.URL(event),
 		"headers": map[string]string{"Authorization": "Bearer " + t.Token()},
-		"timeout": HookTimeoutSeconds,
+		"timeout": timeout,
 	}
 }
 

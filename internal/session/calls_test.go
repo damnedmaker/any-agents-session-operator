@@ -96,6 +96,18 @@ func TestASubagentsCallClosesNoDialogOfAMainCall(t *testing.T) {
 	if h.dialogOpen() {
 		t.Fatal("the dialog stays open after the main call")
 	}
+
+	// A foreground subagent: the Agent call only waits, and the next call has not started.
+	h.record(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`)
+	for _, tool := range []string{"Agent", "Task"} {
+		_ = h.sess.onToolStart(ctx, hooks.Payload{ToolUseID: tool, ToolName: tool})
+		h.record(callRecord("m1", "later"))
+		open()
+		_ = h.sess.onToolDone(ctx, hooks.Payload{AgentID: "a", ToolUseID: "sub"})
+		if h.dialogOpen() {
+			t.Fatalf("the subagent's dialog stays open during %s", tool)
+		}
+	}
 }
 
 func TestAnInterruptedCallIsNotTimedInTheNextTurn(t *testing.T) {
@@ -110,6 +122,8 @@ func TestAnInterruptedCallIsNotTimedInTheNextTurn(t *testing.T) {
 	}
 	h.wait("interrupted", ofType("turn.interrupted"))
 	h.waitState(StateReady)
+	// The hook of a call can arrive after the interrupt ended its turn.
+	_ = h.sess.onToolStart(context.Background(), hooks.Payload{ToolUseID: "late"})
 	h.submit("next one")
 	if c := h.calling(); !c.IsZero() {
 		t.Fatalf("the interrupted call is still timed: %v", c)

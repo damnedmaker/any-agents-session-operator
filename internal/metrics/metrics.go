@@ -49,6 +49,8 @@ const (
 	// MaxSeconds is the longest wait or turn that counts.
 	MaxSeconds = 30 * 24 * 3600
 	maxTokens  = 100_000_000 // of one message, far above any context
+	// maxRunModels bounds the models of one run: the pod names them.
+	maxRunModels = 16
 )
 
 // Run names a run and the labels of its metrics. Pool and Agent are "namespace/name"; a session
@@ -71,9 +73,52 @@ type RunState struct {
 	ExitCode  *int
 	Windows   map[string]Window // the windows the run reported, by name
 	// Tokens is what the messages of all agents of the run used, of every kind.
-	Tokens  int64             `json:"tokens,omitempty"`
-	Context *Context          `json:"context,omitempty"`
-	Agents  map[string]*Track `json:"agents,omitempty"`
+	Tokens int64 `json:"tokens,omitempty"`
+	// Models is the same by model and kind, at most maxRunModels of them beside Other.
+	Models  map[string]ModelTokens `json:"models,omitempty"`
+	Context *Context               `json:"context,omitempty"`
+	Agents  map[string]*Track      `json:"agents,omitempty"`
+}
+
+// ModelTokens are the tokens one model used.
+type ModelTokens struct {
+	Input         int64 `json:"input"`
+	Output        int64 `json:"output"`
+	CacheRead     int64 `json:"cacheRead"`
+	CacheCreation int64 `json:"cacheCreation"`
+}
+
+// spent adds the token samples of one message to the run.
+func (s *RunState) spent(samples []Sample) {
+	for _, x := range samples {
+		n := int64(x.Value)
+		s.Tokens += n
+		model := x.Labels[1]
+		if _, ok := s.Models[model]; !ok {
+			named := len(s.Models)
+			if _, ok := s.Models[Other]; ok {
+				named--
+			}
+			if named >= maxRunModels {
+				model = Other
+			}
+		}
+		if s.Models == nil {
+			s.Models = map[string]ModelTokens{}
+		}
+		m := s.Models[model]
+		switch x.Labels[2] {
+		case "input":
+			m.Input += n
+		case "output":
+			m.Output += n
+		case "cache_read":
+			m.CacheRead += n
+		case "cache_creation":
+			m.CacheCreation += n
+		}
+		s.Models[model] = m
+	}
 }
 
 // Sample adds Value to one series. A histogram is kept as the series name_bucket (the last label
@@ -124,9 +169,7 @@ func Fold(s *RunState, run Run, mcpServers, models []string, e events.Event) []S
 		s.ExitCode, s.OpenSince = e.ExitCode, time.Time{}
 	case events.AgentUsage:
 		out = tokens(run, models, e)
-		for _, x := range out {
-			s.Tokens += int64(x.Value)
-		}
+		s.spent(out)
 		s.used(models, e)
 	case events.SubagentStarted:
 		s.started(e)

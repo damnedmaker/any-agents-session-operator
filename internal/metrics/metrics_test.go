@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -103,5 +104,16 @@ func TestFoldCountsTokensOfAllKinds(t *testing.T) {
 	Fold(&s, run, nil, nil, e)
 	if s.Tokens != 8642 {
 		t.Errorf("tokens %d", s.Tokens)
+	}
+	if want := (ModelTokens{Input: 2, Output: 40, CacheRead: 600, CacheCreation: 8000}); len(s.Models) != 1 || s.Models[Other] != want {
+		t.Errorf("models %+v", s.Models)
+	}
+	// The pod names the models: a run keeps only so many.
+	for i := range 2 * maxRunModels {
+		e.Model = fmt.Sprintf("claude-m%d", i)
+		Fold(&s, run, nil, nil, e)
+	}
+	if len(s.Models) != maxRunModels+1 || s.Models[Other].Input != int64(2+maxRunModels) {
+		t.Errorf("%d models, other %+v", len(s.Models), s.Models[Other])
 	}
 }

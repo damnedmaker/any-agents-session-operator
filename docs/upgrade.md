@@ -48,6 +48,12 @@ file, use it as it is. If you deleted it, either
 - Before you go back to 0.22.0 or older, set `runMax: 0s` and continue or stop the Sessions with the
   condition `RunMaxReached`: that version takes them for ended and deletes them with their volumes.
 
+## From 0.23.0
+
+Running Sessions go on. A migration adds the column `models` to `history`, and the version before
+runs beside it. A run that was alive during the upgrade can miss tokens in its
+[`models`](api.md#history).
+
 ## From 0.21.0
 
 **Breaking:** the wrapper API of a session pod now asks for a password ([wrapper](wrapper.md)) and

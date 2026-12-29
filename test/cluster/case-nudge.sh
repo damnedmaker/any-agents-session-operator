@@ -32,7 +32,7 @@ else
     return "$found"
   }
   case_nudge() {
-    own_agent nudge aaso-test <<<$'idleTimeout: 5m\nnudges: [{name: idle, contextLimit: 1000, inactivityTime: 5s, text: compact now}]'
+    own_agent nudge aaso-test <<<$'idleTimeout: 5m\nselfCompaction: {minimumContextUse: 0}\nnudges: [{name: idle, contextLimit: 1000, inactivityTime: 5s, text: compact now}]'
     start "nudge $run"
     wait_for 240 'compaction' has '.type == "session.compacted"'
     check 'there was no nudge for the idle time' has '.type == "session.nudged" and .name == "idle" and .context_tokens == 5005'

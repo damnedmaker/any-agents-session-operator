@@ -1015,6 +1015,18 @@ func TestSelfCompactionAndNudgesEnv(t *testing.T) {
 			s.SelfCompaction = &v1alpha1.SelfCompaction{Enabled: ptr.To(false)}
 			s.Nudges = list
 		}, map[string]string{"WRAPPER_NUDGES": said}},
+		"minimum context": {func(s *v1alpha1.AgentSpec) {
+			s.SelfCompaction = &v1alpha1.SelfCompaction{MinimumContextUse: ptr.To(7), MinimumContextUseRefusalNudge: "$(HOME) go on"}
+		}, map[string]string{"WRAPPER_SELF_COMPACT": "true", "WRAPPER_SELF_COMPACT_MIN": "7",
+			"WRAPPER_SELF_COMPACT_REFUSAL": "$$(HOME) go on"}},
+		"no minimum": {func(s *v1alpha1.AgentSpec) {
+			s.SelfCompaction = &v1alpha1.SelfCompaction{MinimumContextUse: ptr.To(0), MinimumContextUseRefusalNudge: "go on"}
+		}, on},
+		// selfCommand may still allow /compact.
+		"off with a minimum": {func(s *v1alpha1.AgentSpec) {
+			s.SelfCompaction = &v1alpha1.SelfCompaction{Enabled: ptr.To(false), MinimumContextUse: ptr.To(7),
+				MinimumContextUseRefusalNudge: "go on"}
+		}, map[string]string{"WRAPPER_SELF_COMPACT_MIN": "7", "WRAPPER_SELF_COMPACT_REFUSAL": "go on"}},
 		// The wrapper's server cannot take the name, the nudges are typed all the same.
 		"own server session": {func(s *v1alpha1.AgentSpec) {
 			s.McpServerRefs = []v1alpha1.McpServerRef{{Name: "session"}}
@@ -1027,7 +1039,8 @@ func TestSelfCompactionAndNudgesEnv(t *testing.T) {
 			in.MCPServers = append(in.MCPServers, &v1alpha1.AgentMcpServer{ObjectMeta: metav1.ObjectMeta{Name: "session"},
 				Spec: v1alpha1.McpServerSpec{URL: "https://mcp.example.com/mcp"}})
 		}
-		same(t, name, env(mustRender(t, in).Job.Spec.Template.Spec.Containers[0], "WRAPPER_SELF_COMPACT", "WRAPPER_NUDGES"), c.want)
+		same(t, name, env(mustRender(t, in).Job.Spec.Template.Spec.Containers[0], "WRAPPER_SELF_COMPACT", "WRAPPER_SELF_COMPACT_MIN",
+			"WRAPPER_SELF_COMPACT_REFUSAL", "WRAPPER_NUDGES"), c.want)
 		if noted := render.AgentNote(in.Agent.Spec) != ""; noted != (name == "own server session") {
 			t.Errorf("%s: note %q", name, render.AgentNote(in.Agent.Spec))
 		}

@@ -297,7 +297,8 @@ What you have to know:
 - `/config` must not be on the list: the ESC does not close it, the next message is lost as key
   presses, and in the test they switched auto-compact off.
 - `/reload-plugins` changes no MCP tools without `--force`, which needs `reload-plugins *`.
-- `compact *` in a loop keeps a session going for ever. There is no limit.
+- `compact *` in a loop keeps a session going for ever with `minimumContextUse: 0`
+  ([self-compaction](#self-compaction)). Above 0 the loop ends once the context is below it.
 - `skill *`, for a skill of your own, also allows more skills in the text behind it.
 - `effort`, `config` and `autocompact` change the settings of the session. With
   [self-compaction](#self-compaction) on, `autocompact` changes no window: the one of its settings
@@ -314,11 +315,19 @@ kind: Agent
 spec:
   selfCompaction:
     enabled: true             # default true
+    minimumContextUse: 150000 # default; 0 is no limit
+    minimumContextUseRefusalNudge: 'Your context is still too small to compact. Go on with your work.' # default
 ```
 
 - **The agent decides.** It compacts with [`self_command`](#self-command-and-self-close)
   `/compact <what to keep>`, which is allowed here also without `selfCommand`; every other command
   still needs it.
+- **Not too early.** While the context of the main agent (as [nudges](#nudges) count it) is below
+  `minimumContextUse` tokens, the agent's `/compact` is refused and the agent gets
+  `minimumContextUseRefusalNudge` instead. While the context is unknown, nothing is refused. This
+  also holds for a `/compact` that only `selfCommand` allows, and not for `/compact` of a caller,
+  other commands or auto-compaction. A nudge with a lower `contextLimit` asks in vain. A nudge with
+  only `inactivityTime` that asks for `/compact` is refused on a small context and costs a turn.
 - **Auto-compaction** stays on as a safety net, with a window of 1M (capped at the model's own),
   and idle compaction is off. `autoCompactEnabled`, `autoCompactWindow` and `idleCompaction` in
   `claudeSettings` of the Agent win.

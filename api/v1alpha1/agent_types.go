@@ -122,6 +122,18 @@ type SelfCompaction struct {
 	// +kubebuilder:default=true
 	// +optional
 	Enabled *bool `json:"enabled,omitempty"`
+	// MinimumContextUse refuses the agent's own /compact while the context of the main agent is
+	// below this many tokens; 0 is no limit.
+	// +kubebuilder:default=150000
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	MinimumContextUse *int `json:"minimumContextUse,omitempty"`
+	// MinimumContextUseRefusalNudge is what the agent gets with that refusal.
+	// +kubebuilder:default="Your context is still too small to compact. Go on with your work."
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	// +optional
+	MinimumContextUseRefusalNudge string `json:"minimumContextUseRefusalNudge,omitempty"`
 }
 
 // Nudge is a text typed into a session once all conditions it names hold. It is said once, and

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // scripted is a scenario in a file: an environment variable holds only 128 KiB.
@@ -79,6 +81,53 @@ func TestSelfCommand(t *testing.T) {
 		t.Fatalf("sent again = %d %v", code, out)
 	}
 	ev.wait(t, "answered", textIs("echo: later"))
+}
+
+// Below the minimum the agent's /compact is refused with the given text; other commands of the
+// agent and a caller's /compact are not.
+func TestSelfCompactionBelowTheMinimum(t *testing.T) {
+	g := newRig(t, scripted(t,
+		turnOf("^go", map[string]any{"context": 5000}, map[string]any{"text": "worked"},
+			call("self_command", map[string]any{"command": "/compact keep 7"}),
+			call("self_command", map[string]any{"command": "/reload-skills"}), map[string]any{"text": "tried"}),
+		turnOf("^more", map[string]any{"context": 200_000}, map[string]any{"text": "grown"},
+			call("self_command", map[string]any{"command": "/compact keep 7"}), map[string]any{"text": "will do"})),
+		withTools(defaultList), func(c *Config) {
+			c.SelfCompaction, c.MinimumContextUse, c.MinimumContextUseRefusalNudge = true, 150_000, "Too small, go on."
+		})
+	ev := g.events("")
+	g.start("go")
+	ev.wait(t, "refused", func(e sse) bool { return result("Too small, go on.")(e) && e.Data["is_error"] == true })
+	// Only /reload-skills was held.
+	next := ev.wait(t, "going on", textIs("echo: The command ran. Go on with your task."))
+	ev.wait(t, "completed", completes(next.Data["turn_id"]))
+	code, out := g.message("m1", "/compact")
+	if code != 202 {
+		t.Fatalf("a caller's /compact = %d %v", code, out)
+	}
+	ev.wait(t, "the caller's compaction", completes(out["turn_id"]))
+	if code, out := g.message("m2", "more"); code != 202 {
+		t.Fatalf("after it = %d %v", code, out)
+	}
+	ev.wait(t, "accepted", result(selfCommandAnswer))
+	ev.wait(t, "the agent's compaction", func(e sse) bool {
+		return e.Type == "turn.started" && e.Data["text"] == "/compact keep 7"
+	})
+}
+
+// Before the first answer the context is unknown, and nothing is refused.
+func TestSelfCompactionWithUnknownContext(t *testing.T) {
+	g := newRig(t, scripted(t, turnOf("^go", map[string]any{"sleep": 2})), func(c *Config) {
+		c.SelfCompaction, c.MinimumContextUse, c.MinimumContextUseRefusalNudge = true, 150_000, "Too small, go on."
+	})
+	ev := g.events("")
+	g.start("go")
+	ev.wait(t, "the turn", typed("turn.started"))
+	out, err := sessionClient(t, g).CallTool(t.Context(),
+		&mcp.CallToolParams{Name: "self_command", Arguments: map[string]any{"command": "/compact keep 7"}})
+	if err != nil || out.IsError {
+		t.Fatalf("self_command = %+v %v", out, err)
+	}
 }
 
 func TestAllowedCommands(t *testing.T) {

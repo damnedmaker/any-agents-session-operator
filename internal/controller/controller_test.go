@@ -904,7 +904,8 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 	must(t, agent("quiet", []v1alpha1.Nudge{}))
 	got := &v1alpha1.Agent{}
 	must(t, w.get("plain", got))
-	if want := (&v1alpha1.SelfCompaction{Enabled: ptr.To(true)}); !reflect.DeepEqual(got.Spec.SelfCompaction, want) {
+	if want := (&v1alpha1.SelfCompaction{Enabled: ptr.To(true), MinimumContextUse: ptr.To(150_000),
+		MinimumContextUseRefusalNudge: "Your context is still too small to compact. Go on with your work."}); !reflect.DeepEqual(got.Spec.SelfCompaction, want) {
 		t.Errorf("%+v", got.Spec.SelfCompaction)
 	}
 	var list []string

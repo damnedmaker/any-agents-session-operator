@@ -1259,6 +1259,14 @@ func sourceOf(ref, source string) string {
 	return source
 }
 
+// ContextTokens is the context of the main agent as of its last recorded answer, 0 while unknown.
+func (s *Session) ContextTokens() int {
+	s.flushTranscript() // the answer that asks may not be read yet
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.context
+}
+
 // NudgeState is what a nudge goes by; tokens is 0 while the context is unknown. ok is false
 // while nothing may be typed: a dialog, an unread message, a self-command or a command in the turn.
 func (s *Session) NudgeState() (tokens, compactions int, running, ok bool) {

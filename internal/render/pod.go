@@ -122,6 +122,11 @@ func (in Input) env(login []corev1.EnvVar) []corev1.EnvVar {
 	if selfCompaction(spec) {
 		add("true", "WRAPPER_SELF_COMPACT")
 	}
+	// Also with self-compaction off: selfCommand may allow /compact.
+	if c := spec.SelfCompaction; c != nil && ptr.Deref(c.MinimumContextUse, 0) > 0 {
+		add(strconv.Itoa(*c.MinimumContextUse), "WRAPPER_SELF_COMPACT_MIN")
+		add(literal(c.MinimumContextUseRefusalNudge), "WRAPPER_SELF_COMPACT_REFUSAL")
+	}
 	if len(spec.Nudges) > 0 {
 		add(literal(nudges(spec.Nudges)), "WRAPPER_NUDGES")
 	}

@@ -37,6 +37,9 @@ type Dispatcher interface {
 	// ahead of the waiting messages, and records a run.continued event. quiet is for a run cut
 	// while claude was idle: then nothing is typed. It may be repeated.
 	Continue(ctx context.Context, s *v1alpha1.Session, ref SessionRef, restarts int32, reason string, quiet bool) error
+	// Paused is told that run ref.Run reached runMax: only a message continues the Session, no note
+	// of an earlier continuation. It may be repeated.
+	Paused(ctx context.Context, ref SessionRef) error
 	// Cancel drops all a stopped or deleted Session waits for.
 	Cancel(ctx context.Context, ref SessionRef) error
 	// Event reports that no event took the Session yet. Of one that did, it puts prompt, labels

@@ -482,6 +482,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.resumeHooks[].configMapRef.name` | string | yes |  |  |
 | `spec.resumeHooks[].name` | string | yes |  |  |
 | `spec.resumeHooks[].shell` | string |  |  | Shell is the script; without a shebang it runs with /bin/sh. |
+| `spec.runMax` | string |  | `"0s"` | RunMax limits how long a Session runs without a pause; 0 does not. At 80 percent the agent is warned, at the limit its pod is stopped. The next message continues it with a new count. Kubernetes `meta/v1 Duration`. |
 | `spec.runtimeClassName` | string |  |  |  |
 | `spec.schedulerName` | string |  |  |  |
 | `spec.securityContext` | object |  |  | Kubernetes `core/v1 PodSecurityContext`. |

@@ -334,6 +334,11 @@ spec:
               run:
                 format: int32
                 type: integer
+              runTime:
+                type: string
+              runningSince:
+                format: date-time
+                type: string
               startFailures:
                 format: int32
                 type: integer

@@ -517,6 +517,7 @@ func (in *AgentSpec) DeepCopyInto(out *AgentSpec) {
 	out.IdleTimeout = in.IdleTimeout
 	out.BackgroundMax = in.BackgroundMax
 	out.TurnMax = in.TurnMax
+	out.RunMax = in.RunMax
 	if in.MaxCrashRestarts != nil {
 		in, out := &in.MaxCrashRestarts, &out.MaxCrashRestarts
 		*out = new(int32)
@@ -1656,6 +1657,15 @@ func (in *SessionStatus) DeepCopyInto(out *SessionStatus) {
 		for i := range *in {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
+	}
+	if in.RunningSince != nil {
+		in, out := &in.RunningSince, &out.RunningSince
+		*out = (*in).DeepCopy()
+	}
+	if in.RunTime != nil {
+		in, out := &in.RunTime, &out.RunTime
+		*out = new(metav1.Duration)
+		**out = **in
 	}
 }
 

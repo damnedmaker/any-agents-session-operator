@@ -298,9 +298,9 @@ default to the 1st of this month and today. More than 92 days, an `until` before
 
 The `methods` and `paths` of an egress rule bind only traffic that goes through the proxy,
 which also adds the token. An agent can connect directly to any listed host, without a token,
-and there no method or path rule applies. For this API it means: an agent whose rules list it
-can read all of [History](#history) on the direct way too. For everything else the API asks for
-a token.
+and there no method or path rule applies. For this API it means: a direct call without a token
+gets 401, for the [History](#history) too. With a token the agent holds, it can do all that token
+allows, whatever `methods` and `paths` say.
 
 ## Events
 

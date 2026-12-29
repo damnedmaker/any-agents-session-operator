@@ -487,8 +487,9 @@ Webhooks and input from outside:
 - A sender that repeats a delivery starts it twice, unless `id` is set.
 - Agents that trigger each other over GitHub go on for ever, unless the filter leaves out their
   own account. So do Agents that write to each other's Sessions.
-- The trigger log holds whole events, personal data included. The open
-  [history](api.md#history) shows the prompt made of them and who triggered it.
+- The trigger log holds whole events, personal data included. The [history](api.md#history) shows
+  the prompt made of them and who triggered it. Both can be read with the admin token, the token of
+  the pool or a login of the MCP server for data.
 
 Schedules:
 

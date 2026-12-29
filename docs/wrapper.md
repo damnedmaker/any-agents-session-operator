@@ -137,6 +137,10 @@ compaction after its turn: `session.compacted` carries the `turn_id` of the turn
 `/compact` with a text on top of `WRAPPER_SELF_COMMAND`, and the settings of claude get
 `autoCompactEnabled: true`, `autoCompactWindow: 1000000` and `idleCompaction: false`.
 
+With `WRAPPER_SELF_COMPACT_MIN` above 0, `self_command` refuses `/compact` while the context of
+the main agent is known and below that many tokens; the tool error is
+`WRAPPER_SELF_COMPACT_REFUSAL`.
+
 `WRAPPER_NUDGES` is the list of [nudges](agents.md#nudges) as JSON: `name`, `text`, `contextLimit`
 and `inactivityTime` (in nanoseconds). With it set, the wrapper checks every minute, types the
 texts of the due nudges as one message with the id `aaso:nudge:<random>` and the source `nudge`,

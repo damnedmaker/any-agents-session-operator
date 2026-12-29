@@ -314,11 +314,18 @@ kind: Agent
 spec:
   selfCompaction:
     enabled: true             # default true
+    minimumContextUse: 150000 # default; 0 is no limit
+    minimumContextUseRefusalNudge: 'Your context is still too small to compact. Go on with your work.' # default
 ```
 
 - **The agent decides.** It compacts with [`self_command`](#self-command-and-self-close)
   `/compact <what to keep>`, which is allowed here also without `selfCommand`; every other command
   still needs it.
+- **Not too early.** While the context of the main agent (as [nudges](#nudges) count it) is below
+  `minimumContextUse` tokens, the agent's `/compact` is refused and the agent gets
+  `minimumContextUseRefusalNudge` instead. While the context is unknown, nothing is refused. This
+  also holds for a `/compact` that only `selfCommand` allows, and not for `/compact` of a caller,
+  other commands or auto-compaction. A nudge with a lower `contextLimit` asks in vain.
 - **Auto-compaction** stays on as a safety net, with a window of 1M (capped at the model's own),
   and idle compaction is off. `autoCompactEnabled`, `autoCompactWindow` and `idleCompaction` in
   `claudeSettings` of the Agent win.

@@ -1963,6 +1963,16 @@ spec:
                   enabled:
                     default: true
                     type: boolean
+                  minimumContextUse:
+                    default: 150000
+                    minimum: 0
+                    type: integer
+                  minimumContextUseRefusalNudge:
+                    default: Your context is still too small to compact. Go on with
+                      your work.
+                    maxLength: 4096
+                    minLength: 1
+                    type: string
                 type: object
               serviceAccountName:
                 type: string

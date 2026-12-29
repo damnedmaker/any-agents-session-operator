@@ -523,6 +523,8 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.selfCommand.enabled` | boolean |  |  |  |
 | `spec.selfCompaction` | object |  | `{}` | SelfCompaction lets the agent compact its own conversation: while it is enabled the agent may send itself /compact with a text, also without selfCommand. |
 | `spec.selfCompaction.enabled` | boolean |  | `true` |  |
+| `spec.selfCompaction.minimumContextUse` | integer |  | `150000` | MinimumContextUse refuses the agent's own /compact while the context of the main agent is below this many tokens; 0 is no limit. |
+| `spec.selfCompaction.minimumContextUseRefusalNudge` | string |  | `"Your context is still too small to compact. Go on with your work."` | MinimumContextUseRefusalNudge is what the agent gets with that refusal. |
 | `spec.serviceAccountName` | string |  |  |  |
 | `spec.sidecarContainers` | []object |  |  | Kubernetes `core/v1 Container`. |
 | `spec.sidecarContainers[].args` | []string |  |  |  |

@@ -44,6 +44,8 @@ file, use it as it is. If you deleted it, either
   gone: remove them from your Agents, and write them as a list if they were not the defaults.
 - `selfCompaction.enabled: false` no longer stops the nudges, and the default texts ask for
   `/compact`: set `nudges: []` too.
+- An agent's own `/compact` is now refused below 150000 tokens of context
+  ([`selfCompaction.minimumContextUse`](agents.md#self-compaction), `0` for no limit).
 - A nudge is no longer repeated as the context grows, and its text has no numbers.
 - The history event `session.nudged` has `name` instead of `reason`, and the metric
   `aaso_compaction_nudges_total{reason}` is now `aaso_nudges_total{nudge}`.

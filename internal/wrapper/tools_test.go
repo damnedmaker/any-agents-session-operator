@@ -81,6 +81,38 @@ func TestSelfCommand(t *testing.T) {
 	ev.wait(t, "answered", textIs("echo: later"))
 }
 
+// Below the minimum the agent's /compact is refused with the given text; other commands of the
+// agent and a caller's /compact are not.
+func TestSelfCompactionBelowTheMinimum(t *testing.T) {
+	g := newRig(t, scripted(t,
+		turnOf("^go", map[string]any{"context": 5000}, map[string]any{"text": "worked"},
+			call("self_command", map[string]any{"command": "/compact keep 7"}),
+			call("self_command", map[string]any{"command": "/reload-skills"}), map[string]any{"text": "tried"}),
+		turnOf("^more", map[string]any{"context": 200_000}, map[string]any{"text": "grown"},
+			call("self_command", map[string]any{"command": "/compact keep 7"}), map[string]any{"text": "will do"})),
+		withTools(defaultList), func(c *Config) {
+			c.SelfCompaction, c.MinimumContextUse, c.MinimumContextUseRefusalNudge = true, 150_000, "Too small, go on."
+		})
+	ev := g.events("")
+	g.start("go")
+	ev.wait(t, "refused", func(e sse) bool { return result("Too small, go on.")(e) && e.Data["is_error"] == true })
+	// Only /reload-skills was held.
+	next := ev.wait(t, "going on", textIs("echo: The command ran. Go on with your task."))
+	ev.wait(t, "completed", completes(next.Data["turn_id"]))
+	code, out := g.message("m1", "/compact")
+	if code != 202 {
+		t.Fatalf("a caller's /compact = %d %v", code, out)
+	}
+	ev.wait(t, "the caller's compaction", completes(out["turn_id"]))
+	if code, out := g.message("m2", "more"); code != 202 {
+		t.Fatalf("after it = %d %v", code, out)
+	}
+	ev.wait(t, "accepted", result(selfCommandAnswer))
+	ev.wait(t, "the agent's compaction", func(e sse) bool {
+		return e.Type == "turn.started" && e.Data["text"] == "/compact keep 7"
+	})
+}
+
 func TestAllowedCommands(t *testing.T) {
 	own := []string{"deploy *", "exit", "config"}
 	for _, c := range []struct {

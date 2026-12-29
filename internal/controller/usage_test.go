@@ -76,4 +76,25 @@ func TestTheLimitOfAPool(t *testing.T) {
 	auth.Spec = v1alpha1.AgentAuthSpec{MonitorUsage: true, APIKey: secret}
 	must(t, k8s.Patch(context.Background(), auth, before))
 	accepted(metav1.ConditionTrue, "")
+
+	// The Agent stays accepted and says which nudge its login cannot serve, as the login is now.
+	noted := func(message string) {
+		t.Helper()
+		eventually(t, "the note "+message, func() bool {
+			a := &v1alpha1.Agent{}
+			if w.get("n", a) != nil {
+				return false
+			}
+			c := meta.FindStatusCondition(a.Status.Conditions, v1alpha1.ConditionAccepted)
+			return c != nil && c.Status == metav1.ConditionTrue && c.Message == message
+		})
+	}
+	w.create(&v1alpha1.Agent{ObjectMeta: w.meta("n"), Spec: v1alpha1.AgentSpec{AuthRef: "login", Harness: v1alpha1.Harness{Image: "img:1"},
+		Nudges: []v1alpha1.Nudge{{Name: "bill", Text: "t", AuthMonthlyCost: ptr.To(5.0)}}}})
+	noted("")
+	must(t, w.get("login", auth))
+	before = client.MergeFrom(auth.DeepCopy())
+	auth.Spec.MonitorUsage = false
+	must(t, k8s.Patch(context.Background(), auth, before))
+	noted(`nudge "bill" cannot fire: monitorUsage of AgentAuth "login" is off`)
 }

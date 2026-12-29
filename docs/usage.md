@@ -61,7 +61,7 @@ The wrapper image of the Agent has to be 0.12.0 or newer. An older one reports n
 pools never hold. A Session reports from its next run on.
 
 The API answers `GET /v1/usage` and `GET /v1/usage/tokens` ([API](api.md)). The same is in the
-[MCP server](mcp.md).
+[MCP server](mcp.md). A [nudge](agents.md#nudges) of an Agent can tell its running sessions of a limit.
 
 ## While a limit is reached
 

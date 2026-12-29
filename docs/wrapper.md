@@ -47,7 +47,7 @@ base64. Every operator process derives it again when it calls, and sends the run
 | `POST /v1/interrupt` | stop the running turn |
 | `POST /v1/close` | end an idle run: 202, also repeated; 409 `busy` while `idle_ms` is 0 for work that runs, 409 `not_started` before the start |
 | `POST /v1/saved` `{"seq"}` | the caller has every event up to `seq`: the process may end. 409 `not_ended` before `run.ended` or for a smaller `seq` |
-| `POST /v1/usage` `{"session_tokens"}` | the newest token count of the whole Session, for the [nudges](#self-compaction-and-nudges); it replaces the last one and is no activity |
+| `POST /v1/usage` `{"session_tokens", "five_hour_percent", "seven_day_percent", "monthly_cost_usd"}` | the newest token count of the whole Session and usage of its login, 0 for an unknown figure, for the [nudges](#self-compaction-and-nudges); it replaces the last one and is no activity |
 | `GET /v1/events` | server-sent events, resumable with `Last-Event-ID` |
 | `GET /v1/subagents` | the subagent files of this run, `application/gzip`: a tar of `<claude session id>/agent-<id>.jsonl` and `.meta.json`; 404 `no_subagents` |
 | `GET /v1/state`, `/healthz`, `/readyz` | status; `state` has `background`, the unfinished background tasks, `run_id`, `last_seq`, the newest event, `ready_once`, `transcript_bytes`, `self_close` `{"explanation"}` (the first 4096 characters) once the agent asked to end, and `idle_ms`: 0 while a turn, a delivery, the boot or background work runs, else the time since the last of them ended; with `self_close`, background work does not count |
@@ -168,8 +168,9 @@ the main agent is known and below that many tokens; the tool error is
 `WRAPPER_SELF_COMPACT_REFUSAL`.
 
 `WRAPPER_NUDGES` is the list of [nudges](agents.md#nudges) as JSON: `name`, `text`, `contextLimit`,
-`inactivityTime` and `toolWaitTime` (both in nanoseconds), and `sessionTokenUsage`, held against the
-last `POST /v1/usage` and never true before one. With it set, the wrapper checks every
+`inactivityTime` and `toolWaitTime` (both in nanoseconds), and `sessionTokenUsage`, `authTokenUsage`
+with `window` (`fiveHour` or `sevenDay`) and `authMonthlyCost`, held against the last
+`POST /v1/usage` and never true before one. With it set, the wrapper checks every
 minute, types the texts of the due nudges as one message with the id `aaso:nudge:<random>` and the
 source `nudge`, and publishes one `session.nudged` for each. `idle_ms` of `/v1/state` goes on over a
 nudge, its answer and its `/compact`, unless the agent did other work in between.

@@ -16,6 +16,7 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
 	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
 	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
 
 // monitored switches monitorUsage of the AgentAuth on.
@@ -191,4 +192,68 @@ func TestAPoolHoldsAtItsCost(t *testing.T) {
 	w.answered(name(three), "three")
 	w.within("p", metav1.ConditionTrue, "")
 	w.clean()
+}
+
+// nudged gives the Agent a nudge that goes by its login.
+func (w *world) nudged(n v1alpha1.Nudge) {
+	w.t.Helper()
+	var a v1alpha1.Agent
+	must(w.t, w.get("a", &a))
+	n.Name, n.Text = "login", "Costly."
+	a.Spec.Nudges = []v1alpha1.Nudge{n}
+	must(w.t, k8s.Update(context.Background(), &a))
+}
+
+// allTold waits until the pods of both sessions know the same of their login.
+func (w *world) allTold(what string, sessions []string, want wrapperclient.Usage) {
+	w.t.Helper()
+	for _, s := range sessions {
+		w.eventually(what+" in "+s, func() bool {
+			last, n := w.told(s)
+			last.SessionTokens = 0
+			return n > 0 && last == want
+		})
+	}
+}
+
+func TestEveryPodIsToldTheWindowsOfItsLogin(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	w.nudged(v1alpha1.Nudge{AuthTokenUsage: 80, Window: wrapperclient.WindowSevenDay})
+	p := w.pool("p", 2)
+	both := []string{name(w.enqueue(p, "one")), name(w.enqueue(p, "two"))}
+	w.operate()
+	w.answered(both[0], "one")
+	w.answered(both[1], "two")
+	w.allTold("nothing yet", both, wrapperclient.Usage{})
+	w.pod(both[0]).used(83)
+	w.allTold("the figure of the first", both, wrapperclient.Usage{SevenDayPercent: 83})
+
+	db, err := pgx.Connect(context.Background(), dsn)
+	must(t, err)
+	defer func() { _ = db.Close(context.Background()) }()
+	_, err = db.Exec(context.Background(), `UPDATE "`+w.schema+`".usage_windows SET resets_at = now() - interval '1 second'`)
+	must(t, err)
+	w.allTold("the reset", both, wrapperclient.Usage{})
+}
+
+func TestEveryPodIsToldTheCostOfItsLogin(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	var auth v1alpha1.AgentAuth
+	must(t, w.get("auth", &auth))
+	auth.Spec = v1alpha1.AgentAuthSpec{APIKey: auth.Spec.Subscription, MonitorUsage: true}
+	must(t, k8s.Update(context.Background(), &auth))
+	w.nudged(v1alpha1.Nudge{AuthMonthlyCost: ptr.To(1.0)})
+	p := w.pool("p", 2)
+	both := []string{name(w.enqueue(p, "one")), name(w.enqueue(p, "two"))}
+	w.operate()
+	w.answered(both[0], "one")
+	w.answered(both[1], "two")
+	for _, s := range both {
+		w.pod(s).say("usage.reported", map[string]any{"cost_usd": 0.5})
+		w.pod(s).say("turn.completed", nil)
+	}
+	w.allTold("the sum", both, wrapperclient.Usage{MonthlyCostUSD: 1})
 }

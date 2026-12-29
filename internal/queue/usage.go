@@ -86,6 +86,31 @@ func (q *Postgres) Usage(ctx context.Context) (metrics.Usage, error) {
 	return out, err
 }
 
+// LoginUsage reads what Usage does, of one login.
+func (q *Postgres) LoginUsage(ctx context.Context, namespace string, login metrics.Login) (map[string]metrics.Window, float64, error) {
+	if login.Kind == metrics.KindCost {
+		var cost float64
+		err := q.db.QueryRow(ctx, `SELECT coalesce(sum(value), 0) FROM counter_days
+			WHERE name = $1 AND day >= date_trunc('month', `+today+`)::date AND labels[1] = $2`, metrics.Cost, login.Auth).Scan(&cost)
+		return nil, cost, err
+	}
+	rows, err := q.db.Query(ctx, `SELECT win, percent, resets_at, at FROM usage_windows
+		WHERE ns = $1 AND secret = $2 AND key = $3 AND resets_at > now()`, namespace, login.Secret, login.Key)
+	if err != nil {
+		return nil, 0, err
+	}
+	var (
+		name string
+		w    metrics.Window
+	)
+	out := map[string]metrics.Window{}
+	_, err = pgx.ForEachRow(rows, []any{&name, &w.Percent, &w.ResetsAt, &w.At}, func() error {
+		out[name] = w
+		return nil
+	})
+	return out, 0, err
+}
+
 // TokenDays returns the tokens per day, agent and model.
 func (q *Postgres) TokenDays(ctx context.Context, f TokenFilter) ([]TokenDay, error) {
 	rows, err := q.db.Query(ctx, `SELECT day, labels[1], labels[2],

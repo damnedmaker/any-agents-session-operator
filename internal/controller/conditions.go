@@ -32,7 +32,7 @@ type accepted[T client.Object] struct {
 	// check returns why the object cannot be used.
 	check func(context.Context, T) error
 	// note is the message of an accepted object; nil for none.
-	note func(T) string
+	note func(context.Context, T) (string, error)
 	// requeue re-runs check for what no watch reports.
 	requeue time.Duration
 }
@@ -51,7 +51,11 @@ func (a accepted[T]) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	if err := a.check(ctx, o); err != nil {
 		condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "Refused", err.Error()
 	} else if a.note != nil {
-		condition.Message = a.note(o)
+		note, err := a.note(ctx, o)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		condition.Message = note
 	}
 	meta.SetStatusCondition(a.conditions(o), condition)
 	result := ctrl.Result{RequeueAfter: a.requeue}
@@ -77,7 +81,11 @@ func SetupConditions(mgr ctrl.Manager, operatorLabels map[string]string, chatOn 
 			o.Status.Login, err = linked(ctx, c, o)
 			return err
 		},
-		note: func(o *v1alpha1.Agent) string { return render.AgentNote(o.Spec) },
+		note: func(ctx context.Context, o *v1alpha1.Agent) (string, error) {
+			var auth v1alpha1.AgentAuth
+			err := c.Get(ctx, types.NamespacedName{Namespace: o.Namespace, Name: string(o.Spec.AuthRef)}, &auth)
+			return render.AgentNote(o.Spec, &auth), err
+		},
 	}
 	auths := accepted[*v1alpha1.AgentAuth]{
 		client: c, blank: func() *v1alpha1.AgentAuth { return &v1alpha1.AgentAuth{} },

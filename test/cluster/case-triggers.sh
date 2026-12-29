@@ -216,6 +216,7 @@ YAML
 
   RACE_WORKERS=10
   RACE_MESSAGES=20 # each
+  RACE_IDLE=5      # idleTimeout, seconds
   race_session() { # id suffix: a Session that answered; session, uid
     start "triggers say ready-$1" "$1"
     wait_for 30 'uid of the Session' uid_of "$session"
@@ -244,7 +245,8 @@ YAML
       # At the end of the Session. It comes between the idleTimeout and about a second later, by
       # when the operator last looked, so the aim is anywhere from there to the latest end seen,
       # with a margin. RANDOM is read here: a command substitution gives the same number every time.
-      d=$(jq -n --argjson hi "$2" --argjson r $((RANDOM % 1000)) '5 + ($hi - 5) * $r / 1000')
+      r=$((RANDOM % 1000))
+      d=$(jq -n --argjson lo "$RACE_IDLE" --argjson hi "$2" --argjson r "$r" '$lo + ($hi - $lo) * $r / 1000')
       r=$((RANDOM % 900))
       sleep "$(jq -n --argjson t "$at" --argjson d "$d" --argjson r "$r" '[$t + $d + ($r - 450) / 1000 - now, 0] | max')"
       sent=$(jq -n now)
@@ -256,7 +258,7 @@ YAML
   }
   case_tr_idle_race() {
     local delay w pids=() p s u inside codes bad events
-    own_agent race aaso-test <<<'idleTimeout: 5s'
+    own_agent race aaso-test <<<"idleTimeout: ${RACE_IDLE}s"
     k patch sessionpool "$pool" --type=merge -p "{\"spec\":{\"maxSessions\":$RACE_WORKERS}}" >&2 || fail 'the pool was not changed'
     # As many at once as later race, so the delays are those under this load.
     for ((w = 1; w <= RACE_WORKERS; w++)); do
@@ -266,6 +268,10 @@ YAML
     for p in "${pids[@]}"; do wait "$p" || exit 1; done
     delay=$(jq -s 'max' "$tmp/$case.delays")
     echo "$case: a Session ends $(jq -rs '"\(min) to \(max)"' "$tmp/$case.delays")s after its turn" >&2
+    # An end comes up to about a second after the idleTimeout. A slower one would spread the aims past
+    # the real ends, and the checks below measure only against the aims.
+    check "a calibration Session ended ${delay}s after its turn, more than 2 s over its idleTimeout of ${RACE_IDLE}s" \
+      jq -en "$delay <= $RACE_IDLE + 2"
     pids=()
     for ((w = 1; w <= RACE_WORKERS; w++)); do
       race_worker "$w" "$delay" &

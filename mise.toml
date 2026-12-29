@@ -145,7 +145,8 @@ run = '''
 export CLUSTER_NAME=aaso-ci
 WORKERS=1 REPLICAS=1 test/cluster/up.sh up
 trap 'test/cluster/up.sh down' EXIT
-test/cluster/up.sh run backup
+# The endpoint cases are what docs/login.md says is tested.
+test/cluster/up.sh run endpoint-x-api-key endpoint-bearer backup
 '''
 
 [tasks."cluster:up"]

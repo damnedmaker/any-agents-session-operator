@@ -48,3 +48,22 @@ func CheckUsageLimit(t *v1alpha1.UsageThreshold, a *v1alpha1.AgentAuth) error {
 	}
 	return nil
 }
+
+// checkNudge returns why a nudge that goes by the usage of the login never has a figure, or nil.
+func checkNudge(n v1alpha1.Nudge, a *v1alpha1.AgentAuth) error {
+	if n.AuthTokenUsage == 0 && n.AuthMonthlyCost == nil {
+		return nil
+	}
+	login := UsageLogin(a)
+	switch {
+	case a.Spec.Endpoint != nil:
+		return fmt.Errorf("AgentAuth %q is an endpoint, its usage is not known", a.Name)
+	case login == nil:
+		return fmt.Errorf("monitorUsage of AgentAuth %q is off", a.Name)
+	case login.Kind == metrics.KindPercent && n.AuthMonthlyCost != nil:
+		return fmt.Errorf("AgentAuth %q is a subscription, it has authTokenUsage", a.Name)
+	case login.Kind == metrics.KindCost && n.AuthTokenUsage > 0:
+		return fmt.Errorf("AgentAuth %q is an API key, it has authMonthlyCost", a.Name)
+	}
+	return nil
+}

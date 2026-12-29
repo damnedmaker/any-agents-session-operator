@@ -21,16 +21,22 @@ type facts struct {
 	idle   time.Duration // since the agent did work; 0 while it does
 	// toolWait is how long the oldest open tool call of the main agent has run; 0 without one.
 	toolWait time.Duration
-	// sessionTokens is what the Session used, as the operator told last; 0 while unknown.
-	sessionTokens int64
+	// told is what the operator told last; 0 while unknown.
+	told wrapperclient.Usage
 }
 
 // holds reports whether every condition n names holds.
 func holds(n wrapperclient.Nudge, f facts) bool {
+	percent := f.told.FiveHourPercent
+	if n.Window == wrapperclient.WindowSevenDay {
+		percent = f.told.SevenDayPercent
+	}
 	return (n.ContextLimit == 0 || f.tokens > n.ContextLimit) &&
 		(n.InactivityTime == 0 || f.idle >= n.InactivityTime) &&
 		(n.ToolWaitTime == 0 || f.toolWait >= n.ToolWaitTime) &&
-		(n.SessionTokenUsage == 0 || f.sessionTokens >= n.SessionTokenUsage)
+		(n.SessionTokenUsage == 0 || f.told.SessionTokens >= n.SessionTokenUsage) &&
+		(n.AuthTokenUsage == 0 || percent >= float64(n.AuthTokenUsage)) &&
+		(n.AuthMonthlyCost == 0 || f.told.MonthlyCostUSD >= n.AuthMonthlyCost)
 }
 
 // decide returns the nudges that are due, and which of those said before still hold: the others
@@ -128,7 +134,7 @@ func (r *Runtime) nudge(state *nudgeState) {
 	if !calling.IsZero() {
 		toolWait = time.Since(calling)
 	}
-	due, still := decide(r.cfg.Nudges, facts{tokens, idle, toolWait, told.SessionTokens}, state.said)
+	due, still := decide(r.cfg.Nudges, facts{tokens, idle, toolWait, told}, state.said)
 	state.said = still
 	if len(due) == 0 {
 		return

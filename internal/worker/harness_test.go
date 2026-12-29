@@ -395,8 +395,8 @@ type pod struct {
 	closed  func()
 	// deaf fails every POST /v1/saved.
 	deaf bool
-	// told are the token counts the operator gave the pod.
-	told []int64
+	// told are the figures the operator gave the pod.
+	told []wrapperclient.Usage
 	// noUsage is a wrapper from before it took them: it has no /v1/usage.
 	noUsage bool
 	// ended is the seq of the run.ended event, savedSeq what the operator said it has.
@@ -763,7 +763,7 @@ func (p *pod) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /v1/usage":
 		var in wrapperclient.Usage
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		p.told = append(p.told, in.SessionTokens)
+		p.told = append(p.told, in)
 		if p.noUsage {
 			w.WriteHeader(404)
 		}

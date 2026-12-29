@@ -63,6 +63,17 @@ takes close to two hours (phases and parameters at the top of `test/nightly/run.
 
 One phase alone: `nightly:functions`, `nightly:load`, `nightly:failures` or `nightly:gvisor`.
 
+The [nightly workflow](https://github.com/szymonrychu/any-agents-session-operator/actions/workflows/nightly.yml)
+runs every phase of `main` each night on GitHub's runners, one job and one kind cluster for each,
+and anyone can read its results. It leaves out:
+
+- the checks started by hand (below): they need tokens of a real model, or a cluster, storage
+  class or repositories of your own;
+- running the phases together: `evict` never runs beside `gv-long`, and no phase sees what an
+  earlier one left in the cluster;
+- `NIGHTLY_POD=1`, the run inside a privileged pod of a cluster;
+- arm64: the jobs run on amd64 only.
+
 Checks started by hand only, never by CI: `demand:claude` uses the real Claude Code and costs
 tokens; `demand:storage`, `demand:git` and `demand:load` use the stand-in. Each prints what it needs
 (checks and parameters at the top of `test/demand/run.sh`):

@@ -54,6 +54,7 @@ func TestUndoAndUpAgain(t *testing.T) {
 
 	check(t, q.migrate(t.Context(), source))
 	up := shape(t, q)
+	must(q.TakeHit(t.Context(), "ns", "hook", "key", "", 1))(t)
 	check(t, q.undo(t.Context(), source, "9999_test.sql"))
 	if err := q.undo(t.Context(), source, "9999_test.sql"); !errors.Is(err, ErrUndoRefused) {
 		t.Fatalf("undone twice: %v", err)

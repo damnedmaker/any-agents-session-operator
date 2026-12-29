@@ -37,6 +37,19 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.23.0
+
+Running Sessions go on. A migration adds the column `models` to `history`, and the version before
+runs beside it. A run that was alive during the upgrade can miss tokens in its
+[`models`](api.md#history).
+
+- New: [`rateLimit`](triggers.md#rate-limit) and [`find`](triggers.md#a-session-named-by-a-branch)
+  of a `Webhook`. Set them only once all copies that take webhooks are new: an old copy ignores
+  `rateLimit` and refuses a `Webhook` that uses `find`, with 503. A migration adds the table
+  `webhook_hits`.
+- Before you go back to 0.23.0 or older, remove both: the old CRD drops `rateLimit` without a word,
+  and a `Webhook` with `find` stops taking events.
+
 ## From 0.22.0
 
 - New: [`tokenMax`](agents.md#token-limit) of the `Agent` limits the tokens of a Session. It is off by
@@ -47,12 +60,6 @@ file, use it as it is. If you deleted it, either
   when the operator first sees a non-zero `runMax` for that run, not from the upgrade.
 - Before you go back to 0.22.0 or older, set `runMax: 0s` and continue or stop the Sessions with the
   condition `RunMaxReached`: that version takes them for ended and deletes them with their volumes.
-
-## From 0.23.0
-
-Running Sessions go on. A migration adds the column `models` to `history`, and the version before
-runs beside it. A run that was alive during the upgrade can miss tokens in its
-[`models`](api.md#history).
 
 ## From 0.21.0
 

@@ -123,6 +123,19 @@ spec:
                 maxLength: 253
                 minLength: 1
                 type: string
+              rateLimit:
+                properties:
+                  key:
+                    maxLength: 1024
+                    type: string
+                  perHour:
+                    format: int32
+                    maximum: 1000
+                    minimum: 1
+                    type: integer
+                required:
+                - perHour
+                type: object
               reuse:
                 type: boolean
               session:

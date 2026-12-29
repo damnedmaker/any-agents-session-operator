@@ -24,6 +24,7 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
       `<service>.<namespace>.svc`: other names that resolve into these ranges are refused.
 - [ ] `mcpServer.enabled` and `chat.enabled` stay `false` unless you use them. With the MCP
       server: one login opens every pool, and `enableExclCommands: false` (default) stays.
+
 ## History and logins
 
 - [ ] `apiIngressFrom` lists only clients that may read past runs. Reading them always needs the

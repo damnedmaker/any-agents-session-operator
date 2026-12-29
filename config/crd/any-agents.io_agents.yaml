@@ -1587,13 +1587,19 @@ spec:
                       x-kubernetes-validations:
                       - message: cannot start with / or !
                         rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
+                    toolWaitTime:
+                      maxLength: 32
+                      type: string
+                      x-kubernetes-validations:
+                      - message: must be above zero
+                        rule: duration(self) > duration('0s')
                   required:
                   - name
                   - text
                   type: object
                   x-kubernetes-validations:
                   - message: a nudge needs a condition
-                    rule: has(self.contextLimit) || has(self.inactivityTime)
+                    rule: has(self.contextLimit) || has(self.inactivityTime) || has(self.toolWaitTime)
                 maxItems: 16
                 type: array
                 x-kubernetes-list-map-keys:

@@ -24,7 +24,7 @@ func TestRenderHooksPermissionsAndEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	hooks := doc["hooks"].(map[string]any)
-	if len(hooks) != 8 {
+	if len(hooks) != 9 {
 		t.Fatalf("hooks = %v", hooks)
 	}
 	for event, groups := range hooks {
@@ -39,6 +39,13 @@ func TestRenderHooksPermissionsAndEnv(t *testing.T) {
 		}
 		if hook["type"] != "http" || hook["url"] != url || hook["headers"].(map[string]any)["Authorization"] != "Bearer tok" {
 			t.Errorf("%s hook = %v", event, hook)
+		}
+		want := 30.0
+		if event == "PreToolUse" {
+			want = 5
+		}
+		if hook["timeout"] != want {
+			t.Errorf("%s timeout = %v", event, hook["timeout"])
 		}
 	}
 	if doc["permissions"].(map[string]any)["defaultMode"] != "bypassPermissions" {
@@ -76,7 +83,7 @@ func TestRenderStatusLine(t *testing.T) {
 			!strings.Contains(cmd, "Bearer tok") || !strings.HasSuffix(cmd, ">/dev/null 2>&1") {
 			t.Errorf("statusLine = %v", line)
 		}
-		if n := len(doc["hooks"].(map[string]any)); n != 8 {
+		if n := len(doc["hooks"].(map[string]any)); n != 9 {
 			t.Errorf("%d hooks", n)
 		}
 	}

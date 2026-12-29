@@ -133,6 +133,7 @@ type Nudge struct {
 	Text           string        `json:"text"`
 	ContextLimit   int           `json:"contextLimit,omitempty"`
 	InactivityTime time.Duration `json:"inactivityTime,omitempty"`
+	ToolWaitTime   time.Duration `json:"toolWaitTime,omitempty"`
 }
 
 // SelfClose is the end claude asked for.

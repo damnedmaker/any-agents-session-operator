@@ -363,6 +363,7 @@ spec:
 |---|---|
 | `contextLimit` | while the context is above this many tokens |
 | `inactivityTime` | once the agent did no work for this long (a duration such as `15m`); background tasks and subagents do not count as work |
+| `toolWaitTime` | while one foreground tool call of the main agent has run this long, the time it waits for a foreground subagent or a permission included, timed from its own start; background calls return at once and the calls of subagents do not count. Claude reads the text when the call returns, which is never interrupted. See [below](#nudges-during-a-tool-call) |
 
 - **`name`** is unique in the list and is in the history and the metrics. **`text`** is typed
   exactly as written and cannot start with `/` or `!`. A list has at most 16 nudges.
@@ -370,9 +371,10 @@ spec:
   the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
   unknown until the next answer, and no `contextLimit` holds.
 - **One check a minute,** also during a turn. None while a message is being typed or waits, a
-  self-command waits, a question is open or the session is ending. Several nudges due at once are
-  one message.
-- **Said once.** A nudge is said again only after its conditions stopped holding; a compaction
+  self-command waits, a question or permission dialog is open or the session is ending. Several
+  nudges due at once are one message.
+- **Said once.** A nudge is said again only after its conditions stopped holding, for
+  `toolWaitTime` also once the call it was said in is over; a compaction
   starts those with a `contextLimit` anew. The wrapper keeps this in the pod, so a new pod may say
   it once more.
 - **Nothing more is typed** after a compaction when the nudge alone started the turn and the agent
@@ -384,3 +386,11 @@ spec:
 - Each nudge costs one turn on the full context. The history shows it as `session.nudged` and as a
   `user.message` of source `nudge`.
 - A change applies when the next pod of a session starts.
+
+### Nudges during a tool call
+
+- Nothing is typed while a permission or confirmation dialog is open, and nothing clears that when
+  the dialog is answered: a call that showed one is normally not nudged.
+- A typed nudge waits until the call returns, and only one message waits at a time: a second nudge
+  with a longer `toolWaitTime` is not said during the same call.
+- `toolWaitTime` together with `inactivityTime` practically never holds, as a running call is work.

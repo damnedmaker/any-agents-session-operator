@@ -412,6 +412,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.nudges[].inactivityTime` | string |  |  | InactivityTime holds once the agent did no work for this long. Kubernetes `meta/v1 Duration`. |
 | `spec.nudges[].name` | string | yes |  | Name is in the history and the metrics. |
 | `spec.nudges[].text` | string | yes |  | Text is typed exactly as written. It cannot start like a slash or a shell command. |
+| `spec.nudges[].toolWaitTime` | string |  |  | ToolWaitTime holds while one foreground tool call of the main agent has run this long. Kubernetes `meta/v1 Duration`. |
 | `spec.priorityClassName` | string |  |  |  |
 | `spec.proxy` | object |  |  | Proxy is the sidecar that holds the tokens. Its user, group, capabilities and privilege escalation stay the operator's. |
 | `spec.proxy.envs` | []object |  |  | Kubernetes `core/v1 EnvVar`. |

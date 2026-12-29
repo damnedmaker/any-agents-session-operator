@@ -27,8 +27,9 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
 
 ## History and logins
 
-- [ ] `apiIngressFrom` lists only clients that may read past runs. Reading them always needs the
-      admin token or the pool's token (from its Secret `<pool>-token`), whatever the policies are.
+- [ ] `networkPolicy.apiIngressFrom` (works only with `networkPolicy.enabled: true`) lists only
+      clients that may read past runs. Through the API, reading always needs the admin token or the
+      pool's token (from its Secret `<pool>-token`). The MCP server has its own logins, see below.
 - [ ] `spec.historyHours` of each `SessionPool` (default `72`) is as short as you can live with,
       `0` keeps none. `controller.defaultHistoryHours` (default `""`, which means 72) is the same
       for Sessions without a pool. [Runs that already ended keep their time](history.md#how-long).
@@ -45,7 +46,7 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
 - [ ] `webhook.enabled` stays `false` (default) unless you use it.
 - [ ] Each `Webhook` sets `spec.auth.hmac` or `spec.auth.token`. Without `spec.auth` it takes no
       event; `auth: {none: {}}` takes events from anyone who knows the address, and with
-      `spec.key` they reach a living Session.
+      `spec.key` or `spec.reuse: true` they can reach a living Session.
 - [ ] `spec.filter` lets through only the events you mean to act on, and `spec.id` is set where a
       repeated delivery must not start work twice.
 
@@ -56,9 +57,10 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
       [the time of a run](agents.md#run-time-limit) and `spec.tokenMax` (default `0`)
       [its tokens](agents.md#token-limit); the next message continues with a new count. The token
       count comes from the session pod. `spec.turnMax` (default `0s`) interrupts a single turn.
-- [ ] `spec.maxUsageThreshold.enabled: true` (default `false`) on the pools, with
-      `spec.monitorUsage: true` (default `false`) on the `AgentAuth`, holds back
-      [new Sessions](usage.md) only.
+- [ ] `spec.maxUsageThreshold` of the pools has `enabled: true` (default `false`) and at least one
+      of `5h`, `weekly` (subscription) or `cost` (API key), with `spec.monitorUsage: true` (default
+      `false`) on the `AgentAuth`. It holds back [new Sessions](usage.md) only, and none while the
+      figure is unknown. The figures come from the session pods.
 
 ## Rights
 
@@ -155,8 +157,9 @@ It does not stop misuse of what is still allowed ([limits](limits.md#network-rul
   `GET /v1/sessions/{ns}/{name}/transcript`, is not masked. History events are
   [masked for known secrets only](secrets.md#masking-covers-known-secrets-only).
 - **The history is not an audit log,** also through the read-only tools. The session pod reports
-  it, so an agent can falsify it; it expires, and deleting a Session erases it. Reads are not
-  logged.
+  it, so an agent can falsify it; it expires, and deleting a Session erases it. The API and the
+  MCP server do not log successful reads; only a session's calls through the MCP gateway leave the
+  line below.
 - The MCP gateway writes a `tool call` log line (namespace, Session, run, Agent, server, tool,
   result, no arguments) for MCP calls it passes on or refuses by a tool list or argument rule.
   Keep it in your log system. It does not cover Claude Code's own tools, such as `Bash`.

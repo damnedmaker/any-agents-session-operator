@@ -76,6 +76,9 @@ func (f *follower) describe(ctx context.Context, ref controller.SessionRef, t *t
 	}
 	t.run = metrics.Run{UID: string(ref.UID), Run: ref.Run, Namespace: ref.Namespace, Session: ref.Name,
 		Pool: pool, Agent: ref.Namespace + "/" + string(s.Spec.AgentRef), Login: login}
+	for _, n := range agent.Spec.Nudges {
+		t.run.Nudges = append(t.run.Nudges, n.Name)
+	}
 	t.known = true
 	return nil
 }

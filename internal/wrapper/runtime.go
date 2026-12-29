@@ -142,7 +142,7 @@ func New(cfg Config) (*Runtime, error) {
 	if err != nil {
 		return nil, fmt.Errorf("start hook server: %w", err)
 	}
-	if err := settings.Write(filepath.Join(dir, "settings.json"), srv, cfg.Usage != "", cfg.SelfCompaction != nil); err != nil {
+	if err := settings.Write(filepath.Join(dir, "settings.json"), srv, cfg.Usage != "", cfg.SelfCompaction); err != nil {
 		srv.Close()
 		return nil, fmt.Errorf("write settings: %w", err)
 	}
@@ -155,7 +155,7 @@ func New(cfg Config) (*Runtime, error) {
 	if cfg.Usage != "" {
 		srv.Handle(hooks.StatusLine, r.onStatus)
 	}
-	if cfg.SelfCommand != nil || cfg.SelfCompaction != nil || cfg.ChatURL != "" {
+	if cfg.SelfCommand != nil || cfg.SelfCompaction || cfg.ChatURL != "" {
 		if err := r.serveTools(); err != nil {
 			r.Close()
 			return nil, fmt.Errorf("start MCP server: %w", err)
@@ -191,7 +191,7 @@ func (r *Runtime) Run(ctx context.Context) int {
 	}
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
-	if r.cfg.SelfCompaction != nil {
+	if len(r.cfg.Nudges) > 0 {
 		stop := make(chan struct{})
 		defer close(stop)
 		go r.nudges(stop)

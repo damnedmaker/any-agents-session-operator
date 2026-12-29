@@ -58,7 +58,7 @@ const (
 	// SourceUser and SourceSelf say who started a turn.
 	SourceUser = "user"
 	SourceSelf = "self"
-	// SourceNudge is a turn a nudge to compact started.
+	// SourceNudge is a turn a nudge started.
 	SourceNudge = "nudge"
 
 	// replyWait bounds the wait for a turn's reply in the transcript.
@@ -1259,13 +1259,13 @@ func sourceOf(ref, source string) string {
 	return source
 }
 
-// NudgeState is what a nudge to compact goes by. ok is false while the context is unknown or
-// nothing may be typed: a dialog, an unread message, a self-command or a command in the turn.
+// NudgeState is what a nudge goes by; tokens is 0 while the context is unknown. ok is false
+// while nothing may be typed: a dialog, an unread message, a self-command or a command in the turn.
 func (s *Session) NudgeState() (tokens, compactions int, running, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	up := s.state == StateReady && s.cur == nil || s.state == StateBusy && s.cur != nil
-	ok = up && s.context > 0 && !s.dialogOpen && len(s.queued) == 0 && !s.self.owed && s.self.typing == nil &&
+	ok = up && !s.dialogOpen && len(s.queued) == 0 && !s.self.owed && s.self.typing == nil &&
 		(s.cur == nil || s.cur.command == "" && s.cur.shell == "")
 	return s.context, s.compactions, s.cur != nil, ok
 }

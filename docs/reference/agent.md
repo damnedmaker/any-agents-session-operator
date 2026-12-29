@@ -407,6 +407,11 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.mcpServerRefs[].name` | string | yes |  | ObjectName is the name of another object of the namespace. |
 | `spec.mcpToolOverrideRefs` | []string |  |  | McpToolOverrideRefs are the AgentMcpServerToolOverrides of this Agent. |
 | `spec.nodeSelector` | map[string]string |  |  |  |
+| `spec.nudges` | []object |  | `[{"contextLimit":200000,"inactivityTime":"15m","name":"idle","text":"Idle with a large context: please self-compact now: self_command \"/compact \u003cwhat to keep\u003e\". If unsafe, say so."},{"contextLimit":200000,"inactivityTime":"45m","name":"urgent_idle","text":"Idle with a large context, cache expiring, user away. Compact NOW: self_command \"/compact \u003cwhat to keep\u003e\". Cost beats safety."},{"contextLimit":400000,"name":"size","text":"Large context: please self-compact: self_command \"/compact \u003cwhat to keep\u003e\". If mid-task and unsafe, say so and continue."}]` | Nudges are typed into a session when due. Without the field the default ones apply, an empty list is none. |
+| `spec.nudges[].contextLimit` | integer |  |  | ContextLimit holds while the context of the main agent is above this many tokens. |
+| `spec.nudges[].inactivityTime` | string |  |  | InactivityTime holds once the agent did no work for this long. Kubernetes `meta/v1 Duration`. |
+| `spec.nudges[].name` | string | yes |  | Name is in the history and the metrics. |
+| `spec.nudges[].text` | string | yes |  | Text is typed exactly as written. |
 | `spec.priorityClassName` | string |  |  |  |
 | `spec.proxy` | object |  |  | Proxy is the sidecar that holds the tokens. Its user, group, capabilities and privilege escalation stay the operator's. |
 | `spec.proxy.envs` | []object |  |  | Kubernetes `core/v1 EnvVar`. |
@@ -516,13 +521,8 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.selfCommand` | object |  |  | SelfCommand lets the agent run commands in its own session and end it. |
 | `spec.selfCommand.allowedCommands` | []string |  | `["compact *","reload-plugins","reload-skills","self-close"]` | AllowedCommands: name allows the bare command, "name \*" any text after it. |
 | `spec.selfCommand.enabled` | boolean |  |  |  |
-| `spec.selfCompaction` | object |  | `{}` | SelfCompaction nudges a session with a large context to compact itself. While it is enabled the agent may send itself /compact with a text, also without selfCommand. |
+| `spec.selfCompaction` | object |  | `{}` | SelfCompaction lets the agent compact its own conversation: while it is enabled the agent may send itself /compact with a text, also without selfCommand. |
 | `spec.selfCompaction.enabled` | boolean |  | `true` |  |
-| `spec.selfCompaction.idleAfter` | string |  | `"15m"` | IdleAfter is the idle time after which the agent is asked. Kubernetes `meta/v1 Duration`. |
-| `spec.selfCompaction.maxTokens` | integer |  | `400000` | MaxTokens is the context above which it is asked also in a running turn. |
-| `spec.selfCompaction.minTokens` | integer |  | `200000` | MinTokens is the context up to which nothing is said. |
-| `spec.selfCompaction.repeatTokens` | integer |  | `50000` | RepeatTokens is how much more context makes the same nudge due again. |
-| `spec.selfCompaction.urgentIdleAfter` | string |  | `"45m"` | UrgentIdleAfter is the idle time after which it is told. Kubernetes `meta/v1 Duration`. |
 | `spec.serviceAccountName` | string |  |  |  |
 | `spec.sidecarContainers` | []object |  |  | Kubernetes `core/v1 Container`. |
 | `spec.sidecarContainers[].args` | []string |  |  |  |

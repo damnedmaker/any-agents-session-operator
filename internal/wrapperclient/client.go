@@ -126,13 +126,13 @@ type State struct {
 	SelfClose *SelfClose `json:"self_close"`
 }
 
-// SelfCompaction is WRAPPER_SELF_COMPACTION: when the wrapper nudges claude to compact.
-type SelfCompaction struct {
-	MinTokens       int           `json:"minTokens"`
-	IdleAfter       time.Duration `json:"idleAfter"`
-	UrgentIdleAfter time.Duration `json:"urgentIdleAfter"`
-	MaxTokens       int           `json:"maxTokens"`
-	RepeatTokens    int           `json:"repeatTokens"`
+// Nudge is one entry of WRAPPER_NUDGES: a text and the conditions under which it is typed. A
+// zero condition is not set.
+type Nudge struct {
+	Name           string        `json:"name"`
+	Text           string        `json:"text"`
+	ContextLimit   int           `json:"contextLimit,omitempty"`
+	InactivityTime time.Duration `json:"inactivityTime,omitempty"`
 }
 
 // SelfClose is the end claude asked for.

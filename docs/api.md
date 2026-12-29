@@ -343,7 +343,7 @@ fields are there only when they say something:
 | `session.dead` | `reason` |
 | `session.trimmed` | `reason`, `bytes` cut off an uploaded transcript, `claude_session_id` |
 | `session.compacted` | `text`, the summary that replaced the conversation |
-| `session.nudged` | `reason` (`idle`, `urgent_idle`, `size`), `context_tokens`, `turn_id`: the wrapper asked the agent to [compact](agents.md#self-compaction) |
+| `session.nudged` | `name`, `context_tokens`, `turn_id`: the wrapper typed this [nudge](agents.md#nudges) |
 | `session.close_requested` | `text`, the explanation the agent gave with [`self_close`](agents.md#self-command-and-self-close) |
 | `hook.finished` | `phase` (`start`, `resume`, `stop`), `hook`, `text`, `is_error`, `reason`, `duration_ms` |
 | `turn.started` | `turn_id`, `source` (`user`, `self`: Claude started it, or it is a self-command or the message after it, `nudge`), `text` for a slash command only |
@@ -354,7 +354,7 @@ fields are there only when they say something:
 | `message.delivered` | `message_id`, `turn_id`, `new_turn` |
 | `message.dropped` | `message_id`, `turn_id`, `reason` |
 | `message.queued` | `message_id`, `turn_id`, `text` |
-| `user.message` | `text`, `source` (`user`, `self`: a self-command and the message after it, `stop`, `nudge`: a nudge to compact, `agent`: the prompt of a subagent, `system`: notifications and notes), `turn_id` |
+| `user.message` | `text`, `source` (`user`, `self`: a self-command and the message after it, `stop`, `nudge`: a nudge, `agent`: the prompt of a subagent, `system`: notifications and notes), `turn_id` |
 | `agent.message` | `text`, `model`, `turn_id` |
 | `agent.thinking` | `text`, `turn_id` |
 | `agent.tool_use` | `tool_use_id`, `name`, `input`, `turn_id` |

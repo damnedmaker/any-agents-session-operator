@@ -37,6 +37,19 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.23.0
+
+- **Nudges are a list,** [`spec.nudges`](agents.md#nudges) of the Agent.
+  `selfCompaction.minTokens`, `maxTokens`, `idleAfter`, `urgentIdleAfter` and `repeatTokens` are
+  gone: remove them from your Agents, and write them as a list if they were not the defaults.
+- `selfCompaction.enabled: false` no longer stops the nudges, and the default texts ask for
+  `/compact`: set `nudges: []` too.
+- A nudge is no longer repeated as the context grows, and its text has no numbers.
+- The history event `session.nudged` has `name` instead of `reason`, and the metric
+  `aaso_compaction_nudges_total{reason}` is now `aaso_nudges_total{nudge}`.
+- Set the wrapper image of the new release: an older one gets neither nudges nor
+  self-compaction.
+
 ## From 0.22.0
 
 - New: [`tokenMax`](agents.md#token-limit) of the `Agent` limits the tokens of a Session. It is off by

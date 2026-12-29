@@ -47,7 +47,7 @@ func families() map[string]family {
 	add(metrics.ToolCalls, "Finished tool calls, subagents included.", counter, nil, "agent", "tool", "result")
 	add(metrics.UsagePercent, "Used part of a rate limit window of a subscription, in percent.", gauge, nil, "auth", "window")
 	add(metrics.UsageReset, "When a rate limit window of a subscription resets.", gauge, nil, "auth", "window")
-	add(metrics.Nudges, "Nudges to compact.", counter, nil, "pool", "agent", "reason")
+	add(metrics.Nudges, "Nudges typed into sessions.", counter, nil, "pool", "agent", "nudge")
 	add(metrics.Compactions, "Compactions of a conversation.", counter, nil, "agent", "kind")
 	add(metrics.ContextPeak, "Highest context of each agent of an ended run.", counter, metrics.ContextBuckets, "agent", "kind")
 	context := []string{"pool", "agent", "session", "subagent", "type"}

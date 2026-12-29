@@ -3,6 +3,7 @@ package controller_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -891,18 +892,46 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-// The API server turns the nudges on with their defaults, also for an Agent without the block.
-func TestSelfCompactionDefaults(t *testing.T) {
+// The API server turns self-compaction on and fills in the default nudges. An empty list stays
+// empty, and a nudge needs a condition.
+func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 	w := newWorld(t)
-	agent := &v1alpha1.Agent{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "plain"},
-		Spec: v1alpha1.AgentSpec{AuthRef: "auth", Harness: v1alpha1.Harness{Image: "img:1"}}}
-	must(t, k8s.Create(context.Background(), agent))
+	agent := func(name string, nudges []v1alpha1.Nudge) error {
+		return k8s.Create(context.Background(), &v1alpha1.Agent{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: name},
+			Spec: v1alpha1.AgentSpec{AuthRef: "auth", Harness: v1alpha1.Harness{Image: "img:1"}, Nudges: nudges}})
+	}
+	must(t, agent("plain", nil))
+	must(t, agent("quiet", []v1alpha1.Nudge{}))
 	got := &v1alpha1.Agent{}
 	must(t, w.get("plain", got))
-	want := &v1alpha1.SelfCompaction{Enabled: ptr.To(true), MinTokens: 200_000, MaxTokens: 400_000, RepeatTokens: 50_000,
-		IdleAfter: metav1.Duration{Duration: 15 * time.Minute}, UrgentIdleAfter: metav1.Duration{Duration: 45 * time.Minute}}
-	if !reflect.DeepEqual(got.Spec.SelfCompaction, want) {
+	if want := (&v1alpha1.SelfCompaction{Enabled: ptr.To(true)}); !reflect.DeepEqual(got.Spec.SelfCompaction, want) {
 		t.Errorf("%+v", got.Spec.SelfCompaction)
+	}
+	var list []string
+	for _, n := range got.Spec.Nudges {
+		idle := ptr.Deref(n.InactivityTime, metav1.Duration{}).Duration
+		list = append(list, fmt.Sprintf("%s %d %s", n.Name, n.ContextLimit, idle))
+	}
+	if want := []string{"idle 200000 15m0s", "urgent_idle 200000 45m0s", "size 400000 0s"}; !slices.Equal(list, want) {
+		t.Errorf("%q", list)
+	}
+	must(t, w.get("quiet", got))
+	if got.Spec.Nudges == nil || len(got.Spec.Nudges) != 0 {
+		t.Errorf("an empty list: %#v", got.Spec.Nudges)
+	}
+	for name, n := range map[string]v1alpha1.Nudge{
+		"none":     {Name: "a", Text: "t"},
+		"zero":     {Name: "a", Text: "t", InactivityTime: &metav1.Duration{}},
+		"no-text":  {Name: "a", ContextLimit: 1},
+		"bad-name": {Name: "a b", Text: "t", ContextLimit: 1},
+	} {
+		if err := agent(name, []v1alpha1.Nudge{n}); !apierrors.IsInvalid(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	twice := v1alpha1.Nudge{Name: "a", Text: "t", ContextLimit: 1}
+	if err := agent("twice", []v1alpha1.Nudge{twice, twice}); !apierrors.IsInvalid(err) {
+		t.Errorf("twice: %v", err)
 	}
 }
 

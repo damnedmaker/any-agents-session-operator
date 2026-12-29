@@ -44,6 +44,7 @@ func decide(nudges []wrapperclient.Nudge, f facts, said map[string]bool) (due []
 
 type nudgeState struct {
 	said        map[string]bool // by name
+	saidAt      map[string]time.Time
 	compactions int
 }
 
@@ -54,7 +55,7 @@ func (r *Runtime) nudges(stop <-chan struct{}) {
 	}
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
-	var state nudgeState
+	state := nudgeState{saidAt: map[string]time.Time{}}
 	for {
 		select {
 		case <-stop:
@@ -75,7 +76,7 @@ func (r *Runtime) nudge(state *nudgeState) {
 		r.mu.Unlock()
 		return
 	}
-	sess, idle, quiet := r.sess, time.Since(r.rested), r.quiet != nil
+	sess, rested, nudgeTurn := r.sess, r.rested, r.nudgeTurn
 	r.mu.Unlock()
 	tokens, compactions, running, ok := sess.NudgeState()
 	if compactions != state.compactions {
@@ -91,8 +92,15 @@ func (r *Runtime) nudge(state *nudgeState) {
 	if !ok {
 		return
 	}
+	// Work since a nudge was said ended its inactivity, also work no check has seen.
+	for _, n := range r.cfg.Nudges {
+		if n.InactivityTime > 0 && rested.After(state.saidAt[n.Name]) {
+			delete(state.said, n.Name)
+		}
+	}
 	// A turn that is only a nudge's, or its /compact, is no work.
-	if running && !quiet {
+	idle := time.Since(rested)
+	if running && !nudgeTurn {
 		idle = 0
 	}
 	due, still := decide(r.cfg.Nudges, facts{tokens, idle}, state.said)
@@ -105,7 +113,15 @@ func (r *Runtime) nudge(state *nudgeState) {
 		texts[i], names[i] = n.Text, n.Name
 	}
 	r.mu.Lock()
-	before := r.activity
+	// Checked again: the end may have been asked for meanwhile.
+	if r.exiting || r.wish != nil {
+		r.mu.Unlock()
+		return
+	}
+	before, wasNudgeTurn := r.activity, r.nudgeTurn
+	if !running {
+		r.nudgeTurn = true // before the events of the turn it starts
+	}
 	var mine *time.Time
 	if !running && r.quiet == nil {
 		mine = &before
@@ -113,8 +129,16 @@ func (r *Runtime) nudge(state *nudgeState) {
 	}
 	r.mu.Unlock()
 	id := events.NudgeMessageID + newUUID()
+	at := time.Now()
 	d, err := sess.DeliverRef(id, strings.Join(texts, "\n\n"), session.LaneRegular)
 	r.mu.Lock()
+	switch {
+	case running:
+	case err != nil:
+		r.nudgeTurn = wasNudgeTurn
+	case !d.NewTurn:
+		r.nudgeTurn = false // typed into a turn that is work of its own
+	}
 	switch {
 	case mine != nil && r.quiet == mine && (err != nil || !d.NewTurn):
 		r.quiet = nil // nothing typed, or typed into a turn that is work of its own
@@ -130,7 +154,7 @@ func (r *Runtime) nudge(state *nudgeState) {
 		r.messageIDs[d.MessageID] = id
 	}
 	for _, name := range names {
-		state.said[name] = true
+		state.said[name], state.saidAt[name] = true, at
 		r.broker.publish(events.Event{Type: events.SessionNudged, Name: name, ContextTokens: tokens, TurnID: d.TurnID})
 	}
 }

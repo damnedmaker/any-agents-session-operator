@@ -1584,6 +1584,9 @@ spec:
                       maxLength: 4096
                       minLength: 1
                       type: string
+                      x-kubernetes-validations:
+                      - message: cannot start with / or !
+                        rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
                   required:
                   - name
                   - text

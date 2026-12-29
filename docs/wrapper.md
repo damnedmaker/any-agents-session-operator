@@ -26,9 +26,9 @@ wrapper, which has the same user as the agent: that could learn the password of 
 | `GET /v1/subagents` | the subagent files of this run, `application/gzip`: a tar of `<claude session id>/agent-<id>.jsonl` and `.meta.json`; 404 `no_subagents` |
 | `GET /v1/state`, `/healthz`, `/readyz` | status; `state` has `background`, the unfinished background tasks, `run_id`, `last_seq`, the newest event, `ready_once`, `transcript_bytes`, `self_close` `{"explanation"}` (the first 4096 characters) once the agent asked to end, and `idle_ms`: 0 while a turn, a delivery, the boot or background work runs, else the time since the last of them ended; with `self_close`, background work does not count |
 
-`WRAPPER_PROTOCOL` must be `5`, the protocol of this wrapper, or the process does not start. Every
+`WRAPPER_PROTOCOL` must be `6`, the protocol of this wrapper, or the process does not start. Every
 answer names it as `X-Aaso-Protocol`, and the operator gives up a run whose wrapper names another
-than `5` or, for a pod that started before an upgrade, `4`.
+than `6` or, for a pod that started before an upgrade, `5`.
 
 `WRAPPER_RUN_ID` names the run of the pod. It is returned as `X-Aaso-Run` on every answer, and a
 request with another `X-Aaso-Run` is refused with 421 `wrong_run`: pod addresses are reused.

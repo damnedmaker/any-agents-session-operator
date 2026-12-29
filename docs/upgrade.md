@@ -47,8 +47,13 @@ file, use it as it is. If you deleted it, either
 - A nudge is no longer repeated as the context grows, and its text has no numbers.
 - The history event `session.nudged` has `name` instead of `reason`, and the metric
   `aaso_compaction_nudges_total{reason}` is now `aaso_nudges_total{nudge}`.
-- Set the wrapper image of the new release: an older one gets neither nudges nor
-  self-compaction.
+- The wrapper protocol is now `6`. Upgrade the operator and the wrapper image of every `Agent`
+  (`spec.harness.image`) together: between the two steps new runs fail with the condition
+  `StartFailed`, and the log of the `agent` container names the image to set.
+- Sessions that started before the upgrade go on.
+- While the old and the new copies both run, an old one that reaches a new pod can give its run up.
+- After a rollback the old operator gives up the runs that speak protocol `6`. Set the wrapper
+  images back together with it.
 
 ## From 0.22.0
 

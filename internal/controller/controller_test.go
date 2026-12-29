@@ -924,11 +924,15 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 		"zero":     {Name: "a", Text: "t", InactivityTime: &metav1.Duration{}},
 		"no-text":  {Name: "a", ContextLimit: 1},
 		"bad-name": {Name: "a b", Text: "t", ContextLimit: 1},
+		"slash":    {Name: "a", Text: "/compact", ContextLimit: 1},
+		"shell":    {Name: "a", Text: "!ls", ContextLimit: 1},
+		"spaced":   {Name: "a", Text: " \n/compact", ContextLimit: 1},
 	} {
 		if err := agent(name, []v1alpha1.Nudge{n}); !apierrors.IsInvalid(err) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	must(t, agent("inside", []v1alpha1.Nudge{{Name: "a", Text: "Run /compact now!", ContextLimit: 1}}))
 	twice := v1alpha1.Nudge{Name: "a", Text: "t", ContextLimit: 1}
 	if err := agent("twice", []v1alpha1.Nudge{twice, twice}); !apierrors.IsInvalid(err) {
 		t.Errorf("twice: %v", err)

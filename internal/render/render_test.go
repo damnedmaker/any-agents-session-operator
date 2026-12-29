@@ -713,7 +713,7 @@ func TestRunIdentity(t *testing.T) {
 	in.Session.UID, in.Run = "u-1", 3
 	spec := mustRender(t, in).Job.Spec.Template.Spec
 	same(t, "env", env(spec.Containers[0], "WRAPPER_RUN_ID", "WRAPPER_PROTOCOL"),
-		map[string]string{"WRAPPER_RUN_ID": "u-1/3", "WRAPPER_PROTOCOL": "5"})
+		map[string]string{"WRAPPER_RUN_ID": "u-1/3", "WRAPPER_PROTOCOL": "6"})
 }
 
 func TestThePodGetsTheHashOfItsPasswordOnly(t *testing.T) {

@@ -22,10 +22,10 @@ import (
 )
 
 // Protocol of the API between the operator and the wrapper image; both must speak the same.
-const Protocol = "5"
+const Protocol = "6"
 
 // previousProtocol is also taken from a pod: one that started before an upgrade goes on.
-const previousProtocol = "4"
+const previousProtocol = "5"
 
 const (
 	defaultPort    = 8080

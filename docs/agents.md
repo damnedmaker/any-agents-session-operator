@@ -356,8 +356,7 @@ spec:
 | `inactivityTime` | once the agent did no work for this long (a duration such as `15m`); background tasks and subagents do not count as work |
 
 - **`name`** is unique in the list and is in the history and the metrics. **`text`** is typed
-  exactly as written; one that starts with `/` or `!` runs as a command, unless another nudge is
-  due before it. A list has at most 16 nudges.
+  exactly as written and cannot start with `/` or `!`. A list has at most 16 nudges.
 - **The context** is the input, cache read, cache creation and output tokens of the last answer of
   the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
   unknown until the next answer, and no `contextLimit` holds.

@@ -132,9 +132,10 @@ type Nudge struct {
 	// +kubebuilder:validation:MaxLength=63
 	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$`
 	Name string `json:"name"`
-	// Text is typed exactly as written.
+	// Text is typed exactly as written. It cannot start like a slash or a shell command.
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4096
+	// +kubebuilder:validation:XValidation:rule="!self.matches(r'^[\\s\\p{Z}\\p{Cc}\\p{Cf}]*[/!]')",message="cannot start with / or !"
 	Text string `json:"text"`
 	// ContextLimit holds while the context of the main agent is above this many tokens.
 	// +kubebuilder:validation:Minimum=1

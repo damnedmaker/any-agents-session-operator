@@ -183,3 +183,39 @@ func TestNudgesDueTogetherAreOneMessage(t *testing.T) {
 		t.Errorf("turns = %q", turns)
 	}
 }
+
+// A background task does not make the nudge's own turn work: it is not said again.
+func TestANudgeDuringABackgroundTaskIsSaidOnce(t *testing.T) {
+	g := newRig(t, scripted(t,
+		turnOf("^go", map[string]any{"tool": "Bash", "background": 60}, map[string]any{"text": "launched"}),
+		turnOf("^Away", map[string]any{"sleep": 1.5}, map[string]any{"text": "heard"})),
+		withNudges(wrapperclient.Nudge{Name: "away", Text: "Away.", InactivityTime: time.Second}))
+	ev := g.events("")
+	g.start("go")
+	heard := ev.wait(t, "heard", textIs("heard"))
+	ev.wait(t, "completed", completes(heard.Data["turn_id"]))
+	time.Sleep(2 * time.Second)
+	if n := ev.count("session.nudged"); n != 1 {
+		t.Errorf("%d nudges", n)
+	}
+}
+
+// Work that began and ended between two checks still counts: the nudge is said again.
+func TestWorkBetweenTwoChecksMakesANudgeDueAgain(t *testing.T) {
+	g := newRig(t, scripted(t,
+		turnOf("^go", map[string]any{"text": "worked"}),
+		turnOf("^Away", map[string]any{"text": "heard"}),
+		turnOf("^more", map[string]any{"text": "did more"})),
+		withNudges(wrapperclient.Nudge{Name: "away", Text: "Away.", InactivityTime: 10 * time.Millisecond}),
+		func(c *Config) { c.NudgeEvery = time.Second })
+	ev := g.events("")
+	g.start("go")
+	heard := ev.wait(t, "heard", textIs("heard"))
+	ev.wait(t, "completed", completes(heard.Data["turn_id"]))
+	g.do("POST", "/v1/messages", `{"id":"m1","text":"more"}`)
+	ev.wait(t, "did more", textIs("did more"))
+	time.Sleep(2500 * time.Millisecond)
+	if n := ev.count("session.nudged"); n != 2 {
+		t.Errorf("%d nudges", n)
+	}
+}

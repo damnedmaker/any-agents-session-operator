@@ -19,21 +19,24 @@ jobs:
     outputs:
       code: ${{ steps.paths.outputs.code }}
       gvisor: ${{ steps.paths.outputs.gvisor }}
+      kind: ${{ steps.paths.outputs.kind }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - id: paths
         run: |
-          code=true gvisor=true
+          code=true gvisor=true kind=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             # HEAD is the merge of the pull request into its base, so HEAD^1 is the base.
             files=$(git diff --name-only --no-renames HEAD^1 HEAD)
             rest=$(grep -vE '^(docs|examples)/|\.md$' <<<"$files" || true)
             [ -n "$rest" ] || code=false
             grep -qE '^(images/gvisor/|cmd/|internal/|test/gvisor/|go\.|\.github/)' <<<"$rest" || gvisor=false
+            # The job runs the commands of docs/backup.md.
+            [ "$code" = true ] || grep -qx 'docs/backup\.md' <<<"$files" || kind=false
           fi
-          printf 'code=%s\ngvisor=%s\n' "$code" "$gvisor" | tee -a "$GITHUB_OUTPUT"
+          printf 'code=%s\ngvisor=%s\nkind=%s\n' "$code" "$gvisor" "$kind" | tee -a "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -184,6 +187,17 @@ jobs:
           name: terminal-pictures
           path: dist/pictures/
           if-no-files-found: error
+
+  # Cluster cases with a stand-in for Claude Code, the restore of docs/backup.md among them.
+  kind:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.kind != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: CLUSTER_KUBECONFIG="$RUNNER_TEMP/kubeconfig" mise run ci:kind
 
   gitleaks:
     runs-on: ubuntu-latest

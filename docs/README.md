@@ -50,6 +50,7 @@ Guides:
   [plan for other agents](other-agents.md)
 - [Operations: memory, metrics, start](operations.md)
 - [Upgrade](upgrade.md)
+- [Back up and restore](backup.md)
 - [Development](development.md)
 
 Examples:

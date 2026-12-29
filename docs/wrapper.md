@@ -13,12 +13,12 @@ is not supported. For other agents there is only [a plan](other-agents.md).
 | When | Calls |
 |---|---|
 | the pod has an address | `GET /readyz` |
-| then, once claude is not booted yet | `GET /v1/state`; for a later run with a saved transcript `PUT /v1/transcript`; `POST /v1/start` |
+| then, until claude is ready (a warm pod: once it is taken) | `GET /v1/state`; for a later run with a saved transcript `PUT /v1/transcript`; `POST /v1/start` |
 | a message waits, and for a warning near the run time or token limit | `POST /v1/messages` |
-| while the run lasts | `GET /v1/events`, `GET /v1/state`, `GET /v1/transcript`, `GET /v1/subagents`; `GET /v1/messages/{id}` for a message not yet confirmed |
+| while the run lasts | `GET /v1/events`, `GET /v1/state`, `GET /v1/transcript`; `GET /v1/messages/{id}` for a message not yet confirmed |
 | the run has been idle long enough, or the agent asked to end | `GET /v1/state`, `POST /v1/close` |
 | a caller of the operator API interrupts, or reads the live events | `POST /v1/interrupt`; `GET /v1/state`, `GET /v1/events` |
-| the last events of an ended run are archived | `POST /v1/saved` |
+| the last events and the transcript of an ended run are archived | `GET /v1/subagents`, `POST /v1/saved` |
 
 ## Password per run
 

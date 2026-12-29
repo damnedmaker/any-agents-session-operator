@@ -21,7 +21,8 @@ built on.
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | ACP over stdio | `loadSession`, `cancel` | `GOOGLE_GEMINI_BASE_URL` | Apache-2.0 |
 | [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) | ACP, or one turn per input line | `--resume`, ACP `session/cancel` | `GOOGLE_GEMINI_BASE_URL` | no license file found |
 
-Order: Codex CLI first, then OpenCode. The Google agents come last: the README of Gemini CLI
+Order: Codex CLI first, then OpenCode, although the help of `codex` marks `app-server` as
+experimental. The Google agents come last: the README of Gemini CLI
 limits it to enterprise and paid API keys, and whether Antigravity CLI may be shipped in an image
 is not checked.
 
@@ -43,6 +44,7 @@ is not checked.
 
 ## Cost
 
-A rough guess, not measured: 1500 to 4000 changed lines for the first agent, with its tests. One
-more agent that speaks ACP may cost a third of that. Each agent also adds version bumps that can
-break it.
+A rough guess, not measured: 1500 to 5300 changed lines for the first agent, with its tests. The
+higher figure is the estimate for building Codex without usage limits and some comforts. Codex
+speaks its own app-server protocol, so only after a first ACP agent exists may one more ACP agent
+cost a third of that one. Each agent also adds version bumps that can break it.

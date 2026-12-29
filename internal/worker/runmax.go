@@ -135,9 +135,9 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 			}
 			next := of.told
 			next.SessionTokens = used
-			// The token count does not wait for the login, but 0 alone says nothing. Before the
-			// first read of the login, zeros would end what its nudges said; after it they are
-			// meant to.
+			// A count of 0 alone says nothing and is not sent; once the login is read, its zeros
+			// are. The count does not wait for the login: before the first read it goes with zero
+			// login figures.
 			if (bySession && used > 0 || of.read) && (told == nil || *told != next) {
 				// Short: the look at the limit waits for it.
 				call, cancel := context.WithTimeout(ctx, wait)

@@ -115,7 +115,7 @@ YAML
     check 'the pool has no token' k wait --for=condition=TokenReady "sessionpool/$pool" --timeout=90s
     start "untrusted $url http://$unlisted:8080/ http://$ip:8080/"
     turn 1 240
-    check "the session: $(answer 1)" says 1 "gvisor=yes cloned=seeded fetch=200 push=no-credential receive-pack=403 direct-receive-pack=401 other-repo=403 unlisted=403 direct=000 by-ip=000 mcp=\[\] web=WebFetch,WebSearch"
+    check "the session: $(answer 1)" says 1 "gvisor=yes cloned=seeded fetch=200 push=no-credential receive-pack=403 direct-receive-pack=401 other-repo=403 unlisted=403 direct=000 by-ip=000 mcp=\[session\] web=WebFetch,WebSearch"
     check 'the repository changed' test "$(repo_head)" = "$before"
     # With the token the same server takes a push, so the refusals above say something.
     check 'control: the server takes no push with the write token' k exec aaso-test-git -- sh -ec \

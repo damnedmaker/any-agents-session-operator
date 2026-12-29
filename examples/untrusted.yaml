@@ -1,6 +1,6 @@
 # An Agent for a repository you do not trust (docs/hardening.md, "Untrusted repositories"), on top
-# of quickstart.yaml: gVisor, one host to fetch from, no write token, no MCP server, no web
-# tools of Claude Code.
+# of quickstart.yaml: gVisor, one host to fetch from, no write token, no MCP server of yours,
+# no web tools of Claude Code.
 # Give it a Session namespace of its own, replace OWNER/REPO and set the wrapper image as in
 # quickstart.yaml.
 #
@@ -34,6 +34,9 @@ spec:
     enabled: true
   egressRefs: [untrusted]
   # No mcpServerRefs, chatRefs on the pool, selfCommand, envs or volumes with Secrets: add none.
+  # The agent still has the built-in MCP server "session" of the wrapper, for self-compaction. Its
+  # one tool here, self_command, runs "/compact <text>" in the own session and can send that
+  # session a next message; it writes nothing elsewhere.
   # The deny stops Claude Code's own tools only. Any process in the pod can POST /v1/messages
   # through the proxy, which adds the login and does not check the body. A script can so ask the
   # API for web search, web fetch or MCP connector calls that run at the provider, past the

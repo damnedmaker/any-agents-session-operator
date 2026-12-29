@@ -82,7 +82,10 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
 Text in a repository can steer the agent, and its builds and tests run its code.
 [examples/untrusted.yaml](../examples/untrusted.yaml) is an Agent for that: gVisor, which it
 requires ([what the node needs](gvisor.md#what-it-needs)), a fetch rule for one repository and no
-token, no MCP server, and Claude Code's `WebFetch` and `WebSearch` tools denied.
+token, no `mcpServerRefs`, and Claude Code's `WebFetch` and `WebSearch` tools denied. The one MCP
+server left is the built-in `session`, for [self-compaction](agents.md#self-compaction): here it
+has only `self_command`, which runs `/compact <text>` in the own session and can send that session
+a next message. It writes nothing elsewhere.
 Use a Session namespace of its own, without the Secrets of other Agents, and a login of its own,
 with web tools switched off at the provider where the provider allows it.
 

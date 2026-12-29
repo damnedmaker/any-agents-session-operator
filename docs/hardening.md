@@ -13,9 +13,8 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
       `networkPolicy.apiIngressFrom`, `mcpIngressFrom`, `webhookIngressFrom` and `metricsFrom`;
       an empty list admits nobody through it, so keep your ingress controller and your senders
       in the lists they need.
-- [ ] History needs the admin token or a pool token. List only clients that may read it in
-      `apiIngressFrom`, or set `historyHours: 0` on every pool (default 72) and
-      `controller.defaultHistoryHours: 0`.
+- [ ] `adminToken` and `mcpGatewayKey` (both required, no default) are long random values. The
+      second, at least 32 characters, also gives the password of each session pod's wrapper API.
 - [ ] `namespaces` lists namespaces made for Sessions, with no Secrets of other things in them:
       the operator's parts can read, delete or mount them.
 - [ ] `serviceNamespaces` lists as little as possible (default none): each one opens all its
@@ -25,8 +24,40 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
       `<service>.<namespace>.svc`: other names that resolve into these ranges are refused.
 - [ ] `mcpServer.enabled` and `chat.enabled` stay `false` unless you use them. With the MCP
       server: one login opens every pool, and `enableExclCommands: false` (default) stays.
-- [ ] `webhook.enabled` stays `false` unless you use it, and every `Webhook` has
-      `auth.hmac` or `auth.token`: `auth: {none: {}}` also counts as `auth`.
+## History and logins
+
+- [ ] `apiIngressFrom` lists only clients that may read past runs. Reading them always needs the
+      admin token or the pool's token (from its Secret `<pool>-token`), whatever the policies are.
+- [ ] `spec.historyHours` of each `SessionPool` (default `72`) is as short as you can live with,
+      `0` keeps none. `controller.defaultHistoryHours` (default `""`, which means 72) is the same
+      for Sessions without a pool. [Runs that already ended keep their time](history.md#how-long).
+- [ ] `spec.historyHours` of each `Webhook`, `Schedule` and `AgentsChat` (default `72`) too: the
+      trigger log holds whole Webhook events, unmasked, and a room holds its messages.
+- [ ] `mcpServer.auth.token` or `mcpServer.auth.oidc` logins are few: each one reads and deletes
+      the history of every pool.
+- [ ] An agent that only reads history through the MCP server has `history_list`, `history_get`
+      and `event_get` alone in `mcpServerRefs[].allowedTools`. They change nothing, but show
+      every pool.
+
+## Webhooks
+
+- [ ] `webhook.enabled` stays `false` (default) unless you use it.
+- [ ] Each `Webhook` sets `spec.auth.hmac` or `spec.auth.token`. Without `spec.auth` it takes no
+      event; `auth: {none: {}}` takes events from anyone who knows the address, and with
+      `spec.key` they reach a living Session.
+- [ ] `spec.filter` lets through only the events you mean to act on, and `spec.id` is set where a
+      repeated delivery must not start work twice.
+
+## Run limits
+
+- [ ] `spec.maxSessions` of each `SessionPool` (required) is as low as the work allows.
+- [ ] `spec.runMax` (default `0s`, no limit) of each `Agent` bounds
+      [the time of a run](agents.md#run-time-limit) and `spec.tokenMax` (default `0`)
+      [its tokens](agents.md#token-limit); the next message continues with a new count. The token
+      count comes from the session pod. `spec.turnMax` (default `0s`) interrupts a single turn.
+- [ ] `spec.maxUsageThreshold.enabled: true` (default `false`) on the pools, with
+      `spec.monitorUsage: true` (default `false`) on the `AgentAuth`, holds back
+      [new Sessions](usage.md) only.
 
 ## Rights
 
@@ -56,7 +87,8 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
       work needs.
 - [ ] No listed host answers with the request headers.
 - [ ] No egress rule names the host of an MCP server: that goes around its tool lists.
-- [ ] Each `mcpServerRefs` entry has `allowedTools` (without it every tool is allowed).
+- [ ] Each `mcpServerRefs` entry has `allowedTools` (without it every tool is allowed), and
+      [`argumentRules`](mcp.md#argument-rules) where a tool could act on more than the work needs.
 - [ ] MCP servers have a login. In-cluster ones have a network policy that admits the MCP
       gateway and no session pods.
 - [ ] No other network policy of the cluster opens more for the session pods (label
@@ -94,10 +126,7 @@ that the session clones, cannot push and cannot reach an unlisted server.
 
 It does not stop misuse of what is still allowed ([limits](limits.md#network-rules)):
 
-- **Data can leave through the model API.** The deny stops Claude Code's own tools only. Any
-  process in the pod can `POST` to `/v1/messages` through the proxy, which adds the real login
-  and does not check the body. A script can so ask the API for web search, web fetch or MCP
-  connector calls that run at the provider, past the network policy of the pod.
+- Data can leave [through the model API](#what-no-setting-closes).
 - The agent can connect to a listed host without the proxy, where no path rule applies, and push
   or send data there with a token that the repository's text hands it. The same holds for the
   login host. Other sites on the same addresses are within reach too
@@ -113,3 +142,20 @@ It does not stop misuse of what is still allowed ([limits](limits.md#network-rul
       of a Session, see [history.md](history.md#erasing).
 - [ ] `secrets.yaml` stays out of git, and the Helm release Secret, which holds the values, is
       readable by few.
+
+## What no setting closes
+
+- **Data can leave through the model API.** Any process in a session pod can `POST` to
+  `/v1/messages` through the proxy, which adds the real login and does not check the body. It can
+  so ask for web search, web fetch or MCP connector calls that run at the provider, past the
+  network policy of the pod. Denying Claude Code's `WebFetch` and `WebSearch` tools stops those
+  tools only.
+- **Stored transcripts are raw.** The transcript in the bucket, also read through
+  `GET /v1/sessions/{ns}/{name}/transcript`, is not masked. History events are
+  [masked for known secrets only](secrets.md#masking-covers-known-secrets-only).
+- **The history is not an audit log,** also through the read-only tools. The session pod reports
+  it, so an agent can falsify it; it expires, and deleting a Session erases it. Reads are not
+  logged.
+- The MCP gateway writes a `tool call` log line (namespace, Session, run, Agent, server, tool,
+  result, no arguments) for MCP calls it passes on or refuses by a tool list or argument rule.
+  Keep it in your log system. It does not cover Claude Code's own tools, such as `Bash`.

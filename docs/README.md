@@ -46,7 +46,8 @@ Guides:
 
 - [Login](login.md)
 - [Operator API](api.md)
-- [Wrapper](wrapper.md)
+- [Wrapper: how the operator talks to a running agent](wrapper.md), and the
+  [plan for other agents](other-agents.md)
 - [Operations: memory, metrics, start](operations.md)
 - [Upgrade](upgrade.md)
 - [Development](development.md)

@@ -92,3 +92,16 @@ func TestFoldBoundsWhatThePodNames(t *testing.T) {
 		}
 	}
 }
+
+func TestFoldCountsTokensOfAllKinds(t *testing.T) {
+	var s RunState
+	e := events.Event{Type: events.AgentUsage, Usage: &transcript.TokenUsage{
+		InputTokens: 1, OutputTokens: 20, CacheReadTokens: 300, CacheCreationTokens: 4000,
+	}}
+	Fold(&s, run, nil, nil, e)
+	e.AgentID = "sub"
+	Fold(&s, run, nil, nil, e)
+	if s.Tokens != 8642 {
+		t.Errorf("tokens %d", s.Tokens)
+	}
+}

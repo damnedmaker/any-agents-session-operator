@@ -32,14 +32,37 @@ func (f *follower) running(ctx context.Context, ref controller.SessionRef) (s v1
 	return s, agent, err == nil
 }
 
-// stopAtLimit marks the run for its reconciler to stop the pod.
+// stopped says whether a limit has marked the run already: nothing is left to watch or to warn of.
+func stopped(s *v1alpha1.Session) bool {
+	return meta.IsStatusConditionTrue(s.Status.Conditions, controller.ConditionRunMax)
+}
+
+// stopAtLimit marks the run for its reconciler to stop the pod. The first limit keeps the reason.
 func (f *follower) stopAtLimit(ctx context.Context, ref controller.SessionRef, reason, message string) error {
 	return f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
-		return s.Status.Phase == v1alpha1.PhaseRunning && meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+		return s.Status.Phase == v1alpha1.PhaseRunning && !stopped(s) && meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
 			Type: controller.ConditionRunMax, Status: metav1.ConditionTrue, Reason: reason,
 			Message: message + "; the next message continues it",
 		})
 	})
+}
+
+// warn types the warning of a limit into the pod, past the queue, and says whether the agent has
+// it. The pod knows it by id and try, which goes up once an interrupt has taken it.
+func (f *follower) warn(ctx context.Context, to wrapperclient.Target, within time.Duration, id string, try *int, text string) (bool, error) {
+	call, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	delivery, err := f.Wrapper.Messages(call, to, wrapperclient.Message{
+		ID: fmt.Sprintf("%s%s:%d", runMaxID, id, *try), Lane: string(queue.LaneRegular), Text: text,
+	})
+	switch {
+	case err != nil:
+		return false, err
+	case delivery.State == wrapperclient.MessageDropped:
+		*try++ // an interrupt took it: say it again
+		return false, nil
+	}
+	return delivery.Confirmed, nil
 }
 
 // watchTokenMax does with tokenMax what watchRunMax does with runMax. What a run used is what
@@ -60,9 +83,12 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 		case <-time.After(wait):
 		}
 		wait = idleSoon
-		_, agent, ok := f.running(ctx, ref)
+		s, agent, ok := f.running(ctx, ref)
 		if !ok {
 			continue
+		}
+		if stopped(&s) {
+			return
 		}
 		limit := agent.Spec.TokenMax
 		if limit <= 0 {
@@ -82,18 +108,12 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 			}
 			failed("stopping a run at tokenMax failed", err)
 		case warned != limit && used >= limit-limit/5:
-			call, cancel := context.WithTimeout(ctx, messageTimeout)
-			delivery, err := f.Wrapper.Messages(call, to, wrapperclient.Message{
-				ID: fmt.Sprintf("%s%d:tokens:%d:%d", runMaxID, ref.Run, limit, try), Lane: string(queue.LaneRegular),
-				Text: fmt.Sprintf(tokenMaxText, used, limit),
-			})
-			cancel()
+			confirmed, err := f.warn(ctx, to, messageTimeout, fmt.Sprintf("%d:tokens:%d", ref.Run, limit), &try,
+				fmt.Sprintf(tokenMaxText, used, limit))
 			switch {
 			case err != nil:
 				failed("the warning before tokenMax was not typed", err)
-			case delivery.State == wrapperclient.MessageDropped:
-				try++ // an interrupt took it: say it again
-			case delivery.Confirmed:
+			case confirmed:
 				warned = limit
 			}
 		}
@@ -123,6 +143,9 @@ func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, t
 		s, agent, ok := f.running(ctx, ref)
 		if !ok {
 			continue
+		}
+		if stopped(&s) {
+			return
 		}
 		limit := agent.Spec.RunMax.Duration
 		if limit <= 0 {
@@ -161,18 +184,12 @@ func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, t
 			wait = min(max(until, idleSoon), idleLook)
 			continue
 		}
-		call, cancel := context.WithTimeout(ctx, min(messageTimeout, left))
-		delivery, err := f.Wrapper.Messages(call, to, wrapperclient.Message{
-			ID: fmt.Sprintf("%s%d:%s:%d", runMaxID, ref.Run, limit, try), Lane: string(queue.LaneRegular),
-			Text: fmt.Sprintf(runMaxText, ran.Round(time.Second), limit, left.Round(time.Second)),
-		})
-		cancel()
+		confirmed, err := f.warn(ctx, to, min(messageTimeout, left), fmt.Sprintf("%d:%s", ref.Run, limit), &try,
+			fmt.Sprintf(runMaxText, ran.Round(time.Second), limit, left.Round(time.Second)))
 		switch {
 		case err != nil:
 			failed("the warning before runMax was not typed", err)
-		case delivery.State == wrapperclient.MessageDropped:
-			try++ // an interrupt took it: say it again
-		case delivery.Confirmed:
+		case confirmed:
 			warned = limit
 		}
 		wait = min(max(left, idleSoon), 5*time.Second)

@@ -71,9 +71,9 @@ type RunState struct {
 	ExitCode  *int
 	Windows   map[string]Window // the windows the run reported, by name
 	// Tokens is what the messages of all agents of the run used, of every kind.
-	Tokens int64 `json:"tokens,omitempty"`
-	Context   *Context          `json:"context,omitempty"`
-	Agents    map[string]*Track `json:"agents,omitempty"`
+	Tokens  int64             `json:"tokens,omitempty"`
+	Context *Context          `json:"context,omitempty"`
+	Agents  map[string]*Track `json:"agents,omitempty"`
 }
 
 // Sample adds Value to one series. A histogram is kept as the series name_bucket (the last label

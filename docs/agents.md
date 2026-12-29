@@ -182,7 +182,8 @@ neither does a restart of the operator.
   request reads the conversation again, so size the limit with `aaso_tokens_total`
   ([operations](operations.md)), not with the size of the context.
 - **It can overshoot.** A message is counted when the next one starts or its turn ends, and the
-  count is read within a few seconds. One large step can pass the limit before the warning.
+  count is read within a few seconds; a slow warning call can delay that check by up to 45 s. One
+  large step can pass the limit before the warning.
 - It is a count the session pod reports, so it bounds a busy agent, not one that falsifies its
   transcript. It does not limit dollars.
 

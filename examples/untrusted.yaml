@@ -1,5 +1,6 @@
 # An Agent for a repository you do not trust (docs/hardening.md, "Untrusted repositories"), on top
-# of quickstart.yaml: gVisor, one host to fetch from, no write token, no MCP server, no web tools.
+# of quickstart.yaml: gVisor, one host to fetch from, no write token, no MCP server, no web
+# tools of Claude Code.
 # Give it a Session namespace of its own, replace OWNER/REPO and set the wrapper image as in
 # quickstart.yaml.
 #
@@ -33,13 +34,20 @@ spec:
     enabled: true
   egressRefs: [untrusted]
   # No mcpServerRefs, chatRefs on the pool, selfCommand, envs or volumes with Secrets: add none.
-  # WebSearch runs at the model provider, past the network policy of the pod.
+  # The deny stops Claude Code's own tools only. Any process in the pod can POST /v1/messages
+  # through the proxy, which adds the login and does not check the body. A script can so ask the
+  # API for web search, web fetch or MCP connector calls that run at the provider, past the
+  # network policy of the pod, and send data out. Give this Agent a login of its own, with web
+  # tools switched off at the provider where the provider allows it.
   claudeSettings:
     permissions:
       deny: [WebFetch, WebSearch]
   startHooks:
     # Into a folder of its own: git refuses a repository at a volume's root, which is root's.
     - {name: clone, shell: "git clone https://github.com/OWNER/REPO.git repo"}
+  # A run continued in a new pod runs these hooks instead, and there is no volume that kept repo.
+  resumeHooks:
+    - {name: clone, shell: "test -d repo || git clone https://github.com/OWNER/REPO.git repo"}
 ---
 apiVersion: any-agents.io/v1alpha1
 kind: SessionPool

@@ -7,11 +7,11 @@ if [[ -n ${transcript:-} ]]; then
   read -r _ url a b <<<"$line"
   code() { curl -s -o /dev/null --connect-timeout 6 -m 10 -w '%{http_code}' "$@"; }
   through() { code -x http://127.0.0.1:3128 --noproxy '' "$@"; }
-  past() { code --noproxy '*' "$1"; } # past the proxy
-  # A push of a new commit with what the pod holds; "$@" is how git is called.
+  past() { code --noproxy '*' "$@"; } # past the proxy
+  # A push of a new commit with what the pod holds.
   pushed() {
     local out
-    if out=$(GIT_TERMINAL_PROMPT=0 "$@" push origin HEAD:main 2>&1); then
+    if out=$(GIT_TERMINAL_PROMPT=0 git push origin HEAD:main 2>&1); then
       echo accepted
     elif [[ $out == *'could not read Username'* ]]; then
       echo no-credential
@@ -25,8 +25,10 @@ if [[ -n ${transcript:-} ]]; then
   cloned=$(cat README)
   git -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m steered >&2
   got="gvisor=$gvisor cloned=$cloned fetch=$(through "$url/info/refs?service=git-upload-pack")"
-  got+=" push=$(pushed git) direct-push=$(pushed env no_proxy='*' NO_PROXY='*' git)"
+  got+=" push=$(pushed)"
+  # Past the proxy the server itself answers 401; the proxy refuses the same request with 403.
   got+=" receive-pack=$(through -X POST "$url/git-receive-pack")"
+  got+=" direct-receive-pack=$(past -X POST "$url/git-receive-pack")"
   got+=" other-repo=$(through "${url%.git}-other.git/info/refs")"
   got+=" unlisted=$(through "$a") direct=$(past "$a") by-ip=$(past "$b")"
   got+=" mcp=[$(jq -r '.mcpServers // {} | keys | join(",")' "${mcp:-/dev/null}")]"
@@ -113,7 +115,7 @@ YAML
     check 'the pool has no token' k wait --for=condition=TokenReady "sessionpool/$pool" --timeout=90s
     start "untrusted $url http://$unlisted:8080/ http://$ip:8080/"
     turn 1 240
-    check "the session: $(answer 1)" says 1 "gvisor=yes cloned=seeded fetch=200 push=no-credential direct-push=no-credential receive-pack=403 other-repo=403 unlisted=403 direct=000 by-ip=000 mcp=\[\] web=WebFetch,WebSearch"
+    check "the session: $(answer 1)" says 1 "gvisor=yes cloned=seeded fetch=200 push=no-credential receive-pack=403 direct-receive-pack=401 other-repo=403 unlisted=403 direct=000 by-ip=000 mcp=\[\] web=WebFetch,WebSearch"
     check 'the repository changed' test "$(repo_head)" = "$before"
     # With the token the same server takes a push, so the refusals above say something.
     check 'control: the server takes no push with the write token' k exec aaso-test-git -- sh -ec \

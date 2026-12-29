@@ -82,17 +82,23 @@ does not remove the [limits](limits.md). Why most items matter: [secrets.md](sec
 Text in a repository can steer the agent, and its builds and tests run its code.
 [examples/untrusted.yaml](../examples/untrusted.yaml) is an Agent for that: gVisor, which it
 requires ([what the node needs](gvisor.md#what-it-needs)), a fetch rule for one repository and no
-token, no MCP server and so no tool that writes elsewhere, and no `WebFetch` or `WebSearch`.
-Use a Session namespace of its own, without the Secrets of other Agents.
+token, no MCP server, and Claude Code's `WebFetch` and `WebSearch` tools denied.
+Use a Session namespace of its own, without the Secrets of other Agents, and a login of its own,
+with web tools switched off at the provider where the provider allows it.
 
 A cluster test applies the example, with a git server of its own in place of GitHub, and checks
 that the session clones, cannot push and cannot reach an unlisted server.
 
 It does not stop misuse of what is still allowed ([limits](limits.md#network-rules)):
 
+- **Data can leave through the model API.** The deny stops Claude Code's own tools only. Any
+  process in the pod can `POST` to `/v1/messages` through the proxy, which adds the real login
+  and does not check the body. A script can so ask the API for web search, web fetch or MCP
+  connector calls that run at the provider, past the network policy of the pod.
 - The agent can connect to a listed host without the proxy, where no path rule applies, and push
   or send data there with a token that the repository's text hands it. The same holds for the
-  login host.
+  login host. Other sites on the same addresses are within reach too
+  ([direct connections](secrets.md#limits)).
 - It can spend the Claude login, and whoever reads its answers, history or volumes reads what the
   repository made it write.
 

@@ -1,0 +1,31 @@
+name: nightly
+
+# The phases of test/nightly/run.sh on GitHub's runners, where anyone can read the result. The
+# rolling phase starts from the last published release. No secrets: the model is a stand-in.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # One runner and one kind cluster for each phase: each has its own time limit and result.
+  nightly:
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [rolling, functions, load, failures, gvisor, go]
+    runs-on: ubuntu-latest
+    # Above the limit of run.sh, which then still reports and cleans up.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Let ordinary users make user namespaces, which Ubuntu refuses
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run the phase
+        env:
+          PHASE: ${{ matrix.phase }}
+        run: CLUSTER_KUBECONFIG="$RUNNER_TEMP/kubeconfig" mise run nightly:all "$PHASE"

@@ -70,6 +70,8 @@ type RunState struct {
 	OpenSince time.Time // zero unless a turn runs
 	ExitCode  *int
 	Windows   map[string]Window // the windows the run reported, by name
+	// Tokens is what the messages of all agents of the run used, of every kind.
+	Tokens int64 `json:"tokens,omitempty"`
 	Context   *Context          `json:"context,omitempty"`
 	Agents    map[string]*Track `json:"agents,omitempty"`
 }
@@ -122,6 +124,9 @@ func Fold(s *RunState, run Run, mcpServers, models []string, e events.Event) []S
 		s.ExitCode, s.OpenSince = e.ExitCode, time.Time{}
 	case events.AgentUsage:
 		out = tokens(run, models, e)
+		for _, x := range out {
+			s.Tokens += int64(x.Value)
+		}
 		s.used(models, e)
 	case events.SubagentStarted:
 		s.started(e)

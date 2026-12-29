@@ -753,6 +753,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.stopHooks[].shell` | string |  |  | Shell is the script; without a shebang it runs with /bin/sh. |
 | `spec.stopMessage` | string |  | `"Stop now. Finish or park your work and write a short handover."` | StopMessage is typed to Claude when the pod is told to stop. |
 | `spec.terminationGracePeriodSeconds` | integer (int64) |  | `180` | TerminationGracePeriodSeconds is how long a pod that is told to stop has, stopHooks included. |
+| `spec.tokenMax` | integer (int64) |  | `0` | TokenMax limits the tokens a Session may use without a stop at a limit; 0 does not. Input, output, cache read and cache creation tokens of the agent and its subagents count. At 80 percent the agent is warned, at the limit its pod is stopped. The next message continues it with a new count. |
 | `spec.tolerations` | []object |  |  | Kubernetes `core/v1 Toleration`. |
 | `spec.tolerations[].effect` | string |  |  |  |
 | `spec.tolerations[].key` | string |  |  |  |

@@ -19,12 +19,92 @@ import (
 const runMaxText = "This session has run for %s of the %s it may run without a pause. It is stopped in about %s. " +
 	"Save your work now and note what is left. The next message continues this conversation."
 
+const tokenMaxText = "This session has used %d of the %d tokens it may use. It is stopped at the limit. " +
+	"Save your work now and note what is left. The next message continues this conversation."
+
+// running returns the Session and its Agent while ref is its running run.
+func (f *follower) running(ctx context.Context, ref controller.SessionRef) (s v1alpha1.Session, agent v1alpha1.Agent, ok bool) {
+	if err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}, &s); err != nil ||
+		s.UID != ref.UID || s.Status.Run != ref.Run || s.Status.Phase != v1alpha1.PhaseRunning {
+		return s, agent, false // the cache is behind, or the run ends
+	}
+	err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.AgentRef)}, &agent)
+	return s, agent, err == nil
+}
+
+// stopAtLimit marks the run for its reconciler to stop the pod.
+func (f *follower) stopAtLimit(ctx context.Context, ref controller.SessionRef, reason, message string) error {
+	return f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
+		return s.Status.Phase == v1alpha1.PhaseRunning && meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+			Type: controller.ConditionRunMax, Status: metav1.ConditionTrue, Reason: reason,
+			Message: message + "; the next message continues it",
+		})
+	})
+}
+
+// watchTokenMax does with tokenMax what watchRunMax does with runMax. What a run used is what
+// the database has counted of its events, so an operator that takes over goes on with it.
+func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target) {
+	failed := func(what string, err error) {
+		slog.Warn(what, "namespace", ref.Namespace, "session", ref.Name, "run", ref.Run, "err", err)
+	}
+	var (
+		wait   time.Duration
+		warned int64 // the limit the agent knows of
+		try    int
+	)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = idleSoon
+		_, agent, ok := f.running(ctx, ref)
+		if !ok {
+			continue
+		}
+		limit := agent.Spec.TokenMax
+		if limit <= 0 {
+			wait = idleLook
+			continue
+		}
+		wait = 5 * time.Second // the count is written about that often
+		used, err := f.Queue.TokensUsed(ctx, string(ref.UID), ref.Run)
+		switch {
+		case err != nil:
+			failed("reading the tokens of a run failed", err)
+		case used >= limit:
+			err := f.stopAtLimit(ctx, ref, controller.StoppedByTokens,
+				fmt.Sprintf("stopped after %d tokens, tokenMax of the Agent is %d", used, limit))
+			if err == nil {
+				return
+			}
+			failed("stopping a run at tokenMax failed", err)
+		case warned != limit && used >= limit-limit/5:
+			call, cancel := context.WithTimeout(ctx, messageTimeout)
+			delivery, err := f.Wrapper.Messages(call, to, wrapperclient.Message{
+				ID: fmt.Sprintf("%s%d:tokens:%d:%d", runMaxID, ref.Run, limit, try), Lane: string(queue.LaneRegular),
+				Text: fmt.Sprintf(tokenMaxText, used, limit),
+			})
+			cancel()
+			switch {
+			case err != nil:
+				failed("the warning before tokenMax was not typed", err)
+			case delivery.State == wrapperclient.MessageDropped:
+				try++ // an interrupt took it: say it again
+			case delivery.Confirmed:
+				warned = limit
+			}
+		}
+	}
+}
+
 // watchRunMax warns the agent at 80 percent of runMax and marks the run at the limit; its
 // reconciler stops the pod. The count is in the status of the Session and the pod knows the
 // warning by its id, so an operator that takes over repeats neither. The id names the run: a
 // resumed conversation knows those of the runs before and would not be told again.
 func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target) {
-	name := types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}
 	failed := func(what string, err error) {
 		slog.Warn(what, "namespace", ref.Namespace, "session", ref.Name, "run", ref.Run, "err", err)
 	}
@@ -40,15 +120,8 @@ func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, t
 		case <-time.After(wait):
 		}
 		wait = idleSoon
-		var (
-			s     v1alpha1.Session
-			agent v1alpha1.Agent
-		)
-		if err := f.client.Get(ctx, name, &s); err != nil || s.UID != ref.UID || s.Status.Run != ref.Run ||
-			s.Status.Phase != v1alpha1.PhaseRunning {
-			continue // the cache is behind, or the run ends
-		}
-		if err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.AgentRef)}, &agent); err != nil {
+		s, agent, ok := f.running(ctx, ref)
+		if !ok {
 			continue
 		}
 		limit := agent.Spec.RunMax.Duration
@@ -73,12 +146,7 @@ func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, t
 		ran := controller.Ran(&s)
 		left := limit - ran
 		if left <= 0 {
-			err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
-				return s.Status.Phase == v1alpha1.PhaseRunning && meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
-					Type: controller.ConditionRunMax, Status: metav1.ConditionTrue, Reason: "Stopped",
-					Message: fmt.Sprintf("stopped after %s, runMax of the Agent; the next message continues it", limit),
-				})
-			})
+			err := f.stopAtLimit(ctx, ref, "Stopped", fmt.Sprintf("stopped after %s, runMax of the Agent", limit))
 			if err == nil {
 				return
 			}

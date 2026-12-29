@@ -2,6 +2,7 @@ package wrapper
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,85 +10,84 @@ import (
 	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
 )
 
-var thresholds = wrapperclient.SelfCompaction{MinTokens: 200_000, IdleAfter: 15 * time.Minute,
-	UrgentIdleAfter: 45 * time.Minute, MaxTokens: 400_000, RepeatTokens: 50_000}
-
-func idleFor(tokens, minutes int, sent fired) (string, fired) {
-	return decide(thresholds, tokens, time.Duration(minutes)*time.Minute, true, sent)
+var configured = []wrapperclient.Nudge{
+	{Name: "idle", Text: "rest", ContextLimit: 200_000, InactivityTime: 15 * time.Minute},
+	{Name: "size", Text: "big", ContextLimit: 400_000},
+	{Name: "away", Text: "away", InactivityTime: time.Hour},
 }
 
-func TestEachNudgeHasItsOwnThresholds(t *testing.T) {
+func names(due []wrapperclient.Nudge) (out []string) {
+	for _, n := range due {
+		out = append(out, n.Name)
+	}
+	return out
+}
+
+func TestEveryConditionOfANudgeHasToHold(t *testing.T) {
 	for _, c := range []struct {
 		tokens, minutes int
-		busy            bool
-		want            string
+		want            []string
 	}{
-		{200_000, 60, false, ""},
-		{200_001, 14, false, ""},
-		{200_001, 15, false, "idle"},
-		{200_001, 45, false, "urgent_idle"},
-		{400_001, 0, false, "size"},
-		{400_001, 60, true, "size"},
-		{300_000, 60, true, ""},
+		{200_000, 15, nil},
+		{200_001, 14, nil},
+		{200_001, 15, []string{"idle"}},
+		{400_001, 0, []string{"size"}},
+		{0, 60, []string{"away"}},
+		{400_001, 60, []string{"idle", "size", "away"}},
 	} {
-		got, _ := decide(thresholds, c.tokens, time.Duration(c.minutes)*time.Minute, !c.busy, nil)
-		if got != c.want {
-			t.Errorf("%d tokens, %d min, busy %v: %q, want %q", c.tokens, c.minutes, c.busy, got, c.want)
+		due, _ := decide(configured, facts{c.tokens, time.Duration(c.minutes) * time.Minute}, nil)
+		if got := names(due); !slices.Equal(got, c.want) {
+			t.Errorf("%d tokens, %d min: %q, want %q", c.tokens, c.minutes, got, c.want)
 		}
 	}
 }
 
-func TestANudgeComesAgainOnlyWithMoreContext(t *testing.T) {
-	_, sent := idleFor(250_000, 15, nil)
-	if got, _ := idleFor(299_999, 20, sent); got != "" {
-		t.Errorf("again at 299999: %q", got)
+func TestANudgeIsSaidAgainOnlyAfterItStoppedHolding(t *testing.T) {
+	said := map[string]bool{"size": true}
+	due, still := decide(configured, facts{tokens: 900_000}, said)
+	if len(due) != 0 || !maps.Equal(still, said) {
+		t.Errorf("with more context: %q %v", names(due), still)
 	}
-	if got, _ := idleFor(300_000, 20, sent); got != "idle" {
-		t.Errorf("not again at 300000: %q", got)
-	}
-	if _, after := idleFor(200_000, 20, sent); len(after) != 0 {
-		t.Errorf("not reset at 200000: %v", after)
-	}
-}
-
-func TestOneNudgeSpendsTheOthersDue(t *testing.T) {
-	got, sent := idleFor(450_000, 45, nil)
-	if want := (fired{"idle": 450_000, "size": 450_000, "urgent_idle": 450_000}); got != "urgent_idle" || !maps.Equal(sent, want) {
-		t.Errorf("%q %v", got, sent)
-	}
-	got, sent = idleFor(450_000, 15, nil)
-	if want := (fired{"idle": 450_000, "size": 450_000}); got != "size" || !maps.Equal(sent, want) {
-		t.Errorf("%q %v", got, sent)
+	due, still = decide(configured, facts{tokens: 400_000}, said)
+	if len(due) != 0 || len(still) != 0 {
+		t.Errorf("at the limit: %q %v", names(due), still)
 	}
 }
 
-func withNudges(idle time.Duration, maxTokens int) func(*Config) {
+func withNudges(nudges ...wrapperclient.Nudge) func(*Config) {
 	return func(c *Config) {
 		c.NudgeEvery = 50 * time.Millisecond
-		c.SelfCompaction = &wrapperclient.SelfCompaction{MinTokens: 1000, IdleAfter: idle,
-			UrgentIdleAfter: time.Hour, MaxTokens: maxTokens, RepeatTokens: 1_000_000}
+		c.SelfCompaction = true
+		c.Nudges = nudges
 	}
+}
+
+func idleNudge(after time.Duration) wrapperclient.Nudge {
+	return wrapperclient.Nudge{Name: "idle", Text: "Rest now, $(HOME).", ContextLimit: 1000, InactivityTime: after}
+}
+
+func sizeNudge(limit int) wrapperclient.Nudge {
+	return wrapperclient.Nudge{Name: "size", Text: "Compact now.", ContextLimit: limit}
 }
 
 // selfCommand is off in these: the nudged /compact goes through all the same.
 func TestAnIdleSessionIsNudgedAndCompacts(t *testing.T) {
 	g := newRig(t, scripted(t,
 		turnOf("^go", map[string]any{"context": 5000}, map[string]any{"text": "worked"}),
-		turnOf("^Context", call("self_command", map[string]any{"command": "/compact keep 7"}), map[string]any{"text": "will do"})),
-		withNudges(time.Second, 1_000_000))
+		turnOf("^Rest", call("self_command", map[string]any{"command": "/compact keep 7"}), map[string]any{"text": "will do"})),
+		withNudges(idleNudge(time.Second)))
 	ev := g.events("")
 	g.start("go")
 	worked := ev.wait(t, "worked", textIs("worked"))
 	ev.wait(t, "the work over", completes(worked.Data["turn_id"]))
 	rested := time.Now()
 	nudged := ev.wait(t, "nudged", typed("session.nudged"))
-	if nudged.Data["reason"] != "idle" || nudged.Data["context_tokens"] != float64(5005) {
+	if nudged.Data["name"] != "idle" || nudged.Data["context_tokens"] != float64(5005) {
 		t.Errorf("session.nudged = %v", nudged.Data)
 	}
 	ev.wait(t, "the nudge in the history", func(e sse) bool {
 		text, _ := e.Data["text"].(string)
-		return e.Type == "user.message" && e.Data["source"] == "nudge" &&
-			strings.HasPrefix(text, `Context 5k, idle 0m: please self-compact now: self_command "/compact <what to keep>".`)
+		return e.Type == "user.message" && e.Data["source"] == "nudge" && text == "Rest now, $(HOME)."
 	})
 	ev.wait(t, "compacted", typed("session.compacted"))
 	time.Sleep(time.Second)
@@ -107,10 +107,10 @@ func TestARunningTurnIsNudgedAndGoesOn(t *testing.T) {
 	g := newRig(t, scripted(t, turnOf("^go",
 		map[string]any{"context": 5000}, map[string]any{"tool": "Bash", "result": "ok"}, map[string]any{"await_input": true},
 		call("self_command", map[string]any{"command": "/compact keep 7"}), map[string]any{"text": "noted"})),
-		withNudges(time.Hour, 2000))
+		withNudges(idleNudge(time.Hour), sizeNudge(2000)))
 	ev := g.events("")
 	g.start("go")
-	if e := ev.wait(t, "nudged", typed("session.nudged")); e.Data["reason"] != "size" {
+	if e := ev.wait(t, "nudged", typed("session.nudged")); e.Data["name"] != "size" {
 		t.Errorf("session.nudged = %v", e.Data)
 	}
 	ev.wait(t, "going on", textIs("echo: The command ran. Go on with your task."))
@@ -123,7 +123,7 @@ func TestCompactionAllowsNoOtherCommand(t *testing.T) {
 		call("self_command", map[string]any{"command": "/compact"}),
 		call("self_close", map[string]any{"explanation": "done"}),
 		map[string]any{"text": "tried"})),
-		withNudges(time.Hour, 1_000_000))
+		withNudges(sizeNudge(1_000_000)))
 	ev := g.events("")
 	g.start("go")
 	tried := ev.wait(t, "tried", textIs("tried"))
@@ -150,13 +150,72 @@ func TestANudgeReadAfterTheTurnIsFollowedByNothing(t *testing.T) {
 	g := newRig(t, scripted(t,
 		turnOf("^go", map[string]any{"context": 5000}, map[string]any{"text": "working"}, map[string]any{"sleep": 2},
 			map[string]any{"text": "worked"}),
-		turnOf("^Context", call("self_command", map[string]any{"command": "/compact keep 7"}), map[string]any{"text": "will do"})),
-		withNudges(time.Hour, 2000))
+		turnOf("^Compact", call("self_command", map[string]any{"command": "/compact keep 7"}), map[string]any{"text": "will do"})),
+		withNudges(sizeNudge(2000)))
 	ev := g.events("")
 	g.start("go")
 	ev.wait(t, "compacted", typed("session.compacted"))
 	time.Sleep(time.Second)
 	if turns := g.turns(); len(turns) != 2 {
 		t.Errorf("turns = %q", turns)
+	}
+}
+
+// Also with self-compaction off. Both become due in one check: one message, two events, once.
+func TestNudgesDueTogetherAreOneMessage(t *testing.T) {
+	g := newRig(t, scripted(t,
+		turnOf("^go", map[string]any{"text": "worked"}),
+		turnOf("^One", map[string]any{"text": "heard"})),
+		withNudges(wrapperclient.Nudge{Name: "a", Text: "One.", InactivityTime: time.Second},
+			wrapperclient.Nudge{Name: "b", Text: "/two is no command here.", InactivityTime: time.Second}),
+		func(c *Config) { c.SelfCompaction = false })
+	ev := g.events("")
+	g.start("go")
+	ev.wait(t, "both in one message", func(e sse) bool {
+		return e.Type == "user.message" && e.Data["text"] == "One.\n\n/two is no command here."
+	})
+	ev.wait(t, "heard", textIs("heard"))
+	time.Sleep(2 * time.Second)
+	if n := ev.count("session.nudged"); n != 2 {
+		t.Errorf("%d events", n)
+	}
+	if turns := g.turns(); len(turns) != 2 {
+		t.Errorf("turns = %q", turns)
+	}
+}
+
+// A background task does not make the nudge's own turn work: it is not said again.
+func TestANudgeDuringABackgroundTaskIsSaidOnce(t *testing.T) {
+	g := newRig(t, scripted(t,
+		turnOf("^go", map[string]any{"tool": "Bash", "background": 60}, map[string]any{"text": "launched"}),
+		turnOf("^Away", map[string]any{"sleep": 1.5}, map[string]any{"text": "heard"})),
+		withNudges(wrapperclient.Nudge{Name: "away", Text: "Away.", InactivityTime: time.Second}))
+	ev := g.events("")
+	g.start("go")
+	heard := ev.wait(t, "heard", textIs("heard"))
+	ev.wait(t, "completed", completes(heard.Data["turn_id"]))
+	time.Sleep(2 * time.Second)
+	if n := ev.count("session.nudged"); n != 1 {
+		t.Errorf("%d nudges", n)
+	}
+}
+
+// Work that began and ended between two checks still counts: the nudge is said again.
+func TestWorkBetweenTwoChecksMakesANudgeDueAgain(t *testing.T) {
+	g := newRig(t, scripted(t,
+		turnOf("^go", map[string]any{"text": "worked"}),
+		turnOf("^Away", map[string]any{"text": "heard"}),
+		turnOf("^more", map[string]any{"text": "did more"})),
+		withNudges(wrapperclient.Nudge{Name: "away", Text: "Away.", InactivityTime: 10 * time.Millisecond}),
+		func(c *Config) { c.NudgeEvery = time.Second })
+	ev := g.events("")
+	g.start("go")
+	heard := ev.wait(t, "heard", textIs("heard"))
+	ev.wait(t, "completed", completes(heard.Data["turn_id"]))
+	g.do("POST", "/v1/messages", `{"id":"m1","text":"more"}`)
+	ev.wait(t, "did more", textIs("did more"))
+	time.Sleep(2500 * time.Millisecond)
+	if n := ev.count("session.nudged"); n != 2 {
+		t.Errorf("%d nudges", n)
 	}
 }

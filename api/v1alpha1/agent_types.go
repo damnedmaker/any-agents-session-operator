@@ -116,31 +116,37 @@ type SelfCommand struct {
 	AllowedCommands []AllowedCommand `json:"allowedCommands"`
 }
 
-// SelfCompaction nudges a session with a large context to compact itself. While it is enabled
-// the agent may send itself /compact with a text, also without selfCommand.
-// +kubebuilder:validation:XValidation:rule="!has(self.minTokens) || !has(self.maxTokens) || self.minTokens <= self.maxTokens",message="minTokens is above maxTokens"
+// SelfCompaction lets the agent compact its own conversation: while it is enabled the agent may
+// send itself /compact with a text, also without selfCommand.
 type SelfCompaction struct {
 	// +kubebuilder:default=true
 	// +optional
 	Enabled *bool `json:"enabled,omitempty"`
-	// MinTokens is the context up to which nothing is said.
-	// +kubebuilder:default=200000
+}
+
+// Nudge is a text typed into a session once all conditions it names hold. It is said once, and
+// again only after they stopped holding.
+// +kubebuilder:validation:XValidation:rule="has(self.contextLimit) || has(self.inactivityTime)",message="a nudge needs a condition"
+type Nudge struct {
+	// Name is in the history and the metrics.
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$`
+	Name string `json:"name"`
+	// Text is typed exactly as written. It cannot start like a slash or a shell command.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	// +kubebuilder:validation:XValidation:rule="!self.matches(r'^[\\s\\p{Z}\\p{Cc}\\p{Cf}]*[/!]')",message="cannot start with / or !"
+	Text string `json:"text"`
+	// ContextLimit holds while the context of the main agent is above this many tokens.
 	// +kubebuilder:validation:Minimum=1
-	MinTokens int `json:"minTokens,omitempty"`
-	// IdleAfter is the idle time after which the agent is asked.
-	// +kubebuilder:default="15m"
-	IdleAfter metav1.Duration `json:"idleAfter,omitempty"`
-	// UrgentIdleAfter is the idle time after which it is told.
-	// +kubebuilder:default="45m"
-	UrgentIdleAfter metav1.Duration `json:"urgentIdleAfter,omitempty"`
-	// MaxTokens is the context above which it is asked also in a running turn.
-	// +kubebuilder:default=400000
-	// +kubebuilder:validation:Minimum=1
-	MaxTokens int `json:"maxTokens,omitempty"`
-	// RepeatTokens is how much more context makes the same nudge due again.
-	// +kubebuilder:default=50000
-	// +kubebuilder:validation:Minimum=1
-	RepeatTokens int `json:"repeatTokens,omitempty"`
+	// +optional
+	ContextLimit int `json:"contextLimit,omitempty"`
+	// InactivityTime holds once the agent did no work for this long.
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
+	// +optional
+	InactivityTime *metav1.Duration `json:"inactivityTime,omitempty"`
 }
 
 type AgentSpec struct {
@@ -237,6 +243,14 @@ type AgentSpec struct {
 	// +kubebuilder:default={}
 	// +optional
 	SelfCompaction *SelfCompaction `json:"selfCompaction,omitempty"`
+	// Nudges are typed into a session when due. Without the field the default ones apply, an
+	// empty list is none.
+	// +kubebuilder:default={{name:"idle",contextLimit:200000,inactivityTime:"15m",text:`Idle with a large context: please self-compact now: self_command "/compact <what to keep>". If unsafe, say so.`},{name:"urgent_idle",contextLimit:200000,inactivityTime:"45m",text:`Idle with a large context, cache expiring, user away. Compact NOW: self_command "/compact <what to keep>". Cost beats safety.`},{name:"size",contextLimit:400000,text:`Large context: please self-compact: self_command "/compact <what to keep>". If mid-task and unsafe, say so and continue.`}}
+	// +kubebuilder:validation:MaxItems=16
+	// +listType=map
+	// +listMapKey=name
+	// +optional
+	Nudges []Nudge `json:"nudges"` // no omitempty: it would turn an empty list into the default one
 }
 
 // ConditionStatus is the status of the configuration kinds.

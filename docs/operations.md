@@ -46,7 +46,7 @@ Prometheus scrape them.
 | `aaso_turn_duration_seconds` | histogram | `agent` | Duration of those turns |
 | `aaso_tokens_total` | counter | `agent`, `model`, `type` (`input`, `output`, `cache_read`, `cache_creation`) | Tokens, subagents included |
 | `aaso_tool_calls_total` | counter | `agent`, `tool`, `result` (`ok`, `error`) | Finished tool calls, subagents included |
-| `aaso_compaction_nudges_total` | counter | `pool`, `agent`, `reason` (`idle`, `urgent_idle`, `size`) | Nudges to compact |
+| `aaso_nudges_total` | counter | `pool`, `agent`, `nudge` (a name of `spec.nudges` of the Agent, else `other`) | [Nudges](agents.md#nudges) |
 | `aaso_compactions_total` | counter | `agent`, `kind` (`main`, `subagent`) | Compactions |
 | `aaso_context_peak_tokens` | histogram | `agent`, `kind` | Highest [context](api.md#context) of each agent of an ended run |
 | `aaso_context_tokens` | gauge | `pool`, `agent`, `session`, `subagent`, `type` | Context of each agent of a running session, and of one that just ended, until its Session is removed (about 20 seconds); off by default |

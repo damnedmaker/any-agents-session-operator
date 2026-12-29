@@ -104,13 +104,16 @@ type Runtime struct {
 	activity time.Time
 	// quiet is the activity as it was before a nudge, while nothing but the nudge, its answer
 	// and its /compact happened since: it then counts instead of activity.
-	quiet    *time.Time
-	rested   time.Time // the end of the last turn, for the nudges
-	uploaded string    // session id of the uploaded transcript
-	stopBoot context.CancelFunc
-	messages map[string]*message
-	ended    map[string]ending // turns that are over, by id
-	empty    string            // session id of an uploaded transcript without a conversation
+	quiet *time.Time
+	// nudgeTurn says the same of the running turn for the nudges, whatever runs in the
+	// background: rested does not move at its end.
+	nudgeTurn bool
+	rested    time.Time // the end of the last work, for the nudges
+	uploaded  string    // session id of the uploaded transcript
+	stopBoot  context.CancelFunc
+	messages  map[string]*message
+	ended     map[string]ending // turns that are over, by id
+	empty     string            // session id of an uploaded transcript without a conversation
 
 	wish        *string // set by self_close: the explanation
 	closeReason string  // set before closing is closed
@@ -142,7 +145,7 @@ func New(cfg Config) (*Runtime, error) {
 	if err != nil {
 		return nil, fmt.Errorf("start hook server: %w", err)
 	}
-	if err := settings.Write(filepath.Join(dir, "settings.json"), srv, cfg.Usage != "", cfg.SelfCompaction != nil); err != nil {
+	if err := settings.Write(filepath.Join(dir, "settings.json"), srv, cfg.Usage != "", cfg.SelfCompaction); err != nil {
 		srv.Close()
 		return nil, fmt.Errorf("write settings: %w", err)
 	}
@@ -155,7 +158,7 @@ func New(cfg Config) (*Runtime, error) {
 	if cfg.Usage != "" {
 		srv.Handle(hooks.StatusLine, r.onStatus)
 	}
-	if cfg.SelfCommand != nil || cfg.SelfCompaction != nil || cfg.ChatURL != "" {
+	if cfg.SelfCommand != nil || cfg.SelfCompaction || cfg.ChatURL != "" {
 		if err := r.serveTools(); err != nil {
 			r.Close()
 			return nil, fmt.Errorf("start MCP server: %w", err)
@@ -191,7 +194,7 @@ func (r *Runtime) Run(ctx context.Context) int {
 	}
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
-	if r.cfg.SelfCompaction != nil {
+	if len(r.cfg.Nudges) > 0 {
 		stop := make(chan struct{})
 		defer close(stop)
 		go r.nudges(stop)
@@ -401,18 +404,21 @@ func (r *Runtime) OnEvent(e session.Event) {
 	switch e.Type {
 	case events.TurnStarted:
 		// The turns of a nudge and of its /compact are no activity.
-		if e.Source != session.SourceNudge && (e.Source != session.SourceSelf || !strings.HasPrefix(e.Text, "/compact")) {
-			r.quiet = nil
+		switch {
+		case e.Source == session.SourceNudge:
+			r.nudgeTurn = true
+		case e.Source != session.SourceSelf || !strings.HasPrefix(e.Text, "/compact"):
+			r.quiet, r.nudgeTurn = nil, false
 		}
 	case events.AgentToolUse:
 		if e.AgentID == "" && e.ToolName != "mcp__"+toolsServer+"__self_command" {
-			r.quiet = nil
+			r.quiet, r.nudgeTurn = nil, false
 		}
 	case events.TurnInterrupted:
-		r.quiet = nil
+		r.quiet, r.nudgeTurn = nil, false
 	}
 	over := e.Type == events.TurnCompleted || e.Type == events.TurnFailed || e.Type == events.TurnInterrupted
-	if first || over && r.quiet == nil {
+	if first || over && !r.nudgeTurn {
 		r.rested = time.Now()
 	}
 	r.mu.Unlock()
@@ -647,7 +653,7 @@ func (r *Runtime) send(ctx context.Context, id, text string, lane session.Lane) 
 		m := &message{done: make(chan struct{}), settled: make(chan struct{}), state: wrapperclient.MessageUnknown, command: session.Command(text)}
 		r.messages[id] = m
 		r.inflight++
-		r.activity, r.rested, r.quiet = time.Now(), time.Now(), nil
+		r.activity, r.rested, r.quiet, r.nudgeTurn = time.Now(), time.Now(), nil, false
 		sess := r.sess
 		r.mu.Unlock()
 
@@ -718,7 +724,7 @@ func (r *Runtime) interrupt(ctx context.Context) error {
 	r.mu.Lock()
 	sess, exiting := r.sess, r.exiting
 	if !exiting {
-		r.activity, r.quiet = time.Now(), nil
+		r.activity, r.quiet, r.nudgeTurn = time.Now(), nil, false
 	}
 	r.mu.Unlock()
 	switch {

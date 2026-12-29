@@ -70,7 +70,7 @@ until_ok() { for _ in $(seq 300); do "$@" >/dev/null 2>&1 && return; sleep 0.2; 
 wrapper() { # scenario, docker arguments...; sets api and fills $tmp/events
   create "${open[@]}" -w /work --tmpfs /work:mode=1777 -v "$bin:/bin-test:ro" -p 127.0.0.1::8080 \
     -e HOME=/work -e CLAUDE_CONFIG_DIR=/work/.claude -e WRAPPER_WORKDIR=/work -e WRAPPER_CLAUDE_BIN=/bin-test/claude \
-    -e WRAPPER_PROTOCOL=5 -e WRAPPER_RUN_ID=r1 -e "FAKE_CLAUDE_SCENARIO=$1" "${@:2}" -- /bin-test/wrapper
+    -e WRAPPER_PROTOCOL=6 -e WRAPPER_RUN_ID=r1 -e "FAKE_CLAUDE_SCENARIO=$1" "${@:2}" -- /bin-test/wrapper
   docker start "$name" >/dev/null
   api=http://$(docker port "$name" 8080)/v1
   until_ok curl -fsS "$api/state"

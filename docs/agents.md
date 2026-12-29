@@ -307,40 +307,71 @@ What you have to know:
 ## Self-compaction
 
 A session with a large context is slow and dear, and the agent knows best when to compact and what
-to keep. So the wrapper asks it, by typing a short message into its session. On by default.
+to keep. So it may send itself `/compact`, and [nudges](#nudges) ask it to. On by default.
 
 ```yaml
 kind: Agent
 spec:
   selfCompaction:
     enabled: true             # default true
-    minTokens: 200000         # no nudge up to here; at or below it the rules start anew
-    idleAfter: 15m            # asked after this idle time
-    urgentIdleAfter: 45m      # told after this idle time
-    maxTokens: 400000         # above this it is asked also in a running turn
-    repeatTokens: 50000       # the same nudge again only after this much more context
 ```
 
-- **The context** is the input, cache read, cache creation and output tokens of the last answer of
-  the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
-  unknown until the next answer, and nothing is sent.
-- **One check a minute,** one nudge at a time. None while a message is being typed or waits, a
-  self-command waits, a question is open or the session is ending.
 - **The agent decides.** It compacts with [`self_command`](#self-command-and-self-close)
   `/compact <what to keep>`, which is allowed here also without `selfCommand`; every other command
-  still needs it. A nudge that is ignored forces nothing.
-- **Nothing more is typed** after the compaction when the nudge alone started the turn and the
-  agent gave no `next`. In a running task the agent goes on as usual.
-- **The idle end does not move:** a nudge, its answer and its `/compact` do not count for
-  `idleTimeout`. An `idleTimeout` below `idleAfter` or `urgentIdleAfter` ends the session before
-  that nudge.
-- "Cache expiring" after 45 minutes is true for a subscription. With an API key the cache lasts
-  5 minutes unless the Claude setting `promptCacheTtl` is `1h`.
+  still needs it.
 - **Auto-compaction** stays on as a safety net, with a window of 1M (capped at the model's own),
   and idle compaction is off. `autoCompactEnabled`, `autoCompactWindow` and `idleCompaction` in
   `claudeSettings` of the Agent win.
+- While it is on and `selfCommand` is off, an MCP server named `session` in `mcpServerRefs` takes
+  the place of the wrapper's: the agent cannot compact itself, and the Agent's `Accepted`
+  condition says so. Nudges are typed all the same.
+- A change applies when the next pod of a session starts.
+
+## Nudges
+
+A nudge is a text the wrapper types into the session once all conditions it names hold. They are
+independent of `selfCompaction`, and on the Agent only, not on pools. Without the field these three
+apply:
+
+```yaml
+kind: Agent
+spec:
+  nudges:                     # [] for none; a list of your own replaces these
+    - name: idle
+      contextLimit: 200000
+      inactivityTime: 15m
+      text: 'Idle with a large context: please self-compact now: self_command "/compact <what to keep>". If unsafe, say so.'
+    - name: urgent_idle
+      contextLimit: 200000
+      inactivityTime: 45m
+      text: 'Idle with a large context, cache expiring, user away. Compact NOW: self_command "/compact <what to keep>". Cost beats safety.'
+    - name: size
+      contextLimit: 400000
+      text: 'Large context: please self-compact: self_command "/compact <what to keep>". If mid-task and unsafe, say so and continue.'
+```
+
+| Field | The condition holds |
+|---|---|
+| `contextLimit` | while the context is above this many tokens |
+| `inactivityTime` | once the agent did no work for this long (a duration such as `15m`); background tasks and subagents do not count as work |
+
+- **`name`** is unique in the list and is in the history and the metrics. **`text`** is typed
+  exactly as written and cannot start with `/` or `!`. A list has at most 16 nudges.
+- **The context** is the input, cache read, cache creation and output tokens of the last answer of
+  the main agent. Subagents are not counted. After a start, resume, `/clear` or compaction it is
+  unknown until the next answer, and no `contextLimit` holds.
+- **One check a minute,** also during a turn. None while a message is being typed or waits, a
+  self-command waits, a question is open or the session is ending. Several nudges due at once are
+  one message.
+- **Said once.** A nudge is said again only after its conditions stopped holding; a compaction
+  starts those with a `contextLimit` anew. The wrapper keeps this in the pod, so a new pod may say
+  it once more.
+- **Nothing more is typed** after a compaction when the nudge alone started the turn and the agent
+  gave no `next`. In a running task the agent goes on as usual.
+- **The idle end does not move:** a nudge, its answer and its `/compact` do not count for
+  `idleTimeout`. An `idleTimeout` below an `inactivityTime` ends the session before that nudge.
+- "Cache expiring" after 45 minutes is true for a subscription. With an API key the cache lasts
+  5 minutes unless the Claude setting `promptCacheTtl` is `1h`.
 - Each nudge costs one turn on the full context. The history shows it as `session.nudged` and as a
   `user.message` of source `nudge`.
-- While it is on and `selfCommand` is off, an MCP server named `session` in `mcpServerRefs` takes
-  the place of the wrapper's: there are no nudges, and the Agent's `Accepted` condition says so.
 - A change applies when the next pod of a session starts.

@@ -117,3 +117,15 @@ func TestFoldCountsTokensOfAllKinds(t *testing.T) {
 		t.Errorf("%d models, other %+v", len(s.Models), s.Models[Other])
 	}
 }
+
+// Only a configured name becomes a label: the pod writes the event.
+func TestANudgeIsCountedByItsName(t *testing.T) {
+	var s RunState
+	for name, want := range map[string]string{"idle": "idle", "made-up": Other} {
+		out := Fold(&s, Run{Pool: "p", Agent: "a", Nudges: []string{"idle"}}, nil, nil,
+			events.Event{Type: events.SessionNudged, Name: name})
+		if len(out) != 1 || out[0].Name != Nudges || !slices.Equal(out[0].Labels, []string{"p", "a", want}) {
+			t.Errorf("%s: %v", name, out)
+		}
+	}
+}

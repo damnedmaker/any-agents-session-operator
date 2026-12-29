@@ -22,10 +22,10 @@ import (
 )
 
 // Protocol of the API between the operator and the wrapper image; both must speak the same.
-const Protocol = "5"
+const Protocol = "6"
 
 // previousProtocol is also taken from a pod: one that started before an upgrade goes on.
-const previousProtocol = "4"
+const previousProtocol = "5"
 
 const (
 	defaultPort    = 8080
@@ -126,13 +126,13 @@ type State struct {
 	SelfClose *SelfClose `json:"self_close"`
 }
 
-// SelfCompaction is WRAPPER_SELF_COMPACTION: when the wrapper nudges claude to compact.
-type SelfCompaction struct {
-	MinTokens       int           `json:"minTokens"`
-	IdleAfter       time.Duration `json:"idleAfter"`
-	UrgentIdleAfter time.Duration `json:"urgentIdleAfter"`
-	MaxTokens       int           `json:"maxTokens"`
-	RepeatTokens    int           `json:"repeatTokens"`
+// Nudge is one entry of WRAPPER_NUDGES: a text and the conditions under which it is typed. A
+// zero condition is not set.
+type Nudge struct {
+	Name           string        `json:"name"`
+	Text           string        `json:"text"`
+	ContextLimit   int           `json:"contextLimit,omitempty"`
+	InactivityTime time.Duration `json:"inactivityTime,omitempty"`
 }
 
 // SelfClose is the end claude asked for.

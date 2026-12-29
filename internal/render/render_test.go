@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -712,7 +713,7 @@ func TestRunIdentity(t *testing.T) {
 	in.Session.UID, in.Run = "u-1", 3
 	spec := mustRender(t, in).Job.Spec.Template.Spec
 	same(t, "env", env(spec.Containers[0], "WRAPPER_RUN_ID", "WRAPPER_PROTOCOL"),
-		map[string]string{"WRAPPER_RUN_ID": "u-1/3", "WRAPPER_PROTOCOL": "5"})
+		map[string]string{"WRAPPER_RUN_ID": "u-1/3", "WRAPPER_PROTOCOL": "6"})
 }
 
 func TestThePodGetsTheHashOfItsPasswordOnly(t *testing.T) {
@@ -995,22 +996,30 @@ func TestRevision(t *testing.T) {
 	}
 }
 
-// On by default; the defaults also stand for a spec the API server did not fill.
-func TestSelfCompactionEnv(t *testing.T) {
-	defaults := map[string]string{"WRAPPER_SELF_COMPACTION": `{"minTokens":200000,"idleAfter":900000000000,` +
-		`"urgentIdleAfter":2700000000000,"maxTokens":400000,"repeatTokens":50000}`}
+// Self-compaction is on by default; the list of nudges goes as it is, whatever that says.
+func TestSelfCompactionAndNudgesEnv(t *testing.T) {
+	on := map[string]string{"WRAPPER_SELF_COMPACT": "true"}
+	list := []v1alpha1.Nudge{{Name: "idle", Text: "$(HOME) rest", ContextLimit: 5,
+		InactivityTime: &metav1.Duration{Duration: time.Minute}}}
+	// The kubelet expands $(NAME): $$ keeps the text as written.
+	said := `[{"name":"idle","text":"$$(HOME) rest","contextLimit":5,"inactivityTime":60000000000}]`
 	for name, c := range map[string]struct {
 		change func(*v1alpha1.AgentSpec)
 		want   map[string]string
 	}{
-		"unset": {func(*v1alpha1.AgentSpec) {}, defaults},
-		"off": {func(s *v1alpha1.AgentSpec) {
+		"unset": {func(*v1alpha1.AgentSpec) {}, on},
+		"no nudges": {func(s *v1alpha1.AgentSpec) {
+			s.Nudges = []v1alpha1.Nudge{}
+		}, on},
+		"off with nudges": {func(s *v1alpha1.AgentSpec) {
 			s.SelfCompaction = &v1alpha1.SelfCompaction{Enabled: ptr.To(false)}
-		}, map[string]string{}},
-		// Such an Agent was accepted before the block: it stays so, without the wrapper's server.
+			s.Nudges = list
+		}, map[string]string{"WRAPPER_NUDGES": said}},
+		// The wrapper's server cannot take the name, the nudges are typed all the same.
 		"own server session": {func(s *v1alpha1.AgentSpec) {
 			s.McpServerRefs = []v1alpha1.McpServerRef{{Name: "session"}}
-		}, map[string]string{}},
+			s.Nudges = list
+		}, map[string]string{"WRAPPER_NUDGES": said}},
 	} {
 		in := goldenInput()
 		c.change(&in.Agent.Spec)
@@ -1018,8 +1027,8 @@ func TestSelfCompactionEnv(t *testing.T) {
 			in.MCPServers = append(in.MCPServers, &v1alpha1.AgentMcpServer{ObjectMeta: metav1.ObjectMeta{Name: "session"},
 				Spec: v1alpha1.McpServerSpec{URL: "https://mcp.example.com/mcp"}})
 		}
-		same(t, name, env(mustRender(t, in).Job.Spec.Template.Spec.Containers[0], "WRAPPER_SELF_COMPACTION"), c.want)
-		if said := render.AgentNote(in.Agent.Spec) != ""; said != (name == "own server session") {
+		same(t, name, env(mustRender(t, in).Job.Spec.Template.Spec.Containers[0], "WRAPPER_SELF_COMPACT", "WRAPPER_NUDGES"), c.want)
+		if noted := render.AgentNote(in.Agent.Spec) != ""; noted != (name == "own server session") {
 			t.Errorf("%s: note %q", name, render.AgentNote(in.Agent.Spec))
 		}
 	}

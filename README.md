@@ -73,7 +73,7 @@ A Session while it runs, here from a test cluster with invented objects (pool `r
 ```text
 $ kubectl -n sessions get sessions
 NAME                       PHASE     RUN   POOL            AGE
-release-notes-3lcoouoaj7   Running   1     release-notes   12s
+release-notes-f4sqa7epsi   Running   1     release-notes   10s
 ```
 
 ## When not to use it

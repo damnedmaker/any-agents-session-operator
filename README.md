@@ -76,6 +76,22 @@ NAME                       PHASE     RUN   POOL            AGE
 release-notes-f4sqa7epsi   Running   1     release-notes   10s
 ```
 
+### Check a release
+
+From v0.25.0 the images and the Helm chart are signed by this repository's release workflow. With cosign 3, set the version you use; each command fails unless the signature matches:
+
+```sh
+version=0.25.0
+signer="--certificate-identity=https://github.com/damnedmaker/any-agents-session-operator/.github/workflows/release.yml@refs/tags/v$version"
+issuer="--certificate-oidc-issuer=https://token.actions.githubusercontent.com"
+
+for name in any-agents-session-operator any-agents-session-wrapper any-agents-session-gvisor charts/any-agents-session-operator; do
+  cosign verify "$signer" "$issuer" "ghcr.io/damnedmaker/$name:$version"
+done
+```
+
+Each image carries its software list as a BuildKit SBOM attestation: `docker buildx imagetools inspect IMAGE --format '{{ json .SBOM }}'`.
+
 ## When not to use it
 
 - Your cluster has no Cilium.

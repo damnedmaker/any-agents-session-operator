@@ -1,8 +1,8 @@
 name: release
 
-# Pushing a tag vX.Y.Z publishes the images and the chart to ghcr.io/damnedmaker and makes the
-# GitHub release. The tag commit must be on main. A tag vX.Y.Z-rc.N publishes the same way, as a
-# prerelease that does not become the latest release.
+# Pushing a tag vX.Y.Z publishes the images and the chart to ghcr.io/damnedmaker, signs both by
+# digest and makes the GitHub release. The tag commit must be on main. A tag vX.Y.Z-rc.N publishes
+# the same way, as a prerelease that does not become the latest release.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]
@@ -37,6 +37,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # keyless signing with cosign
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,16 +48,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install_args: cosign
       # The operator and wrapper Dockerfiles build linux/amd64 only.
-      - name: Build and push
+      # A failed signature fails the job before the GitHub release, so a re-run repeats it all.
+      - name: Build, push and sign
         env:
           IMAGE: ${{ matrix.image }}
           PLATFORMS: ${{ matrix.image == 'gvisor' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
         run: |
+          image="ghcr.io/damnedmaker/any-agents-session-$IMAGE"
           docker buildx build --platform "$PLATFORMS" --push -f "images/$IMAGE/Dockerfile" \
+            --sbom=true --metadata-file "$RUNNER_TEMP/metadata.json" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            -t "ghcr.io/damnedmaker/any-agents-session-$IMAGE:${GITHUB_REF_NAME#v}" .
+            -t "$image:${GITHUB_REF_NAME#v}" .
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/metadata.json")
+          cosign sign --yes "$image@$digest"
 
   chart:
     needs: images
@@ -64,12 +73,19 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # keyless signing with cosign
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-      - name: Publish the chart to GHCR (OCI)
+      # For cosign, which does not read the login of helm.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish and sign the chart on GHCR (OCI)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -77,7 +93,10 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           helm package charts/any-agents-session-operator --version "$version" --app-version "$version" --destination "$RUNNER_TEMP"
           echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
-          helm push "$RUNNER_TEMP/any-agents-session-operator-$version.tgz" oci://ghcr.io/damnedmaker/charts
+          set -o pipefail
+          digest=$(helm push "$RUNNER_TEMP/any-agents-session-operator-$version.tgz" oci://ghcr.io/damnedmaker/charts 2>&1 |
+            tee /dev/stderr | sed -n 's/^Digest: //p')
+          cosign sign --yes "ghcr.io/damnedmaker/charts/any-agents-session-operator@$digest"
 
   release:
     needs: chart

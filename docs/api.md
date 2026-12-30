@@ -151,9 +151,11 @@ For the target `pool`:
   `webhook/` or `schedule/` are the operator's (400). An empty one is none.
 - `followupText` goes to the living Session; without it `text` is used for both. It needs `key`
   (400), and it is bound like `text`.
-- `trigger`: what caused the message. A caller may set only the kind `matrix` (400 otherwise),
-  with `name`, `id` and `from` of at most 256 characters each and without NUL. Without `trigger` the kind is `api`
-  and its `id` that of the message.
+- `trigger`: what caused the message. A caller may set only a `kind` that `spec.triggerKinds` of
+  the pool lists (400 otherwise, also for every `trigger` to a pool without the list), with `name`,
+  `id` and `from` of at most 256 characters each and without NUL. A kind is 1 to 63 of `a-z 0-9 -`;
+  `webhook`, `schedule`, `chat`, `resource` and `api` are the operator's (400, also when listed).
+  Without `trigger` the kind is `api` and its `id` that of the message.
 - An `id` counts once per pool, whatever Session it went to.
 - For a message that joins a living Session `priority` and `labels` have no effect.
 

@@ -1604,6 +1604,11 @@ func (in *SessionPoolSpec) DeepCopyInto(out *SessionPoolSpec) {
 		*out = make([]ChatRef, len(*in))
 		copy(*out, *in)
 	}
+	if in.TriggerKinds != nil {
+		in, out := &in.TriggerKinds, &out.TriggerKinds
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.MaxUsageThreshold != nil {
 		in, out := &in.MaxUsageThreshold, &out.MaxUsageThreshold
 		*out = new(UsageThreshold)

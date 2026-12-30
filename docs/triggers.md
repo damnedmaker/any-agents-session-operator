@@ -156,7 +156,7 @@ One shape everywhere:
 |---|---|---|---|
 | `webhook` | the Webhook | its log entry | |
 | `schedule` | the Schedule | its log entry | |
-| `matrix` | set by the caller | set by the caller | set by the caller |
+| listed in [`triggerKinds`](reference/sessionpool.md) | set by the caller | set by the caller | set by the caller |
 | `api` | | the caller's message id | |
 | `chat` | the room (`AgentsChat`) | the message | the sending session |
 | `resource` | | | |

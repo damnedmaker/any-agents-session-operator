@@ -24,6 +24,7 @@ SessionPool is an Agent, volumes and a limit of running sessions.
 | `spec.maxUsageThreshold.cost` | number |  |  | Cost is dollars per calendar month. |
 | `spec.maxUsageThreshold.enabled` | boolean |  |  | Enabled switches the check on. |
 | `spec.maxUsageThreshold.weekly` | integer (int32) |  |  | Weekly is percent of the weekly window. |
+| `spec.triggerKinds` | []string |  |  | TriggerKinds are the trigger kinds a message to the pool may name; none without it. The operator's own (webhook, schedule, chat, resource, api) are refused also when listed. |
 | `spec.volumeClaimTemplates` | []object |  |  | VolumeClaimTemplates and VolumeMounts are copied into the new Sessions of the pool. |
 | `spec.volumeClaimTemplates[].metadata` | object | yes |  | VolumeClaimMetadata is what a VolumeClaimTemplate says about its claim. |
 | `spec.volumeClaimTemplates[].metadata.annotations` | map[string]string |  |  |  |

@@ -7,8 +7,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
 )
 
 func monitored(name string, spec v1alpha1.AgentAuthSpec) *v1alpha1.AgentAuth {

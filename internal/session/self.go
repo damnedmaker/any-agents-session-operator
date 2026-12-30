@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
 )
 
 // ErrSelfCommand: messages from outside wait until the command and the next message are typed.

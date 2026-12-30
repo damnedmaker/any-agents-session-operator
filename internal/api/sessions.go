@@ -15,11 +15,11 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapperclient"
 )
 
 type SessionView struct {

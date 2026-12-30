@@ -21,7 +21,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
 var (

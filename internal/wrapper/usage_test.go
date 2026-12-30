@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
 // statusDoc is the document of the status line, in the shape of Claude Code 2.1.357. Without

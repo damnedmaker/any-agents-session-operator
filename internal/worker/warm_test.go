@@ -15,10 +15,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
-	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/internal/worker"
 )
 
 func warmed(n int32) func(*v1alpha1.SessionPool) {

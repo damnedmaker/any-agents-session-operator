@@ -13,9 +13,9 @@ import (
 	"cel.dev/cel-go/cel"
 	"k8s.io/apimachinery/pkg/util/validation"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/prompt"
-	"github.com/szymonrychu/any-agents-session-operator/internal/session"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/prompt"
+	"github.com/damnedmaker/any-agents-session-operator/internal/session"
 )
 
 const filterTimeout = 5 * time.Second

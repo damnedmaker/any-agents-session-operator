@@ -10,12 +10,12 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
-	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
-	names "github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
-	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
+	names "github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/worker"
 )
 
 func (w *world) stopSession(name string) {

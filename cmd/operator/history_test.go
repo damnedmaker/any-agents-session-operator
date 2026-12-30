@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/api"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/api"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
 )
 
 type noRuns struct{ queue.Queue }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
 )
 
 // Metric names, with their labels in the order of Sample.Labels.

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/hooks"
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/hooks"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
 // usageReport is what of the status line was reported already.

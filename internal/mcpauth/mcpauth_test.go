@@ -23,7 +23,7 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/testing/fakelogin"
+	"github.com/damnedmaker/any-agents-session-operator/internal/testing/fakelogin"
 )
 
 const audience = "session-data"

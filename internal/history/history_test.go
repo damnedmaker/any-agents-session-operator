@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
-	"github.com/szymonrychu/any-agents-session-operator/internal/history"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/history"
 )
 
 var key = archive.SessionKey{Namespace: "ns", Name: "s", UID: "u"}

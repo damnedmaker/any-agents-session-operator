@@ -28,9 +28,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpgateway"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpkey"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpgateway"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpkey"
 )
 
 // unsolicited is the start of the line of net/http. Only lines of the standard logger pass

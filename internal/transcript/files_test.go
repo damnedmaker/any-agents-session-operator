@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/redact"
+	"github.com/damnedmaker/any-agents-session-operator/internal/redact"
 )
 
 // sessionDir is <configDir>/projects/<project>/<session id>.

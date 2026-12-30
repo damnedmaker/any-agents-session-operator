@@ -16,9 +16,9 @@ import (
 	"golang.org/x/sync/semaphore"
 	"k8s.io/utils/ptr"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/prompt"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/prompt"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
 )
 
 const (

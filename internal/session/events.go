@@ -3,8 +3,8 @@ package session
 import (
 	"sync"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/transcript"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/transcript"
 )
 
 // EventMarkerRead stays inside the process: the transcript holds the text marked MessageID (a

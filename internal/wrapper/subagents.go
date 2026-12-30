@@ -9,7 +9,7 @@ import (
 	"path"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/transcript"
+	"github.com/damnedmaker/any-agents-session-operator/internal/transcript"
 )
 
 // The bounds of the subagent archive, before packing.

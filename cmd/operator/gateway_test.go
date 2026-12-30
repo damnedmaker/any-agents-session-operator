@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/logs"
+	"github.com/damnedmaker/any-agents-session-operator/internal/logs"
 )
 
 func TestQuietPeers(t *testing.T) {

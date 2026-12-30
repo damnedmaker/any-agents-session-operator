@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/session"
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/session"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapperclient"
 )
 
 const defaultNudgeEvery = time.Minute

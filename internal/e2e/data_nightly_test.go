@@ -24,13 +24,13 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/api"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpauth"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpgateway"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpserver"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
-	"github.com/szymonrychu/any-agents-session-operator/internal/testing/fakelogin"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/api"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpauth"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpgateway"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpserver"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/internal/testing/fakelogin"
 )
 
 var gatewayKey = []byte(strings.Repeat("g", 32))

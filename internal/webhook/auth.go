@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
 )
 
 // Authorized says whether the request carries the login of the Webhook. With auth.none every

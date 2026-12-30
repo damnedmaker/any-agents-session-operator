@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
 )
 
 // envArchive is the S3 archive the S3_* variables name.

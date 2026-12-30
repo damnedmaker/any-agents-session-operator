@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
 )
 
 // toolName are the characters MCP gives tool names, plus ':'. A name with anything else is never

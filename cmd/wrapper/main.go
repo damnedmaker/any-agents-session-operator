@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/logs"
-	"github.com/szymonrychu/any-agents-session-operator/internal/settings"
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapper"
+	"github.com/damnedmaker/any-agents-session-operator/internal/logs"
+	"github.com/damnedmaker/any-agents-session-operator/internal/settings"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapper"
 )
 
 func main() {

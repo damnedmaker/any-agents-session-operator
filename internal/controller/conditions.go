@@ -16,9 +16,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/chat"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/chat"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
 )
 
 // +kubebuilder:rbac:groups=any-agents.io,resources=agents;agentauths;agentmcpservers;agentmcpservertooloverrides;agenthttpegresses;sessionpools;agentschats,verbs=get;list;watch

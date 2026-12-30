@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapperclient"
 )
 
 func client(t *testing.T, h http.HandlerFunc) (*wrapperclient.Client, wrapperclient.Target) {

@@ -25,8 +25,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/session"
-	"github.com/szymonrychu/any-agents-session-operator/internal/testing/fakebin"
+	"github.com/damnedmaker/any-agents-session-operator/internal/session"
+	"github.com/damnedmaker/any-agents-session-operator/internal/testing/fakebin"
 )
 
 var fakeClaude string

@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
 )
 
 var errPlainLogin = errors.New("a credential goes over http only to a Service of the cluster, use https")

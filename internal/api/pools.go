@@ -69,6 +69,7 @@ type MessageTrigger struct {
 }
 
 // A caller's trigger kind has this form and is none of the operator's own, whatever a pool lists.
+// A new kind that the operator writes must be added to operatorKinds.
 var (
 	triggerKind   = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
 	operatorKinds = []string{"webhook", "schedule", "chat", "resource", "api"}

@@ -48,8 +48,17 @@ spec:
   triggerKinds: [matrix]
 ```
 
-Until a pool has it, such a message is refused with 400, and the connector drops it. Upgrade the
-chart first, which brings the CRD with the field, then set it on the pools.
+Until a pool has it, such a message is refused with 400, and the connector drops it. The chart
+brings the CRD with the field, so upgrade it first. To lose no message of the connector:
+
+1. Stop the connector.
+2. Upgrade the chart.
+3. Set `triggerKinds` on the pools.
+4. Start the connector: it goes on from its saved place and reads each room back, at most 500
+   events ([its runbook](https://github.com/damnedmaker/any-agents-matrix-connector/blob/main/docs/runbook.md#restarts-and-the-saved-place)).
+
+Setting the field replaces the waiting [warm](warm.md) Sessions of the pool once; living ones are
+untouched. After a rollback the old CRD drops the field: set it again on the next upgrade.
 
 ## From 0.24.0
 

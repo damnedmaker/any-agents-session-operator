@@ -377,6 +377,10 @@ spec:
 Whoever names a branch chooses the Session. The comparison of the two repositories keeps out runs
 of forks, whose branches strangers name.
 
+A normal comment at the bottom of a GitHub pull request is an `issue_comment` event, which names no
+branch, so a rule for review comments does not bring it to the session. Submit a review instead,
+with a rule for `pull_request_review` events.
+
 ### Rate limit
 
 `rateLimit.perHour` is how many events of one key are taken in any hour, counted over all copies.

@@ -163,6 +163,12 @@ type SessionPoolSpec struct {
 	ChatRefs []ChatRef `json:"chatRefs,omitempty"`
 	// Description is copied into the new Sessions of the pool.
 	Description string `json:"description,omitempty"`
+	// TriggerKinds are the trigger kinds a message to the pool may name; none without it. The
+	// operator's own (webhook, schedule, chat, resource, api) are refused also when listed.
+	// +listType=set
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:Pattern=`^[a-z0-9-]{1,63}$`
+	TriggerKinds []string `json:"triggerKinds,omitempty"`
 	// MaxUsageThreshold holds new Sessions back while the login of the Agent has used this much.
 	MaxUsageThreshold *UsageThreshold `json:"maxUsageThreshold,omitempty"`
 }

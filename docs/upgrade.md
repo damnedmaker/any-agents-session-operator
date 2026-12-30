@@ -37,6 +37,20 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.25.0
+
+**Breaking:** a message to a pool may name a trigger `kind` only if the pool lists it in
+[`spec.triggerKinds`](api.md#keys). Every `SessionPool` that receives messages with a trigger needs
+the field, for [any-agents-matrix-connector](https://github.com/damnedmaker/any-agents-matrix-connector):
+
+```yaml
+spec:
+  triggerKinds: [matrix]
+```
+
+Until a pool has it, such a message is refused with 400, and the connector drops it. Upgrade the
+chart first, which brings the CRD with the field, then set it on the pools.
+
 ## From 0.24.0
 
 The project moved to the GitHub organization `damnedmaker`: from 0.24.1 the images and the chart are

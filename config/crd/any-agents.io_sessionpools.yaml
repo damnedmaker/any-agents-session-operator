@@ -98,6 +98,13 @@ spec:
                     minimum: 1
                     type: integer
                 type: object
+              triggerKinds:
+                items:
+                  pattern: ^[a-z0-9-]{1,63}$
+                  type: string
+                maxItems: 16
+                type: array
+                x-kubernetes-list-type: set
               volumeClaimTemplates:
                 items:
                   properties:

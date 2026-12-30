@@ -26,9 +26,44 @@ func (h *harness) keepLog() {
 	}
 }
 
+// listKinds sets the trigger kinds that pool a takes.
+func (h *harness) listKinds(kinds ...string) {
+	h.t.Helper()
+	p := &v1alpha1.SessionPool{}
+	check(h.t, h.kube.Get(h.t.Context(), types.NamespacedName{Namespace: "team", Name: "a"}, p))
+	p.Spec.TriggerKinds = kinds
+	check(h.t, h.kube.Update(h.t.Context(), p))
+}
+
+func TestTriggerKinds(t *testing.T) {
+	h := newHarness(t)
+	h.keepLog()
+	kinded := func(pool, id, kind string) map[string]any {
+		return with(toPool(pool, id), "trigger", map[string]any{"kind": kind})
+	}
+	// A pool without the list takes none.
+	h.want(400, adminToken, "POST", messagesURL, kinded("a", "1", "matrix"))
+
+	own := []string{"webhook", "schedule", "chat", "resource", "api"}
+	malformed := []string{"", "Git", "git_hub", "git hub", "git\n", strings.Repeat("a", 64)}
+	// The fake client checks no pattern: the API refuses these also where a pool lists them.
+	h.listKinds(append(append([]string{"git-2"}, own...), malformed...)...)
+	for _, kind := range append(append([]string{"matrix"}, own...), malformed...) {
+		h.want(400, adminToken, "POST", messagesURL, kinded("a", "1", kind))
+	}
+	h.want(400, adminToken, "POST", messagesURL, kinded("b", "1", "git-2"))
+
+	h.want(202, "pool-a", "POST", messagesURL, kinded("a", "1", "git-2"))
+	listed := h.want(200, adminToken, "GET", "/v1/triggers?kind=git-2", nil)["triggers"].([]any)
+	if len(listed) != 1 || listed[0].(map[string]any)["trigger"].(map[string]any)["kind"] != "git-2" {
+		t.Fatalf("triggers: %v", listed)
+	}
+}
+
 func TestMessagesByKey(t *testing.T) {
 	h := newHarness(t)
 	h.keepLog()
+	h.listKinds("matrix")
 	keyed := func(id string) map[string]any {
 		m := with(with(toPool("a", id), "key", "matrix/owner"), "followupText", "more "+id)
 		return with(m, "trigger", map[string]any{"kind": "matrix", "name": "owner", "id": "$" + id, "from": "@anna:example.org"})

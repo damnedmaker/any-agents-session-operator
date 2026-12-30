@@ -43,7 +43,7 @@ func (v TriggerView) Cursor() string {
 // TriggerQuery: zero fields do not filter.
 type TriggerQuery struct {
 	Namespace  string `json:"namespace,omitempty"`
-	Kind       string `json:"kind,omitempty" jsonschema:"webhook, schedule, matrix, api, resource or chat"`
+	Kind       string `json:"kind,omitempty" jsonschema:"webhook, schedule, api, resource, chat or a kind of triggerKinds of a pool"`
 	Name       string `json:"name,omitempty"`
 	Pool       string `json:"pool,omitempty"`
 	SessionUID string `json:"sessionUid,omitempty"`

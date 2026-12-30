@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -60,11 +62,17 @@ type MessageRequest struct {
 
 // MessageTrigger is what a caller says caused a message.
 type MessageTrigger struct {
-	Kind string `json:"kind" jsonschema:"matrix"`
+	Kind string `json:"kind" jsonschema:"one of triggerKinds of the pool, not webhook, schedule, chat, resource or api"`
 	Name string `json:"name,omitempty"`
 	ID   string `json:"id,omitempty"`
 	From string `json:"from,omitempty"`
 }
+
+// A caller's trigger kind has this form and is none of the operator's own, whatever a pool lists.
+var (
+	triggerKind   = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
+	operatorKinds = []string{"webhook", "schedule", "chat", "resource", "api"}
+)
 
 // The longest key and field of a trigger, in characters.
 const maxRef = 256
@@ -124,7 +132,7 @@ func (m MessageRequest) check() error {
 		return errBadRequest
 	}
 	if t := m.Trigger; t != nil {
-		if t.Kind != "matrix" {
+		if !triggerKind.MatchString(t.Kind) || slices.Contains(operatorKinds, t.Kind) {
 			return errBadRequest
 		}
 		for _, v := range []string{t.Name, t.ID, t.From} {
@@ -214,6 +222,9 @@ func (s *Server) toPool(ctx context.Context, c Caller, m MessageRequest) (Messag
 	}
 	trigger := queue.Trigger{Kind: "api", ID: m.ID}
 	if t := m.Trigger; t != nil {
+		if !slices.Contains(p.Spec.TriggerKinds, t.Kind) {
+			return MessageAnswer{}, errBadRequest
+		}
 		trigger = queue.Trigger{Kind: t.Kind, Name: t.Name, ID: t.ID, From: t.From}
 	}
 	out, err := s.Queue.Store(ctx, queue.Event{

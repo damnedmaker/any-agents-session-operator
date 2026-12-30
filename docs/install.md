@@ -19,11 +19,11 @@ bucket and your Claude Code token.
 
 The images (`ghcr.io/damnedmaker/any-agents-session-operator`,
 `ghcr.io/damnedmaker/any-agents-session-wrapper` and, for [gVisor](gvisor.md),
-`ghcr.io/damnedmaker/any-agents-session-gvisor`, `0.25.0`) and the chart
+`ghcr.io/damnedmaker/any-agents-session-gvisor`, `0.26.0`) and the chart
 (`oci://ghcr.io/damnedmaker/charts/any-agents-session-operator`, same version) are published by
 the release, and `helmfile.yaml` installs that chart. To run your own build, make the images from
 `images/`, name them in `helmfile.values.yaml` (`image.repository`, `image.tag`) and set `chart` to
-`./charts/any-agents-session-operator`. From `0.25.0` they are signed: see
+`./charts/any-agents-session-operator`. From v0.25.0 they are signed: see
 [Check a release](../README.md#check-a-release).
 
 ```sh
@@ -60,7 +60,7 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.25.0
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.26.0
 ---
 apiVersion: any-agents.io/v1alpha1
 kind: SessionPool

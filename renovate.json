@@ -1,0 +1,10 @@
+{
+  "extends": ["config:recommended", "group:all", "schedule:weekly"],
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "matchPackageNames": ["k8s.io/api", "k8s.io/apimachinery", "k8s.io/client-go", "k8s.io/apiextensions-apiserver"],
+      "allowedVersions": "<0.38"
+    }
+  ]
+}

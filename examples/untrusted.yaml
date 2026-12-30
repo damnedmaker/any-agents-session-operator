@@ -29,7 +29,7 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.24.1
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.25.0
   gVisor:
     enabled: true
   egressRefs: [untrusted]

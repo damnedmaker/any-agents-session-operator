@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/damnedmaker/any-agents-session-operator/internal/worker"
 )
 
 // A status message can quote the pod, and so what the agent wrote: the log names the cause only.

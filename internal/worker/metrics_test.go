@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
-	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/worker"
 )
 
 // miscount stands for a database that takes no counts.

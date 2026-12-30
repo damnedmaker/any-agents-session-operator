@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/hooks"
-	"github.com/szymonrychu/any-agents-session-operator/internal/redact"
-	"github.com/szymonrychu/any-agents-session-operator/internal/transcript"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/hooks"
+	"github.com/damnedmaker/any-agents-session-operator/internal/redact"
+	"github.com/damnedmaker/any-agents-session-operator/internal/transcript"
 )
 
 // The bounds below hold against an agent that writes the transcript files itself.

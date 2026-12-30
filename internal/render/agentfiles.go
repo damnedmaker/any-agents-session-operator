@@ -11,8 +11,8 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/utils/ptr"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/settings"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/settings"
 )
 
 // Files of the agent's ConfigMap.

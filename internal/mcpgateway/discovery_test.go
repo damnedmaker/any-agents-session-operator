@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
 )
 
 // mcpServer answers tools/list with pages of tool names, described by their own name.

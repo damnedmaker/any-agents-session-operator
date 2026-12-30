@@ -6,7 +6,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
 )
 
 func TestChatRefsAreFixed(t *testing.T) {

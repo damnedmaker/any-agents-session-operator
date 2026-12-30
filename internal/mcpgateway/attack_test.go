@@ -14,8 +14,8 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpkey"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpkey"
 )
 
 // The attack test. The MCP server behind the gateway reads what it gets as sloppily as a server

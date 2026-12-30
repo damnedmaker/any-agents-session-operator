@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
 // View says how much of an event is returned.

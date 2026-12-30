@@ -21,9 +21,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
-	"github.com/szymonrychu/any-agents-session-operator/internal/session"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/session"
 )
 
 // +kubebuilder:rbac:groups=any-agents.io,resources=schedules,verbs=get;list;watch

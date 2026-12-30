@@ -10,8 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/api"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpserver"
+	"github.com/damnedmaker/any-agents-session-operator/internal/api"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpserver"
 )
 
 // From the events of a pod to the same context in the API and in the MCP tools, while the run

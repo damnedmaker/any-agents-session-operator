@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/hooks"
+	"github.com/damnedmaker/any-agents-session-operator/internal/hooks"
 )
 
 // Claude's background work (shells, subagents, monitors, scheduled wakeups) outlives its turns.

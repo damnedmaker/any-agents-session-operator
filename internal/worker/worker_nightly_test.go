@@ -15,11 +15,11 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/utils/ptr"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
-	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/internal/worker"
 )
 
 func TestARunThatCannotStartFreesItsSlot(t *testing.T) {

@@ -24,15 +24,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
-	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
-	"github.com/szymonrychu/any-agents-session-operator/internal/session"
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/internal/session"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapperclient"
 )
 
 // +kubebuilder:rbac:groups=any-agents.io,resources=sessions,verbs=create;delete

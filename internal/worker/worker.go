@@ -16,12 +16,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/archive"
-	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
-	"github.com/szymonrychu/any-agents-session-operator/internal/schedule"
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
+	"github.com/damnedmaker/any-agents-session-operator/internal/archive"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/internal/schedule"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapperclient"
 )
 
 // Queue is the part of the queue the controller drives; *queue.Postgres is one.

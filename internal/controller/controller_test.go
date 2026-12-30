@@ -34,10 +34,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapperclient"
 )
 
 var (

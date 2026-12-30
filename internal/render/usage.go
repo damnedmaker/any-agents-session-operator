@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
 // AnnotationUsage on a Job names the monitored login of its run, which the pod cannot change.

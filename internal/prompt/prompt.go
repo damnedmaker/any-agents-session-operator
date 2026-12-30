@@ -8,7 +8,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/session"
+	"github.com/damnedmaker/any-agents-session-operator/internal/session"
 )
 
 const maxPrompt = 256 << 10

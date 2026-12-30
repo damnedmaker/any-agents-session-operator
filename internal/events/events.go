@@ -2,7 +2,7 @@
 // the operator and the API.
 package events
 
-import "github.com/szymonrychu/any-agents-session-operator/internal/transcript"
+import "github.com/damnedmaker/any-agents-session-operator/internal/transcript"
 
 // Type tells what an event is.
 type Type string

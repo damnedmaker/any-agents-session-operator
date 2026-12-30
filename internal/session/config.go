@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/hooks"
-	"github.com/szymonrychu/any-agents-session-operator/internal/redact"
+	"github.com/damnedmaker/any-agents-session-operator/internal/hooks"
+	"github.com/damnedmaker/any-agents-session-operator/internal/redact"
 )
 
 // Timings are the delays of the session; zero values take the defaults. Tests shorten them.

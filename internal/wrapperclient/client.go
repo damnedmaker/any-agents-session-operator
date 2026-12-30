@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
 )
 
 // Protocol of the API between the operator and the wrapper image; both must speak the same.

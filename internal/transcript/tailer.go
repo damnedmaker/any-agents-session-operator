@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/redact"
+	"github.com/damnedmaker/any-agents-session-operator/internal/redact"
 )
 
 // DefaultMaxLineBytes is the longest transcript line the tailer keeps.

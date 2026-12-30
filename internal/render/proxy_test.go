@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/api/v1alpha1"
-	"github.com/szymonrychu/any-agents-session-operator/internal/render"
+	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
 )
 
 // docker runs one docker command and returns what it printed.

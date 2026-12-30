@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/transcript"
+	"github.com/damnedmaker/any-agents-session-operator/internal/transcript"
 )
 
 type object = map[string]any

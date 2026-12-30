@@ -23,10 +23,10 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/api"
-	"github.com/szymonrychu/any-agents-session-operator/internal/chat"
-	"github.com/szymonrychu/any-agents-session-operator/internal/history"
-	"github.com/szymonrychu/any-agents-session-operator/internal/mcpauth"
+	"github.com/damnedmaker/any-agents-session-operator/internal/api"
+	"github.com/damnedmaker/any-agents-session-operator/internal/chat"
+	"github.com/damnedmaker/any-agents-session-operator/internal/history"
+	"github.com/damnedmaker/any-agents-session-operator/internal/mcpauth"
 )
 
 const (

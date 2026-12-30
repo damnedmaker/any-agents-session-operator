@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/redact"
+	"github.com/damnedmaker/any-agents-session-operator/internal/redact"
 )
 
 func fixture(t *testing.T, name string) []string {

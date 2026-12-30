@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
-	"github.com/szymonrychu/any-agents-session-operator/internal/hooks"
-	"github.com/szymonrychu/any-agents-session-operator/internal/redact"
-	"github.com/szymonrychu/any-agents-session-operator/internal/settings"
-	"github.com/szymonrychu/any-agents-session-operator/internal/testing/fakebin"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/hooks"
+	"github.com/damnedmaker/any-agents-session-operator/internal/redact"
+	"github.com/damnedmaker/any-agents-session-operator/internal/settings"
+	"github.com/damnedmaker/any-agents-session-operator/internal/testing/fakebin"
 )
 
 var fakeClaude string

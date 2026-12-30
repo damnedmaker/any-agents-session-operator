@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/api"
-	"github.com/szymonrychu/any-agents-session-operator/internal/chat"
-	"github.com/szymonrychu/any-agents-session-operator/internal/history"
-	"github.com/szymonrychu/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/api"
+	"github.com/damnedmaker/any-agents-session-operator/internal/chat"
+	"github.com/damnedmaker/any-agents-session-operator/internal/history"
+	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
 )
 
 // pageRead is how much of the log is read for one page of events, as the API does.

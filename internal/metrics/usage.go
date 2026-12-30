@@ -3,7 +3,7 @@ package metrics
 import (
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/events"
+	"github.com/damnedmaker/any-agents-session-operator/internal/events"
 )
 
 // What a monitored login reports: the windows of a subscription, or the dollars of an API key.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/wrapperclient"
+	"github.com/damnedmaker/any-agents-session-operator/internal/wrapperclient"
 )
 
 var configured = []wrapperclient.Nudge{

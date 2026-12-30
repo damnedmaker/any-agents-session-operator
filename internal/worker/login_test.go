@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/metrics"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
 // stored answers the reads of one login with the percentage and reset it holds.

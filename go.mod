@@ -1,4 +1,4 @@
-module github.com/szymonrychu/any-agents-session-operator
+module github.com/damnedmaker/any-agents-session-operator
 
 go 1.27.5
 

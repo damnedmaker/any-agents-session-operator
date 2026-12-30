@@ -15,7 +15,7 @@ import (
 	"iter"
 	"math"
 
-	names "github.com/szymonrychu/any-agents-session-operator/internal/events"
+	names "github.com/damnedmaker/any-agents-session-operator/internal/events"
 )
 
 var ErrNotFound = errors.New("archive: not found")

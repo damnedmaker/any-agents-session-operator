@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/szymonrychu/any-agents-session-operator/internal/controller"
-	"github.com/szymonrychu/any-agents-session-operator/internal/worker"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
+	"github.com/damnedmaker/any-agents-session-operator/internal/worker"
 )
 
 func TestHostileTranscriptsStayInBounds(t *testing.T) {

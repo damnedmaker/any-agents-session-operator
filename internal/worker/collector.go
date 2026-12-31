@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,8 @@ const (
 	// collectAge is how long an answer is kept, so that nobody can load the database through
 	// the open port.
 	collectAge = 10 * time.Second
+	// projectLabel of an Agent names the project of aaso_agent_info.
+	projectLabel = "any-agents.io/project"
 )
 
 type family struct {
@@ -43,17 +46,18 @@ func families() map[string]family {
 	add(metrics.OldestTurn, "How long the oldest running turn takes.", gauge, nil, "pool", "agent")
 	add(metrics.Turns, "Ended turns of the main agent.", counter, nil, "pool", "agent", "result")
 	add(metrics.TurnDuration, "Duration of turns of the main agent.", counter, metrics.TurnBuckets, "agent")
-	add(metrics.Tokens, "Tokens used, subagents included.", counter, nil, "agent", "model", "type")
+	add(metrics.Tokens, "Tokens used, subagents included.", counter, nil, "agent", "model", "type", "subagent_type")
 	add(metrics.ToolCalls, "Finished tool calls, subagents included.", counter, nil, "agent", "tool", "result")
 	add(metrics.UsagePercent, "Used part of a rate limit window of a subscription, in percent.", gauge, nil, "auth", "window")
 	add(metrics.UsageReset, "When a rate limit window of a subscription resets.", gauge, nil, "auth", "window")
 	add(metrics.Nudges, "Nudges typed into sessions.", counter, nil, "pool", "agent", "nudge")
 	add(metrics.Compactions, "Compactions of a conversation.", counter, nil, "agent", "kind")
 	add(metrics.ContextPeak, "Highest context of each agent of an ended run.", counter, metrics.ContextBuckets, "agent", "kind")
-	context := []string{"pool", "agent", "session", "subagent", "type"}
+	context := []string{"pool", "agent", "session", "subagent", "type", "model"}
 	add(metrics.ContextTokens, "Context of the last message of an agent of a running session.", gauge, nil, context...)
 	add(metrics.ContextWindow, "Context window of its model.", gauge, nil, context...)
 	add(metrics.Cost, "Dollars Claude estimates for the sessions of an API key.", counter, nil, "auth", "agent")
+	add(metrics.AgentInfo, "Agents that exist, with their project.", gauge, nil, "agent", "project")
 	return out
 }
 
@@ -135,6 +139,14 @@ func (c *collector) read(ctx context.Context) ([]prometheus.Metric, error) {
 	for labels, n := range phases {
 		samples = append(samples, metrics.Sample{Name: metrics.Sessions, Labels: labels[:], Value: n})
 	}
+	var agents v1alpha1.AgentList
+	if err := c.client.List(ctx, &agents); err != nil {
+		return nil, err
+	}
+	for _, a := range agents.Items {
+		samples = append(samples, metrics.Sample{Name: metrics.AgentInfo,
+			Labels: []string{a.Namespace + "/" + a.Name, a.Labels[projectLabel]}, Value: 1})
+	}
 	if c.contexts {
 		runs, err := c.queue.LiveContexts(ctx)
 		if err != nil {
@@ -196,6 +208,10 @@ func (c *collector) convert(samples []metrics.Sample) []prometheus.Metric {
 	histograms := map[string]*histogram{}
 	for _, x := range samples {
 		if f, ok := c.families[x.Name]; ok {
+			// Rows from before the label mix the main agent and subagents: an empty subagent_type.
+			if x.Name == metrics.Tokens && len(x.Labels) == 3 {
+				x.Labels = append(slices.Clip(x.Labels), "")
+			}
 			add(prometheus.NewConstMetric(f.desc, f.kind, x.Value, x.Labels...))
 			continue
 		}

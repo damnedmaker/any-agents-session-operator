@@ -3,6 +3,7 @@ package metrics
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/damnedmaker/any-agents-session-operator/internal/events"
@@ -72,12 +73,12 @@ func TestFoldBoundsWhatThePodNames(t *testing.T) {
 	}
 	got, values := labels(events.Event{Type: events.AgentUsage, Model: "claude-x\x00", AgentID: "sub",
 		Usage: &transcript.TokenUsage{InputTokens: 1 << 60, OutputTokens: -5}})
-	if len(got) != 1 || !slices.Equal(got[0], []string{"ns/a", "other", "input"}) || values[0] != maxTokens {
+	if len(got) != 1 || !slices.Equal(got[0], []string{"ns/a", "other", "input", Other}) || values[0] != maxTokens {
 		t.Errorf("usage: %v %v", got, values)
 	}
 	for model, want := range map[string]string{"team/large": "team/large", "team/other": "other", "claude-a-1": "claude-a-1"} {
 		got, _ := labels(events.Event{Type: events.AgentUsage, Model: model, Usage: &transcript.TokenUsage{InputTokens: 1}})
-		if len(got) != 1 || !slices.Equal(got[0], []string{"ns/a", want, "input"}) {
+		if len(got) != 1 || !slices.Equal(got[0], []string{"ns/a", want, "input", Main}) {
 			t.Errorf("model %q: %v", model, got)
 		}
 	}
@@ -91,6 +92,27 @@ func TestFoldBoundsWhatThePodNames(t *testing.T) {
 		if sum != want {
 			t.Errorf("duration %d: %v", ms, sum)
 		}
+	}
+}
+
+func TestTokensCarryTheSubagentType(t *testing.T) {
+	var s RunState
+	for i := range maxTypes + 1 {
+		fold(&s, events.Event{Type: events.SubagentStarted, AgentID: strconv.Itoa(i), AgentType: "Explore"},
+			events.Event{Type: events.SubagentStarted, AgentID: strconv.Itoa(i), AgentType: "Plan"}) // the first one stays
+	}
+	for id, want := range map[string]string{
+		"": Main, "0": "Explore", strconv.Itoa(maxSubagents): "Explore", strconv.Itoa(maxTypes - 1): "Explore",
+		strconv.Itoa(maxTypes): Other, "never-started": Other,
+	} {
+		got := fold(&s, used(id, 1, 0))
+		if len(got) != 1 || got[0].Labels[3] != want {
+			t.Errorf("subagent %q: %v", id, got)
+		}
+	}
+	// A type does not give an entry.
+	if len(s.Agents) != maxSubagents+1 || len(s.Types) != maxTypes-maxSubagents { // one track is of the main agent
+		t.Errorf("%d tracks, %d types", len(s.Agents), len(s.Types))
 	}
 }
 

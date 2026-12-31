@@ -216,7 +216,7 @@ func TestPrometheusSeesExactTotals(t *testing.T) {
 	check(t, err)
 	check(t, k8s.Create(ctx, &v1alpha1.AgentAuth{ObjectMeta: metav1.ObjectMeta{Name: "auth", Namespace: ns},
 		Spec: v1alpha1.AgentAuthSpec{MonitorUsage: true, Subscription: &v1alpha1.AuthSecret{SecretKeyRef: v1alpha1.SecretKeyRef{Name: "claude", Key: "token"}}}}))
-	check(t, k8s.Create(ctx, &v1alpha1.Agent{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: ns},
+	check(t, k8s.Create(ctx, &v1alpha1.Agent{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: ns, Labels: map[string]string{"any-agents.io/project": "shop"}},
 		Spec: v1alpha1.AgentSpec{AuthRef: "auth", Harness: v1alpha1.Harness{Image: "img:1"}, IdleTimeout: metav1.Duration{Duration: 8 * time.Second},
 			Envs: []corev1.EnvVar{{Name: "FAKE_CLAUDE_SCENARIO", Value: string(scenario)}}}}))
 	check(t, k8s.Create(ctx, &v1alpha1.SessionPool{ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: ns},
@@ -264,14 +264,15 @@ func TestPrometheusSeesExactTotals(t *testing.T) {
 		of("aaso_tool_calls_total", agent, "tool=Bash", "result=ok"):    1,
 		of("aaso_tool_calls_total", agent, "tool=Read", "result=error"): 1,
 		// The fake claude names a model that is no label; its subagent one that is.
-		of("aaso_tokens_total", agent, "model=other", "type=input"):                   40,
-		of("aaso_tokens_total", agent, "model=other", "type=output"):                  20,
-		of("aaso_tokens_total", agent, "model=claude-test-1", "type=input"):           2,
-		of("aaso_tokens_total", agent, "model=claude-test-1", "type=output"):          4,
-		of("aaso_context_peak_tokens_count", agent, "kind=main"):                      1,
-		of("aaso_context_peak_tokens_count", agent, "kind=subagent"):                  1,
-		of("aaso_usage_percent", "auth="+ns+"/auth", "window=weekly"):                 12,
-		of("aaso_usage_reset_timestamp_seconds", "auth="+ns+"/auth", "window=weekly"): float64(resets),
+		of("aaso_tokens_total", agent, "model=other", "type=input", "subagent_type=main"):                     40,
+		of("aaso_tokens_total", agent, "model=other", "type=output", "subagent_type=main"):                    20,
+		of("aaso_tokens_total", agent, "model=claude-test-1", "type=input", "subagent_type=general-purpose"):  2,
+		of("aaso_tokens_total", agent, "model=claude-test-1", "type=output", "subagent_type=general-purpose"): 4,
+		of("aaso_agent_info", agent, "project=shop"):                                                          1,
+		of("aaso_context_peak_tokens_count", agent, "kind=main"):                                              1,
+		of("aaso_context_peak_tokens_count", agent, "kind=subagent"):                                          1,
+		of("aaso_usage_percent", "auth="+ns+"/auth", "window=weekly"):                                         12,
+		of("aaso_usage_reset_timestamp_seconds", "auth="+ns+"/auth", "window=weekly"):                         float64(resets),
 	}
 	var got map[string]float64
 	for end := time.Now().Add(time.Minute); !maps.Equal(got, want); time.Sleep(500 * time.Millisecond) {

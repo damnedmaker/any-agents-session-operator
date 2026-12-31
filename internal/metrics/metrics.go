@@ -22,20 +22,21 @@ const (
 	OldestTurn      = "aaso_oldest_turn_seconds"       // pool, agent
 	Turns           = "aaso_turns_total"               // pool, agent, result
 	TurnDuration    = "aaso_turn_duration_seconds"     // histogram: agent
-	Tokens          = "aaso_tokens_total"              // agent, model, type
+	Tokens          = "aaso_tokens_total"              // agent, model, type, subagent_type
 	ToolCalls       = "aaso_tool_calls_total"          // agent, tool, result
 	UsagePercent    = "aaso_usage_percent"             // auth, window
 	UsageReset      = "aaso_usage_reset_timestamp_seconds"
 	Cost            = "aaso_cost_usd_total"        // auth, agent
 	Nudges          = "aaso_nudges_total"          // pool, agent, nudge
 	Compactions     = "aaso_compactions_total"     // agent, kind
-	ContextTokens   = "aaso_context_tokens"        // pool, agent, session, subagent, type
-	ContextWindow   = "aaso_context_window_tokens" // pool, agent, session, subagent, type
+	ContextTokens   = "aaso_context_tokens"        // pool, agent, session, subagent, type, model
+	ContextWindow   = "aaso_context_window_tokens" // pool, agent, session, subagent, type, model
 	ContextPeak     = "aaso_context_peak_tokens"   // histogram: agent, kind
+	AgentInfo       = "aaso_agent_info"            // agent, project
 )
 
-// Other stands for every name outside the set of a label.
-const Other = "other"
+// Other stands for every name outside the set of a label; Main for the main agent.
+const Other, Main = "other", "main"
 
 // Bucket bounds of the histograms.
 var (
@@ -80,6 +81,8 @@ type RunState struct {
 	Models  map[string]ModelTokens `json:"models,omitempty"`
 	Context *Context               `json:"context,omitempty"`
 	Agents  map[string]*Track      `json:"agents,omitempty"`
+	// Types are those of the subagents that have no entry of their own.
+	Types map[string]string `json:"types,omitempty"`
 }
 
 // ModelTokens are the tokens one model used.
@@ -170,7 +173,7 @@ func Fold(s *RunState, run Run, mcpServers, models []string, e events.Event) []S
 	case events.RunEnded:
 		s.ExitCode, s.OpenSince = e.ExitCode, time.Time{}
 	case events.AgentUsage:
-		out = tokens(run, models, e)
+		out = tokens(run, models, s.subagentType(e.AgentID), e)
 		s.spent(out)
 		s.used(models, e)
 	case events.SubagentStarted:
@@ -242,7 +245,7 @@ func model(name string, models []string) string {
 	return name
 }
 
-func tokens(run Run, models []string, e events.Event) []Sample {
+func tokens(run Run, models []string, subagent string, e events.Event) []Sample {
 	if e.Usage == nil {
 		return nil
 	}
@@ -256,7 +259,7 @@ func tokens(run Run, models []string, e events.Event) []Sample {
 		{"cache_read", e.Usage.CacheReadTokens}, {"cache_creation", e.Usage.CacheCreationTokens},
 	} {
 		if t.n > 0 {
-			out = append(out, Sample{Name: Tokens, Labels: []string{run.Agent, model, t.kind}, Value: float64(min(t.n, maxTokens))})
+			out = append(out, Sample{Name: Tokens, Labels: []string{run.Agent, model, t.kind, subagent}, Value: float64(min(t.n, maxTokens))})
 		}
 	}
 	return out

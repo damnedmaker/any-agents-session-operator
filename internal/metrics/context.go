@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"regexp"
@@ -14,14 +15,17 @@ const (
 	// maxSubagents is how many subagents of a run have an entry of their own; the rest share
 	// the one called Other.
 	maxSubagents = 50
-	maxName      = 64
+	// maxTypes is how many subagents of a run have their type remembered, those with an entry
+	// included.
+	maxTypes = 200
+	maxName  = 64
 	// maxTools is how many tools one agent has growth for, the one called Other included.
 	maxTools = 8
 	maxBytes = 1 << 40 // of the results of one tool between two messages
 	// synthetic is the model of the records Claude writes itself: they hold no tokens.
 	synthetic = "<synthetic>"
 
-	kindMain, kindSubagent = "main", "subagent"
+	kindMain, kindSubagent = Main, "subagent"
 )
 
 // Context is how full the agents of a run are.
@@ -144,6 +148,7 @@ func (s *RunState) started(e events.Event) {
 	}
 	id, t := s.agent(e.AgentID)
 	if t == nil {
+		s.remember(clip(e.AgentID), clip(e.AgentType))
 		return
 	}
 	// The type is a label and comes from a file the agent can write: the first one stays.
@@ -157,6 +162,31 @@ func (s *RunState) started(e events.Event) {
 	if i := slices.IndexFunc(s.Context.Subagents, func(x *SubagentContext) bool { return x.ID == id }); i >= 0 {
 		s.Context.Subagents[i].Type, s.Context.Subagents[i].ParentID = t.Type, t.ParentID
 	}
+}
+
+// remember keeps the first type of a subagent without a Track.
+func (s *RunState) remember(id, kind string) {
+	if kind == "" || s.Types[id] != "" || len(s.Types) >= maxTypes-maxSubagents {
+		return
+	}
+	if s.Types == nil {
+		s.Types = map[string]string{}
+	}
+	s.Types[id] = kind
+}
+
+// subagentType is the label of the tokens of an agent: Main for the main agent, Other for a
+// subagent whose type is not known.
+func (s *RunState) subagentType(id string) string {
+	if id == "" {
+		return Main
+	}
+	id = clip(id)
+	kind := s.Types[id]
+	if t := s.Agents[id]; t != nil {
+		kind = t.Type
+	}
+	return cmp.Or(kind, Other)
 }
 
 // bounded is a number of tokens a pod may have said.
@@ -320,7 +350,7 @@ func Full(runs []RunContext) []Sample {
 	var out []Sample
 	for _, r := range runs {
 		add := func(id, kind string, a *AgentContext) {
-			labels := []string{r.Pool, r.Agent, r.Namespace + "/" + r.Session, id, kind}
+			labels := []string{r.Pool, r.Agent, r.Namespace + "/" + r.Session, id, kind, a.Model}
 			out = append(out, Sample{Name: ContextTokens, Labels: labels, Value: float64(a.Tokens)})
 			if a.WindowTokens > 0 {
 				out = append(out, Sample{Name: ContextWindow, Labels: labels, Value: float64(a.WindowTokens)})

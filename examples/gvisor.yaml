@@ -9,8 +9,8 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.26.0
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.27.0
   gVisor:
     enabled: true
     # Another gVisor version; default: the operator's image.
-    # image: ghcr.io/damnedmaker/any-agents-session-gvisor:0.26.0
+    # image: ghcr.io/damnedmaker/any-agents-session-gvisor:0.27.0

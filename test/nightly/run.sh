@@ -335,7 +335,15 @@ give_up
 
 # --- the phases
 
-upgrade_cases() { UPGRADE="bash $up operator" cases rolling rolling-upgrade; }
+# The wrapper image of the release is not built here and has about 260 MB: in the nodes before the
+# cases, whose waits for a pod are not made for a slow registry.
+upgrade_cases() {
+  local node
+  for node in $(kind get nodes --name "$CLUSTER_NAME" | grep -v control-plane); do
+    docker exec "$node" crictl pull "ghcr.io/damnedmaker/any-agents-session-wrapper:$(cat "$work/released")" || return
+  done
+  UPGRADE="bash $up operator" cases rolling rolling-upgrade
+}
 long_case() { NAMESPACE=$long GV_LONG_ROUNDS=${GV_LONG_ROUNDS:-12} GV_LONG_EVERY=${GV_LONG_EVERY:-300} cases gv-long; }
 load_cases() {
   local s3

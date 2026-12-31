@@ -224,10 +224,9 @@ YAML
     turn 1
   }
   processed_or_gone() { gone "$session" || has ".type == \"turn.completed\" and (.text | contains(\"$1\"))"; } # message
-  race_calibrate() { # number: how long after its turn one Session ends, into the file of delays
+  race_calibrate() { # number: one Session, to its end
     race_session "cal-$1"
     wait_for 120 "end of the calibration Session $1" gone "$session"
-    past_events "pool=$pool" "$uid" | turn_to_end >>"$tmp/$case.delays" || fail 'a calibration Session has no idle end in the history'
   }
   race_worker() { # number latest-delay
     local i id at='' sent code header body r d
@@ -266,6 +265,10 @@ YAML
       pids+=($!)
     done
     for p in "${pids[@]}"; do wait "$p" || exit 1; done
+    # One after another: a copy of the API answers 503 to a ninth read of the history at once.
+    while read -r s u; do
+      past_events "pool=$pool" "$u" | turn_to_end >>"$tmp/$case.delays" || fail 'a calibration Session has no idle end in the history'
+    done <"$tmp/$case.sessions"
     delay=$(jq -s 'max' "$tmp/$case.delays")
     echo "$case: a Session ends $(jq -rs '"\(min) to \(max)"' "$tmp/$case.delays")s after its turn" >&2
     # An end comes up to about a second after the idleTimeout. A slower one would spread the aims past

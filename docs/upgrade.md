@@ -37,6 +37,12 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.26.0
+
+`aaso_tokens_total` has the new label `subagent_type`, and the two `aaso_context_*tokens` gauges
+have `model`: add them where a query or rule names the labels. The wrapper image stays. After a
+rollback the tokens counted by the new release are not served until you upgrade again.
+
 ## From 0.25.0
 
 **Breaking:** a message to a pool may name a trigger `kind` only if the pool lists it in

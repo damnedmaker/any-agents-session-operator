@@ -44,13 +44,14 @@ Prometheus scrape them.
 | `aaso_oldest_turn_seconds` | gauge | `pool`, `agent` | How long the oldest running turn takes; absent without one |
 | `aaso_turns_total` | counter | `pool`, `agent`, `result` (`completed`, `failed`, `interrupted`) | Ended turns of the main agent |
 | `aaso_turn_duration_seconds` | histogram | `agent` | Duration of those turns |
-| `aaso_tokens_total` | counter | `agent`, `model`, `type` (`input`, `output`, `cache_read`, `cache_creation`) | Tokens, subagents included |
+| `aaso_tokens_total` | counter | `agent`, `model`, `type` (`input`, `output`, `cache_read`, `cache_creation`), `subagent_type` | Tokens, subagents included |
 | `aaso_tool_calls_total` | counter | `agent`, `tool`, `result` (`ok`, `error`) | Finished tool calls, subagents included |
 | `aaso_nudges_total` | counter | `pool`, `agent`, `nudge` (a name of `spec.nudges` of the Agent, else `other`) | [Nudges](agents.md#nudges) |
 | `aaso_compactions_total` | counter | `agent`, `kind` (`main`, `subagent`) | Compactions |
 | `aaso_context_peak_tokens` | histogram | `agent`, `kind` | Highest [context](api.md#context) of each agent of an ended run |
-| `aaso_context_tokens` | gauge | `pool`, `agent`, `session`, `subagent`, `type` | Context of each agent of a running session, and of one that just ended, until its Session is removed (about 20 seconds); off by default |
+| `aaso_context_tokens` | gauge | `pool`, `agent`, `session`, `subagent`, `type`, `model` | Context of each agent of a running session, and of one that just ended, until its Session is removed (about 20 seconds); off by default |
 | `aaso_context_window_tokens` | gauge | the same | Context window of its model, absent while unknown |
+| `aaso_agent_info` | gauge | `agent`, `project` (the label `any-agents.io/project` of the Agent) | 1 for every Agent |
 | `aaso_usage_percent` | gauge | `auth`, `window` (`5h`, `weekly`) | Used part of a window of a [monitored](usage.md) subscription |
 | `aaso_usage_reset_timestamp_seconds` | gauge | `auth`, `window` | When that window resets |
 | `aaso_cost_usd_total` | counter | `auth`, `agent` | Dollars of a monitored API key, as Claude Code estimates them |
@@ -59,8 +60,13 @@ The two `aaso_context_*tokens` gauges need the chart value `metrics.contextGauge
 session and subagent is a series of its own. `session` is `namespace/name`; `subagent` is the
 id of the subagent and `type` its agent type, both empty for the main agent.
 
+`subagent_type` of the tokens is `main` for the main agent, else the agent type of the subagent,
+`other` if unknown: a run remembers that of 200 subagents. Tokens counted before 0.27.0 have none,
+as they were not split.
+
 The pod reports what is counted, so the labels are bounded: `model` has at most 16 names per
-agent, Claude models and the own models of its `AgentAuth`, `tool` is a tool of Claude Code or `mcp:<server>` of a server the Agent links, and
+agent, Claude models and the own models of its `AgentAuth`, `subagent_type` at most 32 names per
+agent, `tool` is a tool of Claude Code or `mcp:<server>` of a server the Agent links, and
 anything else is `other`.
 
 ## Undo a database migration

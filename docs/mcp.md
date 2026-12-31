@@ -103,7 +103,7 @@ apiVersion: any-agents.io/v1alpha1
 kind: Agent
 metadata: {name: support}
 spec:
-  harness: {image: "ghcr.io/damnedmaker/any-agents-session-wrapper:0.26.0"}
+  harness: {image: "ghcr.io/damnedmaker/any-agents-session-wrapper:0.27.0"}
   mcpServerRefs:
     - name: tickets
       allowedTools: [list_tickets, close_ticket]

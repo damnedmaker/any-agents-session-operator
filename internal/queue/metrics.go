@@ -12,8 +12,9 @@ import (
 	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
-// maxModels is how many models one agent has series for; the rest count as metrics.Other.
-const maxModels = 16
+// maxModels and maxSubagentTypes are how many models and subagent types one agent has series
+// for; the rest count as metrics.Other.
+const maxModels, maxSubagentTypes = 16, 32
 
 var endReasons = []string{ReasonIdle, ReasonSelfClosed, ReasonRunMax, ReasonTokenMax, "stopped", "claude_died", "boot_failed", "never_started", "interrupted", "aborted", "lost"}
 
@@ -101,7 +102,7 @@ func (q *Postgres) CountEvents(ctx context.Context, run metrics.Run, upTo int64,
 				fresh = append(fresh, x)
 			}
 		}
-		if err := q.limitModels(ctx, tx, run.Agent, fresh); err != nil {
+		if err := q.limitNames(ctx, tx, run.Agent, fresh); err != nil {
 			return err
 		}
 		// Always counters, days, windows: two runs must not take their rows in opposite order.
@@ -124,9 +125,9 @@ func (q *Postgres) CountEvents(ctx context.Context, run metrics.Run, upTo int64,
 	})
 }
 
-// limitModels renames the models beyond maxModels of the agent. It replaces the labels of
-// samples and leaves those of the caller.
-func (q *Postgres) limitModels(ctx context.Context, tx pgx.Tx, agent string, samples []metrics.Sample) error {
+// limitNames renames the models and subagent types beyond the most of the agent. It replaces the
+// labels of samples and leaves those of the caller.
+func (q *Postgres) limitNames(ctx context.Context, tx pgx.Tx, agent string, samples []metrics.Sample) error {
 	if !slices.ContainsFunc(samples, func(x metrics.Sample) bool { return x.Name == metrics.Tokens }) {
 		return nil
 	}
@@ -134,24 +135,30 @@ func (q *Postgres) limitModels(ctx context.Context, tx pgx.Tx, agent string, sam
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "aaso-models:"+q.schema+":"+agent); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT labels[2] FROM counters WHERE name = $1 AND labels[1] = $2 AND labels[2] <> $3`,
-		metrics.Tokens, agent, metrics.Other)
-	if err != nil {
-		return err
-	}
-	models, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return err
-	}
-	for i, x := range samples {
-		if x.Name != metrics.Tokens || x.Labels[1] == metrics.Other || slices.Contains(models, x.Labels[1]) {
-			continue
+	// The label at i of the samples is labels[i+1] of the table. These two take no place.
+	free := []string{metrics.Other, metrics.Main}
+	for _, label := range []struct{ i, most int }{{1, maxModels}, {3, maxSubagentTypes}} {
+		i := label.i
+		rows, err := tx.Query(ctx, `SELECT DISTINCT labels[$4::int] FROM counters WHERE name = $1 AND labels[1] = $2 AND labels[$4::int] <> ALL($3)`,
+			metrics.Tokens, agent, free, i+1)
+		if err != nil {
+			return err
 		}
-		if len(models) < maxModels {
-			models = append(models, x.Labels[1])
-			continue
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
 		}
-		samples[i].Labels = []string{x.Labels[0], metrics.Other, x.Labels[2]}
+		for n, x := range samples {
+			if x.Name != metrics.Tokens || slices.Contains(free, x.Labels[i]) || slices.Contains(names, x.Labels[i]) {
+				continue
+			}
+			if len(names) < label.most {
+				names = append(names, x.Labels[i])
+				continue
+			}
+			samples[n].Labels = slices.Clone(x.Labels)
+			samples[n].Labels[i] = metrics.Other
+		}
 	}
 	return nil
 }

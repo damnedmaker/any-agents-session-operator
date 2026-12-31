@@ -58,16 +58,16 @@ func TestACrashBetweenStoreAndCount(t *testing.T) {
 		want map[string]float64
 	}{
 		"the pod is still there": {want: map[string]float64{
-			"aaso_tokens_total a claude-a-1 input": 111,
-			"aaso_tool_calls_total a Bash ok":      1,
-			"aaso_turns_total p a completed":       2,
-			"aaso_runs_total p a idle":             1,
+			"aaso_tokens_total a claude-a-1 input main": 111,
+			"aaso_tool_calls_total a Bash ok":           1,
+			"aaso_turns_total p a completed":            2,
+			"aaso_runs_total p a idle":                  1,
 		}},
 		"the pod is gone": {gone: true, want: map[string]float64{
-			"aaso_tokens_total a claude-a-1 input": 11,
-			"aaso_tool_calls_total a Bash ok":      1,
-			"aaso_turns_total p a completed":       2,
-			"aaso_runs_total p a lost":             1,
+			"aaso_tokens_total a claude-a-1 input main": 11,
+			"aaso_tool_calls_total a Bash ok":           1,
+			"aaso_turns_total p a completed":            2,
+			"aaso_runs_total p a lost":                  1,
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestACrashBetweenStoreAndCount(t *testing.T) {
 			p.uses(1)
 			p.say("turn.completed", nil)
 			w.eventually("counted", func() bool {
-				return w.totals()["aaso_tokens_total a claude-a-1 input"] == 1
+				return w.totals()["aaso_tokens_total a claude-a-1 input main"] == 1
 			})
 
 			fail.Store(true)
@@ -89,7 +89,7 @@ func TestACrashBetweenStoreAndCount(t *testing.T) {
 			p.say("turn.completed", nil)
 			w.eventually("stored", func() bool { return w.archive.count(s, "turn.completed") == 2 })
 			stop()
-			if got := w.totals()["aaso_tokens_total a claude-a-1 input"]; got != 1 {
+			if got := w.totals()["aaso_tokens_total a claude-a-1 input main"]; got != 1 {
 				t.Fatalf("counted %v while the database was down", got)
 			}
 
@@ -128,7 +128,7 @@ func TestOwnModelNamesAreCounted(t *testing.T) {
 	p.say("agent.usage", map[string]any{"model": "team/large", "usage": map[string]any{"input_tokens": 3}})
 	p.exit()
 	w.eventually("the end", func() bool { return w.totals()["aaso_runs_total p a idle"] == 1 })
-	if got := w.totals(); got["aaso_tokens_total a team/large input"] != 3 {
+	if got := w.totals(); got["aaso_tokens_total a team/large input main"] != 3 {
 		t.Errorf("totals %v", got)
 	}
 	w.clean()
@@ -178,9 +178,9 @@ func followedWithoutItsCounts(t *testing.T, hangs bool) {
 	})
 	fail.Store(false)
 	want := map[string]float64{
-		"aaso_tokens_total a claude-a-1 input": 10,
-		"aaso_turns_total p a completed":       1,
-		"aaso_runs_total p a idle":             1,
+		"aaso_tokens_total a claude-a-1 input main": 10,
+		"aaso_turns_total p a completed":            1,
+		"aaso_runs_total p a idle":                  1,
 	}
 	var got map[string]float64
 	w.eventually("counted", func() bool {
@@ -229,7 +229,7 @@ func TestManySamplesAreCountedInParts(t *testing.T) {
 	w.eventually("all of it archived", func() bool { return w.archive.count(s, "run.ended") == 1 })
 	fail.Store(false)
 	w.eventually("the end of the run", func() bool { return w.totals()["aaso_runs_total p a idle"] == 1 })
-	if got := w.totals()["aaso_tokens_total a claude-a-1 input"]; got != n {
+	if got := w.totals()["aaso_tokens_total a claude-a-1 input main"]; got != n {
 		t.Errorf("counted %v of %d", got, n)
 	}
 	// One event may carry a few samples past the limit.

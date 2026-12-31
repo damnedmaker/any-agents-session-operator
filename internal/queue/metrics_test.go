@@ -138,8 +138,26 @@ func TestInventedNamesDoNotAddSeries(t *testing.T) {
 	if models != 16 || tokens != 1000 || got["aaso_tool_calls_total ns/agent,other,ok"] != 1000 || len(got) != 16+1+1+2 {
 		t.Fatalf("%d models, %d tokens, %d series", models, tokens, len(got))
 	}
-	if got["aaso_tokens_total ns/other,claude-real,input"] != 1 || got["aaso_tool_calls_total ns/other,Read,ok"] != 1 {
+	if got["aaso_tokens_total ns/other,claude-real,input,main"] != 1 || got["aaso_tool_calls_total ns/other,Read,ok"] != 1 {
 		t.Fatalf("other agent %v", got)
+	}
+}
+
+func TestInventedSubagentTypesDoNotAddSeries(t *testing.T) {
+	q, _ := newQueue(t)
+	var all []events.Event
+	for n := range 40 {
+		id := fmt.Sprint(n)
+		all = append(all, events.Event{Type: events.SubagentStarted, AgentID: id, AgentType: "type-" + id},
+			events.Event{Type: events.AgentUsage, AgentID: id, Model: "claude-a-1", Usage: &transcript.TokenUsage{InputTokens: 1}})
+	}
+	all = append(all, events.Event{Type: events.AgentUsage, Model: "claude-a-1", Usage: &transcript.TokenUsage{InputTokens: 1}})
+	count(t, q, metrics.Run{UID: "u", Run: 1, Pool: "none", Agent: "ns/agent"}, metrics.RunState{}, all, 0, len(all))
+	got := totals(t, q)
+	// The main agent, the named types and Other.
+	if len(got) != 1+maxSubagentTypes+1 || got["aaso_tokens_total ns/agent,claude-a-1,input,main"] != 1 ||
+		got["aaso_tokens_total ns/agent,claude-a-1,input,other"] != 40-maxSubagentTypes {
+		t.Fatalf("totals %v", got)
 	}
 }
 

@@ -336,11 +336,12 @@ give_up
 # --- the phases
 
 # The wrapper image of the release is not built here and has about 260 MB: in the nodes before the
-# cases, whose waits for a pod are not made for a slow registry.
+# cases, whose waits for a pod are not made for a slow registry. ghcr.io/damnedmaker is that of
+# PUBLISHED in up.sh.
 upgrade_cases() {
   local node
   for node in $(kind get nodes --name "$CLUSTER_NAME" | grep -v control-plane); do
-    docker exec "$node" crictl pull "ghcr.io/damnedmaker/any-agents-session-wrapper:$(cat "$work/released")" || return
+    docker exec "$node" crictl pull "ghcr.io/damnedmaker/any-agents-session-wrapper:$(cat "$work/released")" >&2 || return
   done
   UPGRADE="bash $up operator" cases rolling rolling-upgrade
 }

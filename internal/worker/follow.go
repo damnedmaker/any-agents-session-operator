@@ -349,11 +349,12 @@ func (f *follower) collect(ctx context.Context, ref controller.SessionRef, ip st
 	defer watch.Wait()
 	defer stopWatching()
 	asked := make(chan struct{}, 1) // claude asked for the end
+	due := make(chan struct{})      // the wait of a close at the usage limit is over
 	if !ended {
-		watch.Go(func() { f.watchIdle(watching, ref, to, asked) })
+		watch.Go(func() { f.watchIdle(watching, ref, to, asked, due) })
 		watch.Go(func() { f.watchRunMax(watching, ref, to) })
 		watch.Go(func() { f.watchTokenMax(watching, ref, to) })
-		watch.Go(func() { f.watchPace(watching, ref, to) })
+		watch.Go(func() { f.watchPace(watching, ref, to, due) })
 	}
 	saving, stopSaving := context.WithCancel(ctx)
 	saved := make(chan struct{})

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -140,18 +141,56 @@ func (w window) figure(x float64) string {
 	return strconv.FormatFloat(math.Round(x*10)/10, 'f', -1, 64) + "%"
 }
 
+// closes is the line of close for the window, and whether a run is to hand over: at the limit,
+// or above that line unless used is under notBelow percent of the limit.
+func (w window) closes(now time.Time, c *v1alpha1.ClosePace) (float64, bool) {
+	line := min(w.line(now, c.Percent), w.limit)
+	return line, w.used >= w.limit || w.used > line && w.used*100 >= w.limit*float64(*c.NotBelow)
+}
+
+// fill writes the message of a pace for the window.
+func (w window) fill(message string, line float64, until time.Time, more ...string) string {
+	return strings.NewReplacer(append(more, "{window}", w.name, "{used}", w.figure(w.used), "{line}", w.figure(line),
+		"{until}", until.Format(time.RFC3339))...).Replace(message)
+}
+
 // watchPace tells the agent of a run while its login is above the soft line of its pool: once per
 // window in each period of every, past the queue like a warning of runMax. The id of the text
 // names the run, the window and the period, so an operator that takes over does not say it again.
-func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target) {
+//
+// Above the close line it asks the agent once to hand over. The condition CloseAsked holds since
+// when and with what words, so an operator that takes over goes on. Once wait has passed it closes
+// due, for watchIdle to end the run when idle; at latest it has the pod stopped.
+func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target, due chan struct{}) {
 	failed := func(what string, err error) {
 		slog.Warn(what, "namespace", ref.Namespace, "session", ref.Name, "run", ref.Run, "err", err)
+	}
+	// A Session whose end is agreed is not told: a busy pod would take that end back.
+	over := func() bool {
+		_, _, ended, err := (slots{queue: f.Queue}).Ended(ctx, ref)
+		return err != nil || ended
 	}
 	var (
 		wait  time.Duration
 		login *metrics.Login     // of the run, once read; empty for one that is not monitored
 		tries = map[string]int{} // by id of a text; -1 once the agent has it
 	)
+	// say types the text of id until the agent has it, and reports that it has.
+	say := func(id, text string) bool {
+		try := tries[id]
+		if try < 0 || over() {
+			return try < 0
+		}
+		confirmed, err := f.warn(ctx, to, messageTimeout, id, &try, text)
+		switch {
+		case err != nil:
+			failed("the usage notice was not typed", err)
+		case confirmed:
+			try = -1
+		}
+		tries[id] = try
+		return try < 0
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -170,11 +209,28 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		var pool v1alpha1.SessionPool
 		err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.PoolRef)}, &pool)
 		t := pool.Spec.MaxUsageThreshold
-		if err != nil || t == nil || !t.Enabled || t.Pace == nil || t.Pace.Soft == nil {
+		if err != nil || t == nil || !t.Enabled || t.Pace == nil || t.Pace.Soft == nil && t.Pace.Close == nil {
 			continue
 		}
-		soft := t.Pace.Soft
+		soft, end := t.Pace.Soft, t.Pace.Close
 		wait = 5 * time.Second
+		// Asked: it ends whatever the usage is now, and is not told of the soft line any more.
+		if c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked); c != nil {
+			if end == nil {
+				continue
+			}
+			since := time.Since(c.LastTransitionTime.Time)
+			if end.Latest != nil && since >= end.Latest.Duration {
+				err := f.stopAtLimit(ctx, ref, controller.StoppedByUsage, "closed at the usage limit of its pool")
+				if err != nil {
+					failed("stopping a run at the usage limit failed", err)
+				}
+			} else if say(fmt.Sprintf("%d:close", ref.Run), c.Message) && since >= end.Wait.Duration && due != nil {
+				close(due)
+				due = nil
+			}
+			continue
+		}
 		if login == nil {
 			if login, err = f.loginOf(ctx, ref); err != nil {
 				failed("reading the login of a run failed", err)
@@ -193,27 +249,47 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		}
 		now := time.Now().UTC()
 		windows, _ := limitedWindows(t, login.Kind, used, cost, now)
+		text := ""
 		for _, w := range windows {
-			line := w.line(now, soft.Percent)
-			id := fmt.Sprintf("%d:usage:%s:%d", ref.Run, w.name, now.UnixNano()/int64(soft.Every.Duration))
-			try := tries[id]
-			if w.used <= line || try < 0 {
-				continue
-			}
-			// A Session whose end is agreed is not told: a busy pod would take that end back.
-			if _, _, ended, err := (slots{queue: f.Queue}).Ended(ctx, ref); err != nil || ended {
+			if end == nil {
 				break
 			}
-			text := strings.NewReplacer("{window}", w.name, "{used}", w.figure(w.used), "{line}", w.figure(line),
-				"{until}", w.back(soft.Percent).Format(time.RFC3339)).Replace(soft.Message)
-			confirmed, err := f.warn(ctx, to, messageTimeout, id, &try, text)
-			switch {
-			case err != nil:
-				failed("the usage notice was not typed", err)
-			case confirmed:
-				try = -1
+			if line, ok := w.closes(now, end); ok {
+				until := w.back(end.Percent)
+				if w.used >= w.limit {
+					until = w.end
+				}
+				text = w.fill(end.Message, line, until, "{wait}", end.Wait.Duration.String())
+				break
 			}
-			tries[id] = try
+		}
+		if text != "" {
+			if over() {
+				continue
+			}
+			err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
+				// Once: the time of the first asking counts.
+				return s.Status.Phase == v1alpha1.PhaseRunning && !stopped(s) &&
+					meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked) == nil &&
+					meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+						Type: controller.ConditionCloseAsked, Status: metav1.ConditionTrue,
+						Reason: controller.StoppedByUsage, Message: text,
+					})
+			})
+			if err != nil {
+				failed("asking a run to end at the usage limit failed", err)
+			}
+			wait = idleSoon // read back, then typed
+			continue
+		}
+		if soft == nil {
+			continue
+		}
+		for _, w := range windows {
+			if line := w.line(now, soft.Percent); w.used > line {
+				id := fmt.Sprintf("%d:usage:%s:%d", ref.Run, w.name, now.UnixNano()/int64(soft.Every.Duration))
+				say(id, w.fill(soft.Message, line, w.back(soft.Percent)))
+			}
 		}
 	}
 }

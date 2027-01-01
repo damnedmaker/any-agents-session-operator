@@ -14,6 +14,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
 	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
 	"github.com/damnedmaker/any-agents-session-operator/internal/worker"
@@ -355,4 +356,69 @@ func TestAnEndingSessionIsNotToldOfTheSoftPace(t *testing.T) {
 	if got := w.notices(one); len(got) != 0 {
 		t.Errorf("%q", got)
 	}
+}
+
+// asked is the condition of a run that is to hand over.
+func (w *world) asked(session string) *metav1.Condition {
+	return meta.FindStatusCondition(w.session(session).Conditions, controller.ConditionCloseAsked)
+}
+
+// closedByUsage waits until the only run of a session has ended for good at the usage limit.
+func (w *world) closedByUsage(session string) {
+	w.t.Helper()
+	w.eventually("closed", func() bool { return w.over(session) })
+	if runs := w.runsOf(session); len(runs) != 1 || runs[0].Reason != queue.ReasonUsageLimit || w.asked(session) != nil {
+		w.t.Errorf("%+v, %+v", runs, w.asked(session))
+	}
+}
+
+func closing(c v1alpha1.ClosePace) func(*v1alpha1.SessionPool) {
+	return paced(v1alpha1.Pace{Hard: &v1alpha1.HardPace{}, Close: &c})
+}
+
+func TestARunIsAskedToCloseAndEndsOnceIdleAfterTheWait(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: 8 * time.Second}}))
+	stop := w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+
+	pod := w.pod(one)
+	pod.halfway(44)
+	want := []string{"Usage limit: the weekly usage of your login is 44%, above 35%. Stop now: finish or park " +
+		"your work and write a short handover. This session is closed in 8s."}
+	w.eventually("the asking", func() bool { return slices.Equal(w.notices(one), want) })
+	time.Sleep(2 * time.Second)
+	if w.row0(one).Ended {
+		t.Fatal("ended before the wait was over")
+	}
+	w.send(one, "m1", "long work")
+	// The next operator goes on: it neither asks again nor ends a busy run.
+	stop()
+	w.operate()
+	time.Sleep(12 * time.Second)
+	if got := w.notices(one); w.row0(one).Ended || len(got) != 1 || w.asked(one) == nil {
+		t.Fatalf("ended %v, %q", w.row0(one).Ended, got)
+	}
+	pod.mu.Lock()
+	pod.busy, pod.last = 0, time.Now()
+	pod.mu.Unlock()
+	w.closedByUsage(one)
+	w.clean()
+}
+
+func TestARunIsClosedAtLatestWhileBusy(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Latest: &metav1.Duration{Duration: 3 * time.Second}}))
+	w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+	w.send(one, "m1", "long work")
+	w.pod(one).halfway(44)
+	w.closedByUsage(one)
+	w.clean()
 }

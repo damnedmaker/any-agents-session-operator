@@ -24,6 +24,12 @@ SessionPool is an Agent, volumes and a limit of running sessions.
 | `spec.maxUsageThreshold.cost` | number |  |  | Cost is dollars per calendar month. |
 | `spec.maxUsageThreshold.enabled` | boolean |  |  | Enabled switches the check on. |
 | `spec.maxUsageThreshold.pace` | object |  |  | Pace holds the limit of each window against the part of the window that has passed. |
+| `spec.maxUsageThreshold.pace.close` | object |  |  | Close asks the running Sessions to hand over, then ends them. It also acts at the limit. |
+| `spec.maxUsageThreshold.pace.close.latest` | string |  |  | Latest is how long after the message a Session is ended even while busy; never without it. Kubernetes `meta/v1 Duration`. |
+| `spec.maxUsageThreshold.pace.close.message` | string |  | `"Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}."` | Message is typed to Claude. {window}, {used}, {line}, {until} and {wait} are filled in. It cannot start like a slash or a shell command. |
+| `spec.maxUsageThreshold.pace.close.notBelow` | integer (int32) |  | `50` | NotBelow is the percent of the limit under which nothing is closed, as the line starts at 0. |
+| `spec.maxUsageThreshold.pace.close.percent` | integer (int32) |  | `140` | Percent scales the line of Close. |
+| `spec.maxUsageThreshold.pace.close.wait` | string |  | `"15m"` | Wait is how long after the message a Session is not ended; after it, it ends once idle. Kubernetes `meta/v1 Duration`. |
 | `spec.maxUsageThreshold.pace.hard` | object |  |  | Hard starts no new Session, as at the limit. |
 | `spec.maxUsageThreshold.pace.hard.percent` | integer (int32) |  | `110` | Percent scales the line of Hard. |
 | `spec.maxUsageThreshold.pace.soft` | object |  |  | Soft tells the running Sessions. |

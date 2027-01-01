@@ -94,6 +94,47 @@ spec:
                     type: boolean
                   pace:
                     properties:
+                      close:
+                        properties:
+                          latest:
+                            maxLength: 32
+                            type: string
+                            x-kubernetes-validations:
+                            - message: must be above zero
+                              rule: duration(self) > duration('0s')
+                          message:
+                            default: 'Usage limit: the {window} usage of your login
+                              is {used}, above {line}. Stop now: finish or park your
+                              work and write a short handover. This session is closed
+                              in {wait}.'
+                            maxLength: 4096
+                            minLength: 1
+                            type: string
+                            x-kubernetes-validations:
+                            - message: at most 4096 bytes
+                              rule: size(bytes(self)) <= 4096
+                            - message: cannot start with / or !
+                              rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
+                          notBelow:
+                            default: 50
+                            format: int32
+                            maximum: 100
+                            minimum: 0
+                            type: integer
+                          percent:
+                            default: 140
+                            format: int32
+                            maximum: 200
+                            minimum: 1
+                            type: integer
+                          wait:
+                            default: 15m
+                            maxLength: 32
+                            type: string
+                            x-kubernetes-validations:
+                            - message: must be above zero
+                              rule: duration(self) > duration('0s')
+                        type: object
                       hard:
                         properties:
                           percent:
@@ -132,6 +173,10 @@ spec:
                             type: integer
                         type: object
                     type: object
+                    x-kubernetes-validations:
+                    - message: close needs hard, with hard.percent not above close.percent
+                      rule: '!has(self.close) || has(self.hard) && self.hard.percent
+                        <= self.close.percent'
                   weekly:
                     format: int32
                     maximum: 100

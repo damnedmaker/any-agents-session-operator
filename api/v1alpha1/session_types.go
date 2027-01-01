@@ -195,11 +195,14 @@ type UsageThreshold struct {
 
 // Pace acts while a window has used more than its line: the limit, times the part of the window
 // that has passed, times percent. The windows are 5h, weekly and, for cost, the calendar month (UTC).
+// +kubebuilder:validation:XValidation:rule="!has(self.close) || has(self.hard) && self.hard.percent <= self.close.percent",message="close needs hard, with hard.percent not above close.percent"
 type Pace struct {
 	// Soft tells the running Sessions.
 	Soft *SoftPace `json:"soft,omitempty"`
 	// Hard starts no new Session, as at the limit.
 	Hard *HardPace `json:"hard,omitempty"`
+	// Close asks the running Sessions to hand over, then ends them. It also acts at the limit.
+	Close *ClosePace `json:"close,omitempty"`
 }
 
 type SoftPace struct {
@@ -230,6 +233,38 @@ type HardPace struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=200
 	Percent int32 `json:"percent,omitempty"`
+}
+
+type ClosePace struct {
+	// Percent scales the line of Close.
+	// +kubebuilder:default=140
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=200
+	Percent int32 `json:"percent,omitempty"`
+	// Wait is how long after the message a Session is not ended; after it, it ends once idle.
+	// +kubebuilder:default="15m"
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
+	Wait *metav1.Duration `json:"wait,omitempty"`
+	// Latest is how long after the message a Session is ended even while busy; never without it.
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
+	Latest *metav1.Duration `json:"latest,omitempty"`
+	// NotBelow is the percent of the limit under which nothing is closed, as the line starts at 0.
+	// +kubebuilder:default=50
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	NotBelow *int32 `json:"notBelow,omitempty"`
+	// Message is typed to Claude. {window}, {used}, {line}, {until} and {wait} are filled in. It
+	// cannot start like a slash or a shell command.
+	// +kubebuilder:default="Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}."
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"
+	// +kubebuilder:validation:XValidation:rule="!self.matches(r'^[\\s\\p{Z}\\p{Cc}\\p{Cf}]*[/!]')",message="cannot start with / or !"
+	Message string `json:"message,omitempty"`
 }
 
 type SessionPoolStatus struct {

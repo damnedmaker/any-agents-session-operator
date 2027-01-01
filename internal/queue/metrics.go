@@ -16,7 +16,7 @@ import (
 // for; the rest count as metrics.Other.
 const maxModels, maxSubagentTypes = 16, 32
 
-var endReasons = []string{ReasonIdle, ReasonSelfClosed, ReasonRunMax, ReasonTokenMax, "stopped", "claude_died", "boot_failed", "never_started", "interrupted", "aborted", "lost"}
+var endReasons = []string{ReasonIdle, ReasonSelfClosed, ReasonRunMax, ReasonTokenMax, ReasonUsageLimit, "stopped", "claude_died", "boot_failed", "never_started", "interrupted", "aborted", "lost"}
 
 // RunState returns what was counted of a run, and up to which seq.
 func (q *Postgres) RunState(ctx context.Context, uid string, run int32) (metrics.RunState, int64, error) {

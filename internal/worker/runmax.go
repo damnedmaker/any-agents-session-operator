@@ -40,12 +40,15 @@ func stopped(s *v1alpha1.Session) bool {
 	return meta.IsStatusConditionTrue(s.Status.Conditions, controller.ConditionRunMax)
 }
 
+// continued ends the status message of a run that a limit of the Agent stopped.
+const continued = "; the next message continues it"
+
 // stopAtLimit marks the run for its reconciler to stop the pod. The first limit keeps the reason.
 func (f *follower) stopAtLimit(ctx context.Context, ref controller.SessionRef, reason, message string) error {
 	return f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
 		return s.Status.Phase == v1alpha1.PhaseRunning && !stopped(s) && meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
 			Type: controller.ConditionRunMax, Status: metav1.ConditionTrue, Reason: reason,
-			Message: message + "; the next message continues it",
+			Message: message,
 		})
 	})
 }
@@ -158,7 +161,7 @@ func (f *follower) watchTokenMax(ctx context.Context, ref controller.SessionRef,
 		case limit <= 0:
 		case used >= limit:
 			err := f.stopAtLimit(ctx, ref, controller.StoppedByTokens,
-				fmt.Sprintf("stopped after %d tokens, tokenMax of the Agent is %d", used, limit))
+				fmt.Sprintf("stopped after %d tokens, tokenMax of the Agent is %d", used, limit)+continued)
 			if err == nil {
 				return
 			}
@@ -252,7 +255,7 @@ func (f *follower) watchRunMax(ctx context.Context, ref controller.SessionRef, t
 		ran := controller.Ran(&s)
 		left := limit - ran
 		if left <= 0 {
-			err := f.stopAtLimit(ctx, ref, "Stopped", fmt.Sprintf("stopped after %s, runMax of the Agent", limit))
+			err := f.stopAtLimit(ctx, ref, "Stopped", fmt.Sprintf("stopped after %s, runMax of the Agent", limit)+continued)
 			if err == nil {
 				return
 			}

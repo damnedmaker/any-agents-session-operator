@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -579,6 +580,30 @@ func TestSessionListOmitsSubagents(t *testing.T) {
 			got := e.all("session_list", "sessions", map[string]any{"omitSubagents": omit})[0]["context"].(map[string]any)
 			if _, has := got["subagents"]; has != want || got["main"] == nil {
 				t.Errorf("omitSubagents %v of %s: %v", omit, subagents, got)
+			}
+		}
+	}
+}
+
+func TestHistoryListOmitsSubagents(t *testing.T) {
+	e := newEnv(t, interceptor.Funcs{})
+	for subagents, summary := range map[string]string{
+		`[]`: `{"count":0,"peakTokens":0}`,
+		`[{"id":"a","peakTokens":9},{"id":"b","peakTokens":4}]`: `{"count":2,"peakTokens":9}`,
+	} {
+		c := &metrics.Context{}
+		check(t, json.Unmarshal([]byte(`{"main":{"tokens":7},"subagents":`+subagents+`}`), c))
+		e.queue.runs[0].Context = c
+		for _, omit := range []bool{false, true} {
+			tool := e.all("history_list", "runs", map[string]any{"omitSubagents": omit})[0]["context"].(map[string]any)
+			plain := decoded(t, e.plain("GET", "/v1/history?omitSubagents="+strconv.FormatBool(omit), ""))
+			if got := plain["runs"].([]any)[0].(map[string]any)["context"]; !reflect.DeepEqual(got, tool) {
+				t.Errorf("omitSubagents %v of %s: the API %v, the tool %v", omit, subagents, got, tool)
+			}
+			got, summed := tool["subagentSummary"]
+			if _, has := tool["subagents"]; has == omit || summed != omit || tool["main"] == nil ||
+				omit && !reflect.DeepEqual(got, decoded(t, summary)) {
+				t.Errorf("omitSubagents %v of %s: %v", omit, subagents, tool)
 			}
 		}
 	}

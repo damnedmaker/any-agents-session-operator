@@ -235,7 +235,7 @@ networkPolicy:
 | `session_list` | `namespace`, `pool`, `agent`, `phase`, `labels`, `after`, `omitSubagents` | `GET /v1/sessions` |
 | `session_get` | `namespace`, `name` | `GET /v1/sessions/{ns}/{name}` |
 | `message_list` | `namespace`, `name`, `after` | `GET /v1/sessions/{ns}/{name}/messages` |
-| `history_list` | `namespace`, `agent`, `pool`, `labels`, `since`, `until`, `limit`, `after` | `GET /v1/history` |
+| `history_list` | `namespace`, `agent`, `pool`, `labels`, `since`, `until`, `limit`, `after`, `omitSubagents` | `GET /v1/history` |
 | `history_get` | `uid`, `run`, `view`, `types`, `after` | `GET /v1/history/{uid}/{run}` |
 | `event_get` | `uid`, `run`, `seq`, `offset` | `GET /v1/history/{uid}/{run}/{seq}` |
 | `queue_list` | `namespace`, `pool`, `after` | `GET /v1/pools/{ns}/{pool}/queue` |
@@ -264,7 +264,9 @@ which must match; an empty `pool` of `session_list` selects the Sessions without
 
 `omitSubagents: true` of `session_list` leaves the subagents out of each
 [context](api.md#context); that of the main agent stays. It has no equivalent in the API. Set it
-unless you need how full subagents are, as they can be most of the answer.
+unless you need how full subagents are, as they can be most of the answer. `omitSubagents: true`
+of `history_list` is that of [the API](api.md#the-list): each run says `subagentSummary` instead,
+which tells which run to read with `history_get`.
 
 `session_list` and `session_get` give the `uid` and the `key` of a living Session; an ended one is
 `not_found`. `history_get` with a `uid` and a `run` (runs count from 1) reads that run, which is

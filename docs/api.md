@@ -408,12 +408,17 @@ long a run stays, when it is erased and who should reach the port are in
 
 ### The list
 
-`GET /v1/history?namespace=&agent=&pool=&label=k=v&since=&until=&limit=&after=`
+`GET /v1/history?namespace=&agent=&pool=&label=k=v&since=&until=&limit=&after=&omitSubagents=`
 
 Every filter is optional. `label` can be repeated and all must match. `since` and `until`
 (RFC 3339) select by the end of the run: `since` included, `until` not. `limit` is 1 to 200,
 default 50. The answer is `{"runs": [...], "next": "..."}`; pass `next` as `after` for the
 following page. Without `next` there is none.
+
+`omitSubagents=true` replaces the `subagents` of each [context](#context) with
+`"subagentSummary": {"count": 2, "peakTokens": 90000}`: how many entries `subagents` has and the
+highest `peakTokens` of one, both 0 without any. The entry `other` counts as one, however many
+subagents share it. A run without `context` has neither.
 
 An entry of `runs`:
 

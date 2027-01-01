@@ -265,8 +265,8 @@ which must match; an empty `pool` of `session_list` selects the Sessions without
 `omitSubagents: true` of `session_list` leaves the subagents out of each
 [context](api.md#context); that of the main agent stays. It has no equivalent in the API. Set it
 unless you need how full subagents are, as they can be most of the answer. `omitSubagents: true`
-of `history_list` is that of [the API](api.md#the-list): each run says `subagentSummary` instead,
-which tells which run to read with `history_get`.
+of `history_list` is that of [the API](api.md#the-list): each context has `subagentSummary` in
+place of `subagents`, which tells which run to read with `history_get`.
 
 `session_list` and `session_get` give the `uid` and the `key` of a living Session; an ended one is
 `not_found`. `history_get` with a `uid` and a `run` (runs count from 1) reads that run, which is

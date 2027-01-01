@@ -50,24 +50,23 @@ func TestTheWindowsOfALimit(t *testing.T) {
 	}
 }
 
-func TestWhenACloseApplies(t *testing.T) {
+func TestWhenAPaceActs(t *testing.T) {
 	start := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
-	end := &v1alpha1.ClosePace{Percent: 140, NotBelow: ptr.To[int32](50)}
 	for name, c := range map[string]struct {
-		used   float64
-		at     time.Duration
-		line   float64
-		closes bool
+		used float64
+		at   time.Duration
+		line float64
+		acts bool
 	}{
-		"under notBelow":  {39, 0, 0, false},
-		"at notBelow":     {40, 0, 0, true},
-		"under the line":  {56, 84 * time.Hour, 56, false},
-		"above the line":  {57, 84 * time.Hour, 56, true},
-		"at the limit":    {80, 160 * time.Hour, 80, true},
-		"under the limit": {79, 160 * time.Hour, 80, false},
+		"under notBelow":  {44, 0, 0, false},
+		"at notBelow":     {45, 0, 0, true},
+		"under the line":  {49.5, 84 * time.Hour, 49.5, false},
+		"above the line":  {50, 84 * time.Hour, 49.5, true},
+		"at the limit":    {90, 160 * time.Hour, 90, true},
+		"under the limit": {89, 160 * time.Hour, 90, false},
 	} {
-		w := window{metrics.WindowWeekly, c.used, 80, start, start.Add(7 * 24 * time.Hour)}
-		if line, ok := w.closes(start.Add(c.at), end); line != c.line || ok != c.closes {
+		w := window{metrics.WindowWeekly, c.used, 90, start, start.Add(7 * 24 * time.Hour)}
+		if line, ok := w.over(start.Add(c.at), 110, ptr.To[int32](50)); line != c.line || ok != c.acts {
 			t.Errorf("%s: %v %v", name, line, ok)
 		}
 	}

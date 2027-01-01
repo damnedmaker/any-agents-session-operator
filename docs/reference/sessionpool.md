@@ -24,14 +24,13 @@ SessionPool is an Agent, volumes and a limit of running sessions.
 | `spec.maxUsageThreshold.cost` | number |  |  | Cost is dollars per calendar month. |
 | `spec.maxUsageThreshold.enabled` | boolean |  |  | Enabled switches the check on. |
 | `spec.maxUsageThreshold.pace` | object |  |  | Pace holds the limit of each window against the part of the window that has passed. |
-| `spec.maxUsageThreshold.pace.close` | object |  |  | Close asks the running Sessions to hand over, then ends them. It also acts at the limit. |
-| `spec.maxUsageThreshold.pace.close.latest` | string |  |  | Latest is how long after a Session was asked it is ended even while busy; never without it. Kubernetes `meta/v1 Duration`. |
-| `spec.maxUsageThreshold.pace.close.message` | string |  | `"Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}."` | Message is typed to Claude. {window}, {used}, {line}, {until} and {wait} are filled in. It cannot start like a slash or a shell command. |
-| `spec.maxUsageThreshold.pace.close.notBelow` | integer (int32) |  | `50` | NotBelow is the percent of the limit under which nothing is closed, as the line starts at 0. |
-| `spec.maxUsageThreshold.pace.close.percent` | integer (int32) |  | `140` | Percent scales the line of Close. |
-| `spec.maxUsageThreshold.pace.close.wait` | string |  | `"15m"` | Wait is how long after a Session was asked it is not ended; after it, it ends once idle. Kubernetes `meta/v1 Duration`. |
-| `spec.maxUsageThreshold.pace.hard` | object |  |  | Hard starts no new Session, as at the limit. |
+| `spec.maxUsageThreshold.pace.hard` | object |  |  | Hard starts no new Session. With SelfClose it also ends a Session that was asked and is idle. |
+| `spec.maxUsageThreshold.pace.hard.notBelow` | integer (int32) |  | `50` | NotBelow is the percent of the limit under which Hard does nothing, as the line starts at 0. |
 | `spec.maxUsageThreshold.pace.hard.percent` | integer (int32) |  | `110` | Percent scales the line of Hard. |
+| `spec.maxUsageThreshold.pace.selfClose` | object |  |  | SelfClose asks the running Sessions to hand over and close themselves. It also acts at the limit. |
+| `spec.maxUsageThreshold.pace.selfClose.message` | string |  | `"Usage limit: the {window} usage of your login is {used}, above the {line} allowed by now. Close this session yourself as soon as it is safe: finish or park the step in hand, push what must survive, then call self_close with your handoff as its explanation, at most 4000 characters. A new session with an empty context starts from that handoff alone once usage is back under. Put in it: the task and who asked for it, what is done, what is left, and the branches, links and files it needs. If nothing is left, give an empty explanation: then no session follows. Start no new work. Above {hard} this session is ended when it is idle, without a handoff."` | Message is typed to Claude once. {window}, {used}, {line}, {until} and {hard}, the line of Hard, are filled in. It cannot start like a slash or a shell command. |
+| `spec.maxUsageThreshold.pace.selfClose.notBelow` | integer (int32) |  | `50` | NotBelow is the percent of the limit under which nothing is asked, as the line starts at 0. |
+| `spec.maxUsageThreshold.pace.selfClose.percent` | integer (int32) |  | `100` | Percent scales the line of SelfClose. |
 | `spec.maxUsageThreshold.pace.soft` | object |  |  | Soft tells the running Sessions. |
 | `spec.maxUsageThreshold.pace.soft.back` | object |  | `{}` | Back is the all-clear of a Session that was told of Soft. |
 | `spec.maxUsageThreshold.pace.soft.back.message` | string |  | `"Usage notice: the {window} usage of your login is {used}, back under the {line} allowed by now. The earlier usage notice no longer holds: work at your normal pace again."` | Message is typed to Claude. {window}, {used} and {line} are filled in. It cannot start like a slash or a shell command. |

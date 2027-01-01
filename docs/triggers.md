@@ -98,7 +98,7 @@ for every sender.
 | stopped by [`runMax`](agents.md#run-time-limit) or [`tokenMax`](agents.md#token-limit), for up to `idleTimeout` | alive |
 | idle for `idleTimeout`, stopped, deleted, removed from the queue | ended |
 | closed by its agent with `self_close` | ended |
-| closed at [the pace](usage.md#close) of its pool | ended |
+| asked to close by [the pace](usage.md#close-themselves) of its pool, idle and above `hard` | ended |
 | failed for good: too many crashes, 8 failed starts, broken pod protocol | ended |
 
 **Idle end.** `idleTimeout` of the `Agent` is 1h by default, and `0` never ends a Session. A

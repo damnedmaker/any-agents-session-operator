@@ -94,19 +94,36 @@ spec:
                     type: boolean
                   pace:
                     properties:
-                      close:
+                      hard:
                         properties:
-                          latest:
-                            maxLength: 32
-                            type: string
-                            x-kubernetes-validations:
-                            - message: must be above zero
-                              rule: duration(self) > duration('0s')
+                          notBelow:
+                            default: 50
+                            format: int32
+                            maximum: 100
+                            minimum: 0
+                            type: integer
+                          percent:
+                            default: 110
+                            format: int32
+                            maximum: 200
+                            minimum: 1
+                            type: integer
+                        type: object
+                      selfClose:
+                        properties:
                           message:
                             default: 'Usage limit: the {window} usage of your login
-                              is {used}, above {line}. Stop now: finish or park your
-                              work and write a short handover. This session is closed
-                              in {wait}.'
+                              is {used}, above the {line} allowed by now. Close this
+                              session yourself as soon as it is safe: finish or park
+                              the step in hand, push what must survive, then call
+                              self_close with your handoff as its explanation, at
+                              most 4000 characters. A new session with an empty context
+                              starts from that handoff alone once usage is back under.
+                              Put in it: the task and who asked for it, what is done,
+                              what is left, and the branches, links and files it needs.
+                              If nothing is left, give an empty explanation: then
+                              no session follows. Start no new work. Above {hard}
+                              this session is ended when it is idle, without a handoff.'
                             maxLength: 4096
                             minLength: 1
                             type: string
@@ -122,26 +139,7 @@ spec:
                             minimum: 0
                             type: integer
                           percent:
-                            default: 140
-                            format: int32
-                            maximum: 200
-                            minimum: 1
-                            type: integer
-                          wait:
-                            default: 15m
-                            maxLength: 32
-                            type: string
-                            x-kubernetes-validations:
-                            - message: must be above zero
-                              rule: duration(self) > duration('0s')
-                        type: object
-                        x-kubernetes-validations:
-                        - message: latest must not be below wait
-                          rule: '!has(self.latest) || duration(self.latest) >= duration(self.wait)'
-                      hard:
-                        properties:
-                          percent:
-                            default: 110
+                            default: 100
                             format: int32
                             maximum: 200
                             minimum: 1
@@ -209,9 +207,11 @@ spec:
                             <= self.percent'
                     type: object
                     x-kubernetes-validations:
-                    - message: close needs hard, with hard.percent not above close.percent
-                      rule: '!has(self.close) || has(self.hard) && self.hard.percent
-                        <= self.close.percent'
+                    - message: selfClose needs soft and hard, with soft.percent <=
+                        selfClose.percent <= hard.percent
+                      rule: '!has(self.selfClose) || has(self.soft) && has(self.hard)
+                        && self.soft.percent <= self.selfClose.percent && self.selfClose.percent
+                        <= self.hard.percent'
                   weekly:
                     format: int32
                     maximum: 100

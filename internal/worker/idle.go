@@ -23,8 +23,8 @@ const (
 )
 
 // watchIdle ends the run of a pod whose claude was idle for the idleTimeout of its Agent, or
-// asked for the end and finished its reply, or is idle while due says that the wait of close of
-// its pool is over: it marks the Session ended, unless a message waits, and then asks
+// asked for the end and finished its reply, or is idle while due says that it was asked to close
+// and is above hard of its pool: it marks the Session ended, unless a message waits, and then asks
 // the pod to close. A pod that refuses takes the mark back. asked ends a wait.
 func (f *follower) watchIdle(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target, asked <-chan struct{}, due *atomic.Bool) {
 	s := queueRef(ref)

@@ -1,7 +1,7 @@
 # A pool that starts no new Session once its subscription has used 90% of the week or 80% of five
-# hours. It starts none while the week is used ahead of its pace, and tells the running ones before
-# that, and again when that is over. See docs/usage.md. The Claude token is in the Secret
-# claude-login of the namespace.
+# hours. It tells the running ones while the week is used ahead of its pace, asks them to close
+# themselves further ahead, starts none above that, and says when it is over. See docs/usage.md.
+# The Claude token is in the Secret claude-login of the namespace.
 apiVersion: any-agents.io/v1alpha1
 kind: AgentAuth
 metadata:
@@ -17,6 +17,7 @@ metadata:
   name: monitored
 spec:
   authRef: monitored
+  selfCommand: {enabled: true} # self_close, which the asking of selfClose names
   harness:
     image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.29.0
 ---
@@ -38,4 +39,5 @@ spec:
         back:               # the all-clear
           percent: 90
           message: "Full speed again: {window} is at {used}, within {line}. Pick up what you parked."
-      hard: {percent: 120}
+      selfClose: {percent: 110}   # asks them to hand over and call self_close
+      hard: {percent: 120}        # no new Session; ends an asked one once idle

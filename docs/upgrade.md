@@ -37,6 +37,15 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.29.0
+
+**Breaking:** `pace.close`, with `wait`, `latest` and `resume`, is gone. The new CRD has no such
+field, so a stored pool loses it: until you set [`pace.selfClose`](usage.md#close-themselves), which
+needs `soft` and `hard`, no Session of it is asked or ended. No Session is resumed any more.
+
+`pace.hard` now has `notBelow: 50`, so it holds new Sessions from half of the limit only. With
+`selfClose` it also ends asked, idle Sessions. Coming from 0.28.0, read the next section too.
+
 ## From 0.28.0
 
 A `SessionPool` with `pace.soft` now has `notBelow: 10`, so nothing is told under 10% of the limit,

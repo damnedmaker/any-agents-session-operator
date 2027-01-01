@@ -2,7 +2,9 @@ package controller_test
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -26,11 +28,20 @@ func TestTheLimitOfAPool(t *testing.T) {
 		return &v1alpha1.SessionPool{ObjectMeta: w.meta(name),
 			Spec: v1alpha1.SessionPoolSpec{AgentRef: "f", MaxSessions: 1, MaxUsageThreshold: &limit}}
 	}
+	notice := func(text string, every time.Duration) *v1alpha1.SessionPool {
+		soft := &v1alpha1.SoftPace{Message: text, Every: &metav1.Duration{Duration: every}}
+		return pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80), Pace: &v1alpha1.Pace{Soft: soft}})
+	}
 	for name, o := range map[string]client.Object{
 		"monitorUsage with an endpoint": &v1alpha1.AgentAuth{ObjectMeta: w.meta("e"), Spec: v1alpha1.AgentAuthSpec{
 			MonitorUsage: true, Endpoint: &v1alpha1.AuthEndpoint{URL: "https://llm.example.com"}}},
 		"5h above 100": pool("q", v1alpha1.UsageThreshold{FiveHour: ptr.To[int32](101)}),
 		"cost of 0":    pool("q", v1alpha1.UsageThreshold{Cost: ptr.To(0.0)}),
+		"pace above 200": pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80),
+			Pace: &v1alpha1.Pace{Hard: &v1alpha1.HardPace{Percent: 201}}}),
+		"a notice that is a command": notice(" /compact", time.Hour),
+		"a notice of too many bytes": notice(strings.Repeat("\u00e9", 2049), time.Hour),
+		"a notice every 0":           notice("slow down", 0),
 	} {
 		if err := k8s.Create(context.Background(), o, client.DryRunAll); !apierrors.IsInvalid(err) {
 			t.Errorf("%s: %v", name, err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -256,4 +257,102 @@ func TestEveryPodIsToldTheCostOfItsLogin(t *testing.T) {
 		w.pod(s).say("turn.completed", nil)
 	}
 	w.allTold("the sum", both, wrapperclient.Usage{MonthlyCostUSD: 1})
+}
+
+// halfway reports a percentage of a week that is half over and returns when it resets.
+func (p *pod) halfway(percent float64) time.Time {
+	reset := time.Now().Add(84 * time.Hour).Truncate(time.Second)
+	p.say("usage.reported", map[string]any{"windows": map[string]any{
+		"weekly": map[string]any{"percent": percent, "resets_at": reset.Unix()}}})
+	p.say("turn.completed", nil)
+	return reset
+}
+
+// paced gives a pool a weekly limit of 50 percent with a pace.
+func paced(pace v1alpha1.Pace) func(*v1alpha1.SessionPool) {
+	return limited(v1alpha1.UsageThreshold{Weekly: ptr.To[int32](50), Pace: &pace})
+}
+
+// notices are the usage notices a session got.
+func (w *world) notices(session string) []string {
+	return slices.DeleteFunc(w.done(session), func(text string) bool { return !strings.Contains(text, "usage") })
+}
+
+func TestAPoolHoldsAboveItsPace(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	p := w.pool("p", 3, paced(v1alpha1.Pace{Hard: &v1alpha1.HardPace{}}))
+	w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+
+	// The line is 27.5 now, half of 50 and a tenth more; 44 is reached at 80 percent of the week.
+	reset := w.pod(one).halfway(44)
+	w.within("p", metav1.ConditionFalse, "weekly 44%, above its pace, back under "+
+		reset.Add(-33*time.Hour-36*time.Minute).UTC().Format(time.RFC3339))
+	two := w.enqueue(p, "two")
+	w.held(two)
+	w.send(one, "m1", "again")
+	w.answered(one, "again")
+
+	w.eventually("raised", func() bool {
+		var pool v1alpha1.SessionPool
+		must(t, w.get("p", &pool))
+		pool.Spec.MaxUsageThreshold.Pace.Hard.Percent = 200
+		return k8s.Update(context.Background(), &pool) == nil
+	})
+	w.answered(name(two), "two")
+	w.within("p", metav1.ConditionTrue, "")
+	if got := w.notices(one); len(got) != 0 {
+		t.Errorf("told without soft: %q", got)
+	}
+	w.clean()
+}
+
+func TestARunIsToldOfTheSoftPaceOnce(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	plain := w.pool("p", 1, paced(v1alpha1.Pace{Soft: &v1alpha1.SoftPace{}}))
+	own := w.pool("q", 1, paced(v1alpha1.Pace{Soft: &v1alpha1.SoftPace{Percent: 50, Message: "usage {window} {used} of {line}"}}))
+	stop := w.operate()
+	one, two := name(w.enqueue(plain, "one")), name(w.enqueue(own, "two"))
+	w.answered(one, "one")
+	w.answered(two, "two")
+
+	reset := w.pod(one).halfway(44)
+	want := []string{"Usage notice: the weekly usage of your login is 44%, above the 25% allowed by now. It is back under at " +
+		reset.Add(-20*time.Hour-9*time.Minute-36*time.Second).UTC().Format(time.RFC3339) + ". Lower your use as your rules say."}
+	w.eventually("the notice", func() bool { return slices.Equal(w.notices(one), want) })
+	w.eventually("the own text", func() bool { return slices.Equal(w.notices(two), []string{"usage weekly 44% of 12.5%"}) })
+	// Neither this operator nor the next says it again.
+	stop()
+	w.operate()
+	time.Sleep(7 * time.Second)
+	if a, b := w.notices(one), w.notices(two); len(a) != 1 || len(b) != 1 {
+		t.Errorf("%q, %q", a, b)
+	}
+	w.clean()
+}
+
+func TestAnEndingSessionIsNotToldOfTheSoftPace(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	p := w.pool("p", 1, paced(v1alpha1.Pace{Soft: &v1alpha1.SoftPace{}}))
+	w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.first(one)
+	pod := w.pod(one)
+	pod.mu.Lock()
+	pod.noClose = true
+	pod.mu.Unlock()
+	w.idle(time.Second)
+	w.eventually("the mark", func() bool { return w.row0(one).Ended })
+	pod.halfway(44)
+	time.Sleep(7 * time.Second)
+	if got := w.notices(one); len(got) != 0 {
+		t.Errorf("%q", got)
+	}
 }

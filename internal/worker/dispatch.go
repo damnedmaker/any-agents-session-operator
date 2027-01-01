@@ -47,8 +47,8 @@ const (
 const (
 	promptID = "aaso:prompt"
 	noteID   = "aaso:continued:"
-	// runMaxID starts the ids of the warnings before runMax. They go to the pod past the queue:
-	// one that was not read must not continue the Session.
+	// runMaxID starts the ids of the warnings before runMax and tokenMax and of the usage notices.
+	// They go to the pod past the queue: one that was not read must not continue the Session.
 	runMaxID = "aaso:runmax:"
 	// note tells claude of a continued run what it cannot know.
 	note = "The previous run was interrupted: %s. The outcome of a command that was running then is unknown, " +

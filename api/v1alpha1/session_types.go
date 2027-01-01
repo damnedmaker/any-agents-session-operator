@@ -189,6 +189,47 @@ type UsageThreshold struct {
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:validation:ExclusiveMinimum=true
 	Cost *float64 `json:"cost,omitempty"`
+	// Pace holds the limit of each window against the part of the window that has passed.
+	Pace *Pace `json:"pace,omitempty"`
+}
+
+// Pace acts while a window has used more than its line: the limit, times the part of the window
+// that has passed, times percent. The windows are 5h, weekly and, for cost, the calendar month (UTC).
+type Pace struct {
+	// Soft tells the running Sessions.
+	Soft *SoftPace `json:"soft,omitempty"`
+	// Hard starts no new Session, as at the limit.
+	Hard *HardPace `json:"hard,omitempty"`
+}
+
+type SoftPace struct {
+	// Percent scales the line of Soft.
+	// +kubebuilder:default=100
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=200
+	Percent int32 `json:"percent,omitempty"`
+	// Every is the period in which a run is told of a window once.
+	// +kubebuilder:default="24h"
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
+	Every *metav1.Duration `json:"every,omitempty"`
+	// Message is typed to Claude. {window}, {used}, {line} and {until} are filled in. It cannot
+	// start like a slash or a shell command.
+	// +kubebuilder:default="Usage notice: the {window} usage of your login is {used}, above the {line} allowed by now. It is back under at {until}. Lower your use as your rules say."
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"
+	// +kubebuilder:validation:XValidation:rule="!self.matches(r'^[\\s\\p{Z}\\p{Cc}\\p{Cf}]*[/!]')",message="cannot start with / or !"
+	Message string `json:"message,omitempty"`
+}
+
+type HardPace struct {
+	// Percent scales the line of Hard.
+	// +kubebuilder:default=110
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=200
+	Percent int32 `json:"percent,omitempty"`
 }
 
 type SessionPoolStatus struct {

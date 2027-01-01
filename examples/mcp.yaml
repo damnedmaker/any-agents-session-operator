@@ -22,7 +22,7 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.29.0
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.30.0
   mcpServerRefs:
     - name: my-tools
 ---

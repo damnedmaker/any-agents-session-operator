@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -348,12 +349,13 @@ func (f *follower) collect(ctx context.Context, ref controller.SessionRef, ip st
 	watching, stopWatching := context.WithCancel(ctx)
 	defer watch.Wait()
 	defer stopWatching()
-	asked := make(chan struct{}, 1) // claude asked for the end
+	asked := make(chan struct{}, 1) // wakes watchIdle: claude asked for the end, or due was set
+	var due atomic.Bool             // the wait of a close at the usage limit is over
 	if !ended {
-		watch.Go(func() { f.watchIdle(watching, ref, to, asked) })
+		watch.Go(func() { f.watchIdle(watching, ref, to, asked, &due) })
 		watch.Go(func() { f.watchRunMax(watching, ref, to) })
 		watch.Go(func() { f.watchTokenMax(watching, ref, to) })
-		watch.Go(func() { f.watchPace(watching, ref, to) })
+		watch.Go(func() { f.watchPace(watching, ref, to, &due, asked) })
 	}
 	saving, stopSaving := context.WithCancel(ctx)
 	saved := make(chan struct{})

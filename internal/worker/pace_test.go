@@ -49,3 +49,26 @@ func TestTheWindowsOfALimit(t *testing.T) {
 		t.Errorf("%v, %v, line %v", known, unknown, month.line(now, 100))
 	}
 }
+
+func TestWhenACloseApplies(t *testing.T) {
+	start := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
+	end := &v1alpha1.ClosePace{Percent: 140, NotBelow: ptr.To[int32](50)}
+	for name, c := range map[string]struct {
+		used   float64
+		at     time.Duration
+		line   float64
+		closes bool
+	}{
+		"under notBelow":  {39, 0, 0, false},
+		"at notBelow":     {40, 0, 0, true},
+		"under the line":  {56, 84 * time.Hour, 56, false},
+		"above the line":  {57, 84 * time.Hour, 56, true},
+		"at the limit":    {80, 160 * time.Hour, 80, true},
+		"under the limit": {79, 160 * time.Hour, 80, false},
+	} {
+		w := window{metrics.WindowWeekly, c.used, 80, start, start.Add(7 * 24 * time.Hour)}
+		if line, ok := w.closes(start.Add(c.at), end); line != c.line || ok != c.closes {
+			t.Errorf("%s: %v %v", name, line, ok)
+		}
+	}
+}

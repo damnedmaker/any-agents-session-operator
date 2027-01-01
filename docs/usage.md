@@ -1,7 +1,8 @@
 # Usage of a login and limits of a pool
 
 Builds on: [warm sessions](warm.md).
-New here: a pool that stops starting Sessions at a usage limit, or ahead of it by a pace.
+New here: a pool that stops starting Sessions at a usage limit, or ahead of it by a pace, and
+can end the running ones.
 
 ## The step
 
@@ -26,7 +27,8 @@ Next: [step 9, gVisor](gvisor.md) and the [hardening checklist](hardening.md).
 
 ## Overview
 
-The operator can show what a login has used. A pool can stop starting new Sessions at a limit.
+The operator can show what a login has used. A pool can stop starting new Sessions at a limit and,
+with a pace, end the running ones.
 
 - [Switch it on](#switch-it-on)
 - [While a limit is reached](#while-a-limit-is-reached)
@@ -72,7 +74,7 @@ A limit is reached when the figure is equal to it or above it. One reached limit
 |---|---|
 | A message, a `Webhook` or `session_start` that needs a new Session | Accepted as before. It waits without a time limit |
 | A `Session` made with `kubectl` in this pool | Waits as `Queued` |
-| A message to a living Session, running Sessions | Go on |
+| A message to a living Session, running Sessions | Go on, unless `close` of the pace is set |
 | A crashed Session | Is continued |
 | [Warm Sessions](warm.md) of the pool | Stay. None is handed out and none is made |
 | A `Schedule` | As with a full pool: with `queueMissed` it waits. Else runs are `no_slot` once what waits fills `maxSessions` |
@@ -94,24 +96,32 @@ spec:
   maxUsageThreshold:
     enabled: true
     weekly: 90
-    pace:                 # soft and hard are each optional; none sets the other
+    pace:                 # each of soft, hard and close is optional; close needs hard
       soft:
         percent: 100      # 1 to 200, default 100
         every: 24h        # default 24h
         message: "..."    # at most 4096 bytes, no slash or shell command
       hard:
         percent: 110      # 1 to 200, default 110
+      close:
+        percent: 140      # 1 to 200, default 140, not below hard.percent
+        wait: 15m         # default 15m
+        latest: 1h        # default none, not below wait
+        notBelow: 50      # 0 to 100, default 50
+        message: "..."    # as for soft
 ```
 
-`soft: {}` or `hard: {}` takes all defaults. The windows are `5h` and `weekly`, which end at their
-reset and last 5 hours and 7 days, and for `cost` the calendar month (UTC). Both settings are for
-all of them. A window without a figure holds and tells nothing. The line starts at 0, so just after
+`soft: {}`, `hard: {}` or `close: {}` takes all defaults. The windows are `5h` and `weekly`, which end at their
+reset and last 5 hours and 7 days, and for `cost` the calendar month (UTC). The settings are for
+all of them. A window without a figure holds, tells and closes
+nothing. The line starts at 0, so just after
 a reset any use is above it.
 
 | Setting | While used is above its line |
 |---|---|
 | `hard` | As [at a limit](#while-a-limit-is-reached): no new Session. Running ones and messages to them go on |
 | `soft` | New Sessions start as before. Each running Session of the pool is sent `message` |
+| `close` | Also at the limit. Each running Session of the pool is [asked to hand over, then ended](#close) |
 
 The notice of `soft` is typed into the running pod past the queue, so it neither continues nor
 revives a Session. A run gets it once per window in each period of `every`. The periods are fixed,
@@ -122,6 +132,35 @@ The default:
 ```
 Usage notice: the {window} usage of your login is {used}, above the {line} allowed by now. It is back under at {until}. Lower your use as your rules say.
 ```
+
+A notice restarts the idle time of its Session, so set `every` well above the `idleTimeout` of the
+Agent.
+
+### Close
+
+`close` acts on a running Session while used is above its line and at least `notBelow` percent of
+the limit, and while the limit is reached. The Session is sent `message` once per run, past the
+queue like the notice of `soft`, which it gets no more. `{wait}` is filled in too, and `{line}` is
+never above the limit. The default:
+
+```
+Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}.
+```
+
+From then on the Session is ended, even if the line has moved above used again, for as long as the
+pool has `close`. Removing it (or `pace`, or `enabled`) takes the asking back, and setting it again
+asks anew. `wait` and `latest` count from when the Session was asked, not from when Claude took the
+message.
+
+| When | How |
+|---|---|
+| `wait` has passed, and no turn, background task or waiting message is left | As [at the idle end](triggers.md#alive-or-ended), which also still applies during `wait` |
+| `latest` has passed, also while busy | The pod is stopped as with `spec.stop`: `stopMessage` and stop hooks of the Agent run. Waiting messages are dropped, as with `spec.stop` |
+
+The run ends with the reason `usage_limit` and the Session is over: nothing continues it, and the
+next event makes a new one, which `hard` holds back. The condition `CloseAsked` of the Session says
+since when it was asked and with what words. A run that ends otherwise drops it, and the next run is
+asked anew.
 
 ## The condition of the pool
 
@@ -202,7 +241,7 @@ Tokens:
 
 Limits:
 
-- Only new Sessions wait, so running ones can pass the limit.
+- Without `close` only new Sessions wait, so running ones can pass the limit.
 - After a reset up to `maxSessions` start at once.
 
 Whose figure it is:

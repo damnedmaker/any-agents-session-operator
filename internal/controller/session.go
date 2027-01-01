@@ -56,11 +56,16 @@ const (
 	// reasonRunCut and reasonIdleCut say whether claude was at work when the run was cut.
 	reasonRunCut  = "RunCut"
 	reasonIdleCut = "IdleCut"
-	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent. It stays until a message
-	// continues the Session or the Session ends.
+	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent, or at close.latest of
+	// its pool. It stays until a message continues the Session or the Session ends.
 	ConditionRunMax = "RunMaxReached"
 	// StoppedByTokens is the reason of that condition when tokenMax ended the run.
 	StoppedByTokens = "TokenMax"
+	// StoppedByUsage is the reason when close.latest ended the run: that Session is over.
+	StoppedByUsage = "UsageLimit"
+	// ConditionCloseAsked says since when the run is asked to end at the usage limit of its pool;
+	// the message is what it was told.
+	ConditionCloseAsked = "CloseAsked"
 
 	// ConditionTranscript is False while the last history of a run is not in the archive.
 	ConditionTranscript = "TranscriptSaved"
@@ -336,8 +341,14 @@ func (r *SessionReconciler) abort(ctx context.Context, s *v1alpha1.Session) (ctr
 	return ctrl.Result{}, r.finish(ctx, s, v1alpha1.PhaseFailed, message)
 }
 
-// pause ends the run that reached runMax or tokenMax.
+// pause ends the run that reached runMax, tokenMax or close.latest of its pool.
 func (r *SessionReconciler) pause(ctx context.Context, s *v1alpha1.Session) (ctrl.Result, error) {
+	// At once, as in stop: this one is not continued.
+	if meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax).Reason == StoppedByUsage {
+		if err := r.Dispatcher.End(ctx, ref(s, s.Status.Run), queue.ReasonUsageLimit); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	wait, err := r.teardown(ctx, s)
 	if wait > 0 || err != nil {
 		return ctrl.Result{RequeueAfter: wait}, err
@@ -501,7 +512,7 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 	}
 	// Only the mark says that a run ended as agreed: without it the run was cut, whatever its code.
 	mark := ""
-	if ended && (endedBy == queue.ReasonIdle || endedBy == queue.ReasonSelfClosed) {
+	if ended && (endedBy == queue.ReasonIdle || endedBy == queue.ReasonSelfClosed || endedBy == queue.ReasonUsageLimit) {
 		mark = endedBy
 	}
 	marked := mark != ""
@@ -517,6 +528,8 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 	} else {
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
 	}
+	// The next run is asked anew.
+	meta.RemoveStatusCondition(&s.Status.Conditions, ConditionCloseAsked)
 	// A crash does not start the count anew, or an agent could reset its limit with one.
 	ran := Ran(s)
 	s.Status.RunTime, s.Status.RunningSince = nil, nil

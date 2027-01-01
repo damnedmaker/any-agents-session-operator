@@ -373,8 +373,8 @@ func (q *Postgres) Revive(ctx context.Context, s SessionRef, uid string) error {
 		_, err := q.db.Exec(ctx, `UPDATE sessions s SET ended_at = NULL, reason = '', message = '',
 			key = CASE WHEN EXISTS (SELECT 1 FROM sessions o WHERE o.ns = s.ns AND o.pool = s.pool AND o.key = s.key
 				AND o.ended_at IS NULL) THEN '' ELSE s.key END
-			WHERE s.ns = $1 AND s.name = $2 AND s.uid = $3 AND s.ended_at IS NOT NULL AND s.reason IN ($4, $5) AND NOT s.forgotten`,
-			s.Namespace, s.Name, uid, ReasonIdle, ReasonSelfClosed)
+			WHERE s.ns = $1 AND s.name = $2 AND s.uid = $3 AND s.ended_at IS NOT NULL AND s.reason IN ($4, $5, $6) AND NOT s.forgotten`,
+			s.Namespace, s.Name, uid, ReasonIdle, ReasonSelfClosed, ReasonUsageLimit)
 		var pe *pgconn.PgError
 		if ctx.Err() == nil && errors.As(err, &pe) && pe.ConstraintName == "sessions_key" {
 			continue // the key was taken just now

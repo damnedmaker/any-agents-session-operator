@@ -141,6 +141,7 @@ type Session struct {
 const (
 	ReasonIdle       = "idle"
 	ReasonSelfClosed = "self_closed"
+	ReasonUsageLimit = "usage_limit"
 	// ReasonRunMax ends a run, not its Session.
 	ReasonRunMax = "run_max"
 	// ReasonTokenMax ends a run, not its Session.
@@ -258,8 +259,8 @@ type Queue interface {
 	Session(ctx context.Context, s SessionRef) (Session, error)
 	// End marks it ended for good. Repeated it does nothing; the first reason stays.
 	End(ctx context.Context, s SessionRef, uid, reason string) error
-	// EndIdle marks it ended with ReasonIdle or ReasonSelfClosed unless a message waits, and
-	// reports whether it is ended now.
+	// EndIdle marks it ended with ReasonIdle, ReasonSelfClosed or ReasonUsageLimit unless a
+	// message waits, and reports whether it is ended now.
 	EndIdle(ctx context.Context, s SessionRef, uid, reason, message string) (bool, error)
 	// Revive takes the mark of EndIdle back, and no other.
 	Revive(ctx context.Context, s SessionRef, uid string) error

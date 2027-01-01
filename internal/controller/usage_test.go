@@ -32,7 +32,21 @@ func TestTheLimitOfAPool(t *testing.T) {
 		soft := &v1alpha1.SoftPace{Message: text, Every: &metav1.Duration{Duration: every}}
 		return pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80), Pace: &v1alpha1.Pace{Soft: soft}})
 	}
+	closing := func(hard int32, wait time.Duration, latest ...time.Duration) *v1alpha1.SessionPool {
+		pace := &v1alpha1.Pace{Close: &v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: wait}}}
+		for _, d := range latest {
+			pace.Close.Latest = &metav1.Duration{Duration: d}
+		}
+		if hard > 0 {
+			pace.Hard = &v1alpha1.HardPace{Percent: hard}
+		}
+		return pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80), Pace: pace})
+	}
 	for name, o := range map[string]client.Object{
+		"close without hard":   closing(0, time.Minute),
+		"close under hard":     closing(141, time.Minute),
+		"a close that waits 0": closing(110, 0),
+		"latest below wait":    closing(110, time.Hour, time.Minute),
 		"monitorUsage with an endpoint": &v1alpha1.AgentAuth{ObjectMeta: w.meta("e"), Spec: v1alpha1.AgentAuthSpec{
 			MonitorUsage: true, Endpoint: &v1alpha1.AuthEndpoint{URL: "https://llm.example.com"}}},
 		"5h above 100": pool("q", v1alpha1.UsageThreshold{FiveHour: ptr.To[int32](101)}),

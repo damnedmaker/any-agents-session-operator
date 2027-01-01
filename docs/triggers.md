@@ -161,8 +161,11 @@ One shape everywhere:
 | `api` | | the caller's message id | |
 | `chat` | the room (`AgentsChat`) | the message | the sending session |
 | `resource` | | | |
+| `handoff` | | the UID of the closed Session | its name |
 
-`api` is the plain API and the MCP server, `resource` a `Session` made with `kubectl`. Every run in
+`api` is the plain API and the MCP server, `resource` a `Session` made with `kubectl`, `handoff`
+the Session that [follows one that closed itself](usage.md#the-session-that-follows) at the usage
+limit. Every run in
 the history has the `trigger` that started its Session, and every message in the message list the
 one it came from.
 

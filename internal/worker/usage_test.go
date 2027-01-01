@@ -509,6 +509,8 @@ func TestAnAskedRunEndsAboveHardOnceIdle(t *testing.T) {
 	}
 	pod.halfway(44)
 	w.closedByUsage(one)
+	// Nothing follows a Session that was ended.
+	w.queued(p, 0)
 	w.clean()
 }
 
@@ -557,6 +559,90 @@ func TestAnAskedRunGetsTheAllClearUnlessItClosesItself(t *testing.T) {
 		t.Fatalf("all-clear after self_close: %q, %+v", got, w.asked(one))
 	}
 	pod.rests()
+	// Under the line of soft again, so what follows starts at once.
+	w.eventually("followed", func() bool { return w.over(one) && len(w.followers()) == 1 })
+	w.clean()
+}
+
+// queued waits until n items of the pool wait.
+func (w *world) queued(p queue.PoolRef, n int) {
+	w.t.Helper()
+	w.eventually(fmt.Sprintf("%d queued", n), func() bool {
+		items, err := w.queue.List(context.Background(), p)
+		must(w.t, err)
+		return len(slices.DeleteFunc(items, func(i queue.Item) bool { return i.State != queue.StateQueued })) == n
+	})
+}
+
+// followers are the sessions whose claude got a handoff.
+func (w *world) followers() (out []string) {
+	w.cluster.mu.Lock()
+	defer w.cluster.mu.Unlock()
+	for session, texts := range w.cluster.processed {
+		if slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(text, "This is its handoff.") }) {
+			out = append(out, session)
+		}
+	}
+	return out
+}
+
+func TestAHandoffWaitsAndStartsOneSessionOfItsKey(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	p := w.pool("p", 3, selfClosing("usage ask {used}"))
+	w.operate()
+	store := func(prompt, key string) queue.Stored {
+		t.Helper()
+		stored, err := w.queue.Store(context.Background(), queue.Event{Pool: p, Prompt: prompt, Followup: prompt,
+			DedupID: prompt, Key: key, Priority: 3, Labels: map[string]string{"team": "a"}})
+		must(t, err)
+		return stored
+	}
+	one, blank := store("one", "k").Session.Name, store("blank", "").Session.Name
+	w.answered(one, "one")
+	w.answered(blank, "blank")
+	w.pod(one).halfway(26)
+	w.eventually("asked", func() bool { return w.asked(one) != nil && w.asked(blank) != nil })
+
+	w.pod(blank).selfClose(" ")
+	w.eventually("closed", func() bool { return w.over(blank) })
+	w.queued(p, 0)
+	w.pod(one).selfClose("left: the rest")
 	w.eventually("closed", func() bool { return w.over(one) })
+	w.queued(p, 1)
+	// 26 is above the line of soft and under hard: other new Sessions start, the handoff waits.
+	two := store("two", "").Session.Name
+	w.answered(two, "two")
+	time.Sleep(3 * time.Second)
+	w.queued(p, 1)
+
+	// Above the limit the pool holds; after the reset there is no figure, and the handoff starts.
+	w.pod(two).say("usage.reported", map[string]any{"windows": map[string]any{
+		"weekly": map[string]any{"percent": 60, "resets_at": time.Now().Add(15 * time.Second).Unix()}}})
+	w.pod(two).say("turn.completed", nil)
+	w.eventually("the follower", func() bool { return len(w.followers()) == 1 })
+	next := w.followers()[0]
+	want := fmt.Sprintf("Session %s closed itself at the usage limit of its pool. You continue its work with an empty "+
+		"context: its conversation and its unpushed files are gone. This is its handoff. Check what it says before "+
+		"you repeat a step. If nothing is left to do, say so and end.\n\nleft: the rest", one)
+	var s v1alpha1.Session
+	must(t, w.get(next, &s))
+	if got := w.done(next)[0]; got != want || s.Spec.Priority != 3 || s.Spec.Labels["team"] != "a" {
+		t.Errorf("%q, %d, %v", got, s.Spec.Priority, s.Spec.Labels)
+	}
+	if trigger := w.row0(next).Trigger; trigger == nil || trigger.Kind != "handoff" || trigger.From != one {
+		t.Errorf("%+v", trigger)
+	}
+	if again := store("more", "k"); again.Outcome != queue.OutcomeSent || again.Session.Name != next {
+		t.Errorf("the key: %+v", again)
+	}
+	// It was not asked, so its own self_close starts nothing.
+	w.pod(next).selfClose("more")
+	w.eventually("closed", func() bool { return w.over(next) })
+	w.queued(p, 0)
+	if got := w.followers(); len(got) > 1 {
+		t.Errorf("%v", got)
+	}
 	w.clean()
 }

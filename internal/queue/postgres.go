@@ -260,12 +260,16 @@ func (q *Postgres) Claim(ctx context.Context, l Limits) (*Item, error) {
 	for p, n := range l.Pools {
 		namespaces, names, caps = append(namespaces, p.Namespace), append(names, p.Name), append(caps, n)
 	}
-	var heldNamespaces, heldNames []string
-	for p, held := range l.Held {
-		if held {
-			heldNamespaces, heldNames = append(heldNamespaces, p.Namespace), append(heldNames, p.Name)
+	split := func(held map[PoolRef]bool) (namespaces, names []string) {
+		for p, is := range held {
+			if is {
+				namespaces, names = append(namespaces, p.Namespace), append(names, p.Name)
+			}
 		}
+		return namespaces, names
 	}
+	heldNamespaces, heldNames := split(l.Held)
+	waitNamespaces, waitNames := split(l.HeldHandoffs)
 	var claimed *Item
 	err := q.locked(ctx, func(tx pgx.Tx) error {
 		// A session holds one slot at most: its resume waits for the open item.
@@ -278,7 +282,10 @@ func (q *Postgres) Claim(ctx context.Context, l Limits) (*Item, error) {
 					WHERE l.ns = i.pool_ns AND l.name = i.pool_name), $4::int))
 			AND (kind <> 'new' OR NOT EXISTS (SELECT 1 FROM unnest($5::text[], $6::text[]) AS h(ns, name)
 				WHERE h.ns = i.pool_ns AND h.name = i.pool_name))
-			ORDER BY `+queueOrder+` LIMIT 1 FOR UPDATE OF i`, namespaces, names, caps, l.Default, heldNamespaces, heldNames))
+			AND (kind <> 'new' OR NOT starts_with(dedup_id, $7) OR NOT EXISTS (SELECT 1 FROM unnest($8::text[], $9::text[])
+				AS h(ns, name) WHERE h.ns = i.pool_ns AND h.name = i.pool_name))
+			ORDER BY `+queueOrder+` LIMIT 1 FOR UPDATE OF i`, namespaces, names, caps, l.Default, heldNamespaces, heldNames,
+			HandoffID, waitNamespaces, waitNames))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
 	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 	"github.com/damnedmaker/any-agents-session-operator/internal/render"
 )
@@ -42,6 +44,7 @@ func families() map[string]family {
 	add(metrics.QueueOldestWait, "How long the oldest item waits for its first start.", gauge, nil, "pool")
 	add(metrics.QueueWait, "How long items waited for their first start.", counter, metrics.WaitBuckets, "pool", "kind")
 	add(metrics.Sessions, "Sessions by phase.", gauge, nil, "pool", "phase")
+	add(metrics.AboveHard, "Running sessions asked to close whose login is above hard.", gauge, nil, "pool")
 	add(metrics.Runs, "Ended runs.", counter, nil, "pool", "agent", "reason")
 	add(metrics.OldestTurn, "How long the oldest running turn takes.", gauge, nil, "pool", "agent")
 	add(metrics.Turns, "Ended turns of the main agent.", counter, nil, "pool", "agent", "result")
@@ -123,6 +126,7 @@ func (c *collector) read(ctx context.Context) ([]prometheus.Metric, error) {
 		return nil, err
 	}
 	phases := map[[2]string]float64{}
+	above := map[string]float64{}
 	for _, s := range sessions.Items {
 		pool, phase := "none", s.Status.Phase
 		if s.Spec.PoolRef != "" {
@@ -132,12 +136,19 @@ func (c *collector) read(ctx context.Context) ([]prometheus.Metric, error) {
 			phase = v1alpha1.PhaseQueued
 		}
 		phases[[2]string{pool, string(phase)}]++
+		asked := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked)
+		if phase == v1alpha1.PhaseRunning && asked != nil && asked.Reason == controller.ReasonAboveHard {
+			above[pool]++
+		}
 	}
 	samples := append(totals, gauges.Items...)
 	samples = append(samples, gauges.OldestWait...)
 	samples = append(samples, gauges.OldestTurn...)
 	for labels, n := range phases {
 		samples = append(samples, metrics.Sample{Name: metrics.Sessions, Labels: labels[:], Value: n})
+	}
+	for pool, n := range above {
+		samples = append(samples, metrics.Sample{Name: metrics.AboveHard, Labels: []string{pool}, Value: n})
 	}
 	var agents v1alpha1.AgentList
 	if err := c.client.List(ctx, &agents); err != nil {

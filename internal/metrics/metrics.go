@@ -18,6 +18,7 @@ const (
 	QueueOldestWait = "aaso_queue_oldest_wait_seconds" // pool
 	QueueWait       = "aaso_queue_wait_seconds"        // histogram: pool, kind
 	Sessions        = "aaso_sessions"                  // pool, phase
+	AboveHard       = "aaso_sessions_above_hard"       // pool
 	Runs            = "aaso_runs_total"                // pool, agent, reason
 	OldestTurn      = "aaso_oldest_turn_seconds"       // pool, agent
 	Turns           = "aaso_turns_total"               // pool, agent, result

@@ -72,7 +72,7 @@ type MessageTrigger struct {
 // A new kind that the operator writes must be added to operatorKinds.
 var (
 	triggerKind   = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
-	operatorKinds = []string{"webhook", "schedule", "chat", "resource", "api"}
+	operatorKinds = []string{"webhook", "schedule", "chat", "resource", "api", "handoff"}
 )
 
 // The longest key and field of a trigger, in characters.

@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/controller"
 	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 )
 
@@ -56,6 +58,8 @@ func TestMetricsAreServed(t *testing.T) {
 	}
 	session := &v1alpha1.Session{Spec: v1alpha1.SessionSpec{PoolRef: "p"}}
 	session.Namespace, session.Name = "ns", "s"
+	session.Status = v1alpha1.SessionStatus{Phase: v1alpha1.PhaseRunning, Conditions: []metav1.Condition{
+		{Type: controller.ConditionCloseAsked, Status: metav1.ConditionTrue, Reason: controller.ReasonAboveHard}}}
 	// One monitored subscription with a figure for one of its windows, and one that is not.
 	login := func(name string, monitored bool) *v1alpha1.AgentAuth {
 		a := &v1alpha1.AgentAuth{Spec: v1alpha1.AgentAuthSpec{MonitorUsage: monitored, Subscription: &v1alpha1.AuthSecret{
@@ -98,7 +102,7 @@ func TestMetricsAreServed(t *testing.T) {
 	close(elected)
 	got := gather()
 	for name, want := range map[string]float64{
-		metrics.QueueItems: 4, metrics.QueueOldestWait: 5, metrics.OldestTurn: 6, metrics.Sessions: 1,
+		metrics.QueueItems: 4, metrics.QueueOldestWait: 5, metrics.OldestTurn: 6, metrics.Sessions: 1, metrics.AboveHard: 1,
 		metrics.Runs: 3, metrics.QueueWait: 2,
 		metrics.UsagePercent: 12, metrics.UsageReset: float64(collectedReset.Unix()), metrics.Cost: 1.5,
 		metrics.ContextTokens: 7, metrics.ContextWindow: 9, // the series of the main agent

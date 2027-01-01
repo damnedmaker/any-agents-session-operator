@@ -81,7 +81,7 @@ release-notes-f4sqa7epsi   Running   1     release-notes   10s
 From v0.25.0 the images and the Helm chart are signed by this repository's release workflow. With cosign 3, set the version you use; each command fails unless the signature matches:
 
 ```sh
-version=0.28.0
+version=0.29.0
 signer="--certificate-identity=https://github.com/damnedmaker/any-agents-session-operator/.github/workflows/release.yml@refs/tags/v$version"
 issuer="--certificate-oidc-issuer=https://token.actions.githubusercontent.com"
 

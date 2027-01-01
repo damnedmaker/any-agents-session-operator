@@ -16,10 +16,13 @@ if [[ -n ${transcript:-} ]]; then
     (
       read -r url auth < <(jq -r '.mcpServers["aaso-test-mcp"] | "\(.url) \(.headers.Authorization)"' "$mcp")
       while :; do
-        got=$(jq -nc '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"echo",arguments:{text:"ha"}}}' |
+        rc=0
+        out=$(jq -nc '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"echo",arguments:{text:"ha"}}}' |
           curl -sS --stderr /tmp/aaso-gw.err --max-time 10 -H "Authorization: $auth" -H 'Content-Type: application/json' \
-            -H 'Accept: application/json, text/event-stream' -d @- "$url" | jq -r '.result.content[0].text')
-        if [[ $got == 'mcp-server got ha' ]]; then echo ok; else echo "bad $(date +%s.%3N) $(head -c 200 /tmp/aaso-gw.err)"; fi
+            -H 'Accept: application/json, text/event-stream' -d @- -w '\n%{http_code}' "$url") || rc=$?
+        got=$(jq -r '.result.content[0].text' <<<"${out%$'\n'*}")
+        if [[ $got == 'mcp-server got ha' ]]; then echo ok
+        else echo "bad $(date +%s.%3N) HTTP ${out##*$'\n'}, curl exit $rc $(head -c 200 /tmp/aaso-gw.err)"; fi
         sleep 1
       done
     ) >/tmp/aaso-gw.log 2>/dev/null &
@@ -63,7 +66,7 @@ elif [[ ${BASH_SOURCE[0]} == "$0" && ${1:-} == traffic ]]; then
       [[ ! -e large ]] && (($1 <= 200000)) || cat pad
       printf '"}'
     } | curl -sSv --stderr "trace-$1" --max-time 30 "${@:3}" -H "Authorization: Bearer $HOOK_TOKEN" --data-binary @- -w '\n%{http_code}' "$2") || { rc=$? out=$'\n000'; } # no pipefail here: the status is curl's
-    why=$(sed -n 's/^\* connect to .* failed: //p' "trace-$1") # the rest of the trace has the token
+    why=$(sed -n 's/^\* connect to //p' "trace-$1") # the rest of the trace has the token
     rm -f "trace-$1"
     jq -nc --argjson n "$1" --arg c "${out##*$'\n'}" --argjson at "$at" --argjson till "$(date +%s)" --argjson rc "$rc" \
       --arg ms "$ms" --arg why "$why" \

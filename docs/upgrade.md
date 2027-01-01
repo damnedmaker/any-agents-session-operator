@@ -49,6 +49,8 @@ gets no [nudges](agents.md#nudges).
 - The list is now replaced as a whole. Server-side apply (also Helm 4) reports a conflict on
   `.spec.nudges` if another writer set the stored entries, for example one that created the `Agent`
   without server-side apply. Apply once with `--force-conflicts` then.
+- A release that already sets `nudges: []` must be applied again after the CRD upgrade: a deploy
+  that sees no diff may skip it, and the stored entries stay.
 
 ## From 0.29.0
 
@@ -109,7 +111,8 @@ in your values and `spec.harness.image` of every `Agent`.
   `contextLimit`, `inactivityTime`, `toolWaitTime`, `sessionTokenUsage`, `authTokenUsage` and
   `authMonthlyCost`. The last two need `monitorUsage` in the `AgentAuth`.
   `selfCompaction.minTokens`, `maxTokens`, `idleAfter`, `urgentIdleAfter` and `repeatTokens` are
-  gone: remove them from your Agents, and write them as a list if they were not the defaults.
+  gone: remove them from your Agents, and write them as a list if they were not the defaults (the
+  defaults too [since 0.30.0](#from-0300)).
 - `selfCompaction.enabled: false` no longer stops the nudges, and the default texts ask for
   `/compact`: set `nudges: []` too.
 - An agent's own `/compact` is now refused below 150000 tokens of context

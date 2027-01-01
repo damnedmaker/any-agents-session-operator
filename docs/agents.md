@@ -308,7 +308,8 @@ What you have to know:
 ## Self-compaction
 
 A session with a large context is slow and dear, and the agent knows best when to compact and what
-to keep. So it may send itself `/compact`, and [nudges](#nudges) of yours can ask it to. On by default.
+to keep. So it may send itself `/compact`, and [nudges](#nudges) of yours can ask it to. Self-compaction
+is on by default.
 
 ```yaml
 kind: Agent

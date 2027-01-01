@@ -22,6 +22,7 @@ if [[ -z ${transcript:-} ]]; then
 
   ha_down() { # also on a failure or an interrupt: the network policies must go
     [[ -z ${forward:-} ]] || kill "$forward" 2>/dev/null || true
+    ha_unwatch
     op delete networkpolicy -l aaso-test=true --ignore-not-found >&2 || true
     [[ -z $KEEP ]] || return 0
     k delete schedule,webhook -l "aaso-test-case=$case" --ignore-not-found --timeout=60s >&2 || true
@@ -42,6 +43,37 @@ spec:
       spec: {${storage}accessModes: [ReadWriteOnce], resources: {requests: {storage: 100Mi}}}
   volumeMounts: [{name: work, mountPath: /workspace}]
 YAML
+  }
+
+  # For a request that the webhook or the MCP gateway refused: what their Services held, about once
+  # a second, in the EndpointSlices and on the node of the traffic pod (Cilium, which picks the pod).
+  ha_sample() {
+    local of="app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component in (webhook,mcp-gateway)" node agent vips
+    node=$(k get pod "$HA_POD" -o jsonpath='{.spec.nodeName}')
+    agent=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector "spec.nodeName=$node" -o name) || agent=''
+    vips=$(op get svc -l "$of" -o json | jq -c '[.items[] | {key: .spec.clusterIP, value: .metadata.name}] | from_entries')
+    while :; do
+      op get endpointslices -l "$of" -o json | jq -r --arg t "$(date +%s.%3N)" '.items[]
+        | "\($t) \(.metadata.labels["kubernetes.io/service-name"]) slice " + ([.endpoints[]? | "\(.addresses[0])=" +
+          (if .conditions.ready then "ready" elif .conditions.terminating then "ending" else "unready" end)]
+          | sort | join(","))' || true
+      [[ -z $agent ]] || kubectl -n kube-system --request-timeout=30s exec "$agent" -c cilium-agent -- \
+        cilium-dbg service list -o json | jq -r --arg t "$(date +%s.%3N)" --argjson vips "$vips" '.[].status.realized
+        | $vips[."frontend-address".ip] as $svc | select($svc) | "\($t) \($svc) node " +
+          ([."backend-addresses"[]? | "\(.ip)=\(.state // "active")"] | sort | join(","))' || true
+      sleep 1
+    done
+  }
+  ha_watch() {
+    ha_sample >"$tmp/$case.services" &
+    watcher=$!
+  }
+  ha_unwatch() {
+    [[ -z ${watcher:-} ]] || kill "$watcher" 2>/dev/null || true
+    watcher=''
+  }
+  ha_changes() { # samples: "time service view backends"; each line that differs from the one before
+    awk '{ k = $2 " " $3 } was[k] != $4 { print; was[k] = $4 }' "$1"
   }
 
   ha_now() { k exec "$HA_POD" -- date +%s; }
@@ -189,6 +221,7 @@ YAML
   # Stops the traffic and judges all of it. strict 1: not one request may have failed.
   ha_finish() { # strict, from, to, strict for the Schedule
     local strict=$1 strict_schedule=${4:-$1} bad=$tmp/$case.bad end hooked scheduled id uid
+    ha_unwatch
     ha_forward
     sleep 30
     check 'the traffic was not told to stop' k exec "$HA_POD" -- touch /tmp/stop
@@ -242,6 +275,10 @@ YAML
         'select(($u | unique | length) != ($w | length)) | "\($w | length) pool messages, \($u | unique | length) Sessions"'
     } >"$bad"
     cat "$bad" >&2
+    if [[ -s $bad && -s $tmp/$case.services ]]; then
+      echo 'the Services of the webhook and the MCP gateway meanwhile, at each change:' >&2
+      ha_changes "$tmp/$case.services" >&2
+    fi
     check "$(wc -l <"$bad" | tr -d ' ') wrong, the first: $(head -3 "$bad" | tr '\n' ';')" test ! -s "$bad"
   }
 

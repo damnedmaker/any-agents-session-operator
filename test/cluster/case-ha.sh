@@ -17,9 +17,9 @@ if [[ -n ${transcript:-} ]]; then
       read -r url auth < <(jq -r '.mcpServers["aaso-test-mcp"] | "\(.url) \(.headers.Authorization)"' "$mcp")
       while :; do
         got=$(jq -nc '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"echo",arguments:{text:"ha"}}}' |
-          curl -sS --max-time 10 -H "Authorization: $auth" -H 'Content-Type: application/json' \
+          curl -sS --stderr /tmp/aaso-gw.err --max-time 10 -H "Authorization: $auth" -H 'Content-Type: application/json' \
             -H 'Accept: application/json, text/event-stream' -d @- "$url" | jq -r '.result.content[0].text')
-        if [[ $got == 'mcp-server got ha' ]]; then echo ok; else echo bad; fi
+        if [[ $got == 'mcp-server got ha' ]]; then echo ok; else echo "bad $(date +%s.%3N) $(head -c 200 /tmp/aaso-gw.err)"; fi
         sleep 1
       done
     ) >/tmp/aaso-gw.log 2>/dev/null &
@@ -56,15 +56,18 @@ elif [[ ${BASH_SOURCE[0]} == "$0" && ${1:-} == traffic ]]; then
   }
   # Sent once, as GitHub does: only an accepted one is owed.
   hook() { # number, url, more of curl; above 200000 the event is always large
-    local out at rc=0
-    at=$(date +%s)
+    local out at ms why rc=0
+    at=$(date +%s) ms=$(date +%s.%3N)
     out=$({
       printf '{"n":%s,"pad":"' "$1"
       [[ ! -e large ]] && (($1 <= 200000)) || cat pad
       printf '"}'
-    } | curl -sS --max-time 30 "${@:3}" -H "Authorization: Bearer $HOOK_TOKEN" --data-binary @- -w '\n%{http_code}' "$2") || { rc=$? out=$'\n000'; } # no pipefail here: the status is curl's
+    } | curl -sSv --stderr "trace-$1" --max-time 30 "${@:3}" -H "Authorization: Bearer $HOOK_TOKEN" --data-binary @- -w '\n%{http_code}' "$2") || { rc=$? out=$'\n000'; } # no pipefail here: the status is curl's
+    why=$(sed -n 's/^\* connect to .* failed: //p' "trace-$1") # the rest of the trace has the token
+    rm -f "trace-$1"
     jq -nc --argjson n "$1" --arg c "${out##*$'\n'}" --argjson at "$at" --argjson till "$(date +%s)" --argjson rc "$rc" \
-      --arg id "$(jq -r '.trigger // empty' <<<"${out%$'\n'*}" 2>/dev/null)" '{k: "hook", n: $n, code: $c, at: $at, till: $till, rc: $rc, id: $id}'
+      --arg ms "$ms" --arg why "$why" \
+      --arg id "$(jq -r '.trigger // empty' <<<"${out%$'\n'*}" 2>/dev/null)" '{k: "hook", n: $n, code: $c, at: $at, till: $till, rc: $rc, id: $id, ms: $ms, why: $why}'
   }
   probe() { # the data MCP server
     local ok=false
@@ -161,7 +164,7 @@ else
         ($m[] | select(.code != "202") | "\(.t)-\(.n) was answered \(.code) after \(.tries) tries"),
         (select($strict == 1)
           | ($m[] | select(.tries != 1) | "\(.t)-\(.n) took \(.tries) tries"),
-            ($h[] | select(.code != "202") | "h-\(.n) was answered \(.code) after \(.till - .at)s, curl exit \(.rc)"),
+            ($h[] | select(.code != "202") | "h-\(.n) was answered \(.code) after \(.till - .at)s, curl exit \(.rc) \(.why), sent at \(.ms)"),
             ($p | map(select(.ok | not)) | length | select(. > 0) | "\(.) calls of the data MCP server failed")),
         (if ($s | length) != 1 then "no record of the stream"
          else ($s[0].got | group_by(.) | map({key: (.[0] | tostring), value: length}) | from_entries) as $c
@@ -203,9 +206,10 @@ else
   # The gateway loop of the main Session.
   ha_gateway() { # strict(0|1), log
     local ok bad
-    ok=$(grep -c '^ok$' "$2" || true) bad=$(grep -c '^bad$' "$2" || true)
+    ok=$(grep -c '^ok$' "$2" || true) bad=$(grep -c '^bad' "$2" || true)
     ((ok >= 60)) || echo "only $ok calls through the MCP gateway, not 60"
-    (($1 == 0 || bad == 0)) || echo "$bad calls through the MCP gateway failed"
+    (($1 == 0 || bad == 0)) ||
+      echo "$bad calls through the MCP gateway failed: $(grep -m3 '^bad' "$2" | cut -c5- | tr '\n' ';')"
   }
 
   # Every pod of the operator is a new one that never restarted.

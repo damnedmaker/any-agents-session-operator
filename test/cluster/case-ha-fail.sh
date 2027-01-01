@@ -14,6 +14,7 @@ if [[ -z ${transcript:-} ]]; then
     local from to
     ha_up
     ha_control
+    ha_watch
     from=$(ha_now)
     ha_pods >"$tmp/$case.before"
     check 'the restart was not asked for' op rollout restart deploy -l "app.kubernetes.io/instance=$RELEASE"
@@ -62,6 +63,7 @@ if [[ -z ${transcript:-} ]]; then
       fail 'no wrapper protocol of the running release'
     new=$(sed -n 's/^const Protocol = "\(.*\)"$/\1/p' "$here/../../internal/wrapperclient/client.go")
     check 'no wrapper protocol in the source' test -n "$new"
+    ha_watch
     from=$(ha_now)
     ha_pods >"$tmp/$case.before"
     wrapper=$(release_wrapper)

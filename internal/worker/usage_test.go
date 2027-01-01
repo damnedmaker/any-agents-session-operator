@@ -433,49 +433,20 @@ func (w *world) asked(session string) *metav1.Condition {
 	return meta.FindStatusCondition(w.session(session).Conditions, controller.ConditionCloseAsked)
 }
 
-// pausedByUsage waits until the only run of a session has ended at the usage limit and its
-// Session lives on, to be continued.
-func (w *world) pausedByUsage(session string) {
+// closedByUsage waits until the only run of a session has ended for good at the usage limit.
+func (w *world) closedByUsage(session string) {
 	w.t.Helper()
-	w.eventually("paused", func() bool {
-		got := w.session(session)
-		return got.Phase == v1alpha1.PhaseFinished && got.Message == controller.UsageClosed && len(w.runsOf(session)) == 1
-	})
-	if runs := w.runsOf(session); runs[0].Reason != queue.ReasonUsageLimit || w.asked(session) != nil || w.row0(session).Ended {
-		w.t.Errorf("%+v, %+v, %+v", runs, w.asked(session), w.row0(session))
+	w.eventually("closed", func() bool { return w.over(session) })
+	if runs := w.runsOf(session); len(runs) != 1 || runs[0].Reason != queue.ReasonUsageLimit || w.asked(session) != nil {
+		w.t.Errorf("%+v, %+v", runs, w.asked(session))
 	}
 }
-
-// newWindow lets every window of the login claude reset: without a figure it holds nothing.
-func (w *world) newWindow() {
-	w.t.Helper()
-	db, err := pgx.Connect(context.Background(), dsn)
-	must(w.t, err)
-	defer func() { _ = db.Close(context.Background()) }()
-	_, err = db.Exec(context.Background(), `UPDATE "`+w.schema+`".usage_windows SET resets_at = now() - interval '1 second'
-		WHERE secret = 'claude'`)
-	must(w.t, err)
-}
-
-// resumedWith waits until the second run of a session was told texts, in that order.
-func (w *world) resumedWith(session string, texts ...string) {
-	w.t.Helper()
-	w.eventually("continued", func() bool {
-		p := w.pod(session)
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		return strings.HasSuffix(p.run, "/2") && slices.Equal(p.texts, texts)
-	})
-}
-
-const resumeText = "Usage is back under its pace. You were closed at the usage limit: read your handover and " +
-	"continue the unfinished work. If nothing is left, say so and end."
 
 func closing(c v1alpha1.ClosePace) func(*v1alpha1.SessionPool) {
 	return paced(v1alpha1.Pace{Hard: &v1alpha1.HardPace{}, Close: &c})
 }
 
-func TestARunIsAskedToCloseAndPausesOnceIdleAfterTheWait(t *testing.T) {
+func TestARunIsAskedToCloseAndEndsOnceIdleAfterTheWait(t *testing.T) {
 	w := newWorld(t)
 	w.idle(0)
 	w.monitored()
@@ -487,8 +458,7 @@ func TestARunIsAskedToCloseAndPausesOnceIdleAfterTheWait(t *testing.T) {
 	pod := w.pod(one)
 	pod.halfway(44)
 	want := []string{"Usage limit: the weekly usage of your login is 44%, above 35%. Stop now: finish or park " +
-		"your work and write a short handover. This session is closed in 8s and continued once usage is back under: " +
-		"do not end it yourself."}
+		"your work and write a short handover. This session is closed in 8s."}
 	w.eventually("the asking", func() bool { return slices.Equal(w.notices(one), want) })
 	time.Sleep(2 * time.Second)
 	if w.row0(one).Ended {
@@ -505,27 +475,7 @@ func TestARunIsAskedToCloseAndPausesOnceIdleAfterTheWait(t *testing.T) {
 	pod.mu.Lock()
 	pod.busy, pod.last = 0, time.Now()
 	pod.mu.Unlock()
-	w.pausedByUsage(one)
-
-	// A message waits while the pool holds, and no idle time ends the Session.
-	w.idle(time.Second)
-	w.send(one, "m2", "later")
-	time.Sleep(3 * time.Second)
-	if got := w.session(one); got.Run != 1 || got.Unread != 1 || w.row0(one).Ended {
-		t.Fatalf("continued or ended while held: %+v", got)
-	}
-	w.idle(0)
-	var s v1alpha1.Session
-	must(t, w.get(one, &s))
-	meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
-		Type: controller.ConditionSlowAsked, Status: metav1.ConditionTrue, Reason: "AbovePace", Message: "weekly",
-	})
-	must(t, k8s.Status().Update(context.Background(), &s))
-	w.newWindow()
-	w.resumedWith(one, resumeText, "later")
-	if c := meta.FindStatusCondition(w.session(one).Conditions, controller.ConditionSlowAsked); c != nil {
-		t.Errorf("still told to slow down: %+v", c)
-	}
+	w.closedByUsage(one)
 	w.clean()
 }
 
@@ -534,166 +484,13 @@ func TestARunIsClosedAtLatestWhileBusy(t *testing.T) {
 	w.idle(0)
 	w.monitored()
 	d := &metav1.Duration{Duration: 3 * time.Second}
-	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: d, Latest: d,
-		Resume: v1alpha1.CloseResume{Message: "go on"}}))
+	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: d, Latest: d}))
 	w.operate()
 	one := name(w.enqueue(p, "one"))
 	w.answered(one, "one")
 	w.send(one, "m1", "long work")
-	w.send(one, "m2", "slow kept") // typed, not recorded: it waits
 	w.pod(one).halfway(44)
-	w.pausedByUsage(one)
-	if got := w.session(one).Unread; got != 1 {
-		t.Errorf("%d messages wait", got)
-	}
-	// Without close the pool keeps no closed Session, also while it holds.
-	w.closeOf(nil)
-	w.resumedWith(one, resumeText, "slow kept")
-	w.clean()
-}
-
-func TestAnIdleEndOfAnAskedRunPausesItUpToKeep(t *testing.T) {
-	w := newWorld(t)
-	w.idle(2 * time.Second)
-	w.monitored()
-	p := w.pool("p", 2, closing(v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: time.Hour},
-		Resume: v1alpha1.CloseResume{Keep: &metav1.Duration{Duration: 8 * time.Second}}}))
-	w.operate()
-	one, two := name(w.enqueue(p, "long one")), name(w.enqueue(p, "long two"))
-	w.eventually("both", func() bool { return w.pod(one) != nil && w.pod(two) != nil && w.pod(one).heard() && w.pod(two).heard() })
-	w.pod(one).halfway(44)
-	w.eventually("asked", func() bool { return w.asked(one) != nil && w.asked(two) != nil })
-	// The agent that closes itself stays over.
-	w.pod(two).selfClose("done")
-	w.pod(two).idle()
-	w.pod(one).idle()
-	w.pausedByUsage(one)
-	w.eventually("closed by itself", func() bool { return w.over(two) })
-	if runs := w.runsOf(two); runs[0].Reason != queue.ReasonSelfClosed {
-		t.Errorf("%+v", runs)
-	}
-	w.eventually("kept no longer", func() bool { return w.over(one) })
-	if runs := w.runsOf(one); len(runs) != 1 {
-		t.Errorf("%+v", runs)
-	}
-	w.clean()
-}
-
-func TestAClosedSessionGoesByTheLoginOfItsOwnAgent(t *testing.T) {
-	w := newWorld(t)
-	w.idle(0)
-	w.monitored()
-	w.create(&v1alpha1.AgentAuth{ObjectMeta: w.meta("other"), Spec: v1alpha1.AgentAuthSpec{MonitorUsage: true,
-		Subscription: &v1alpha1.AuthSecret{SecretKeyRef: v1alpha1.SecretKeyRef{Name: "another", Key: "token"}}}})
-	w.create(&v1alpha1.Agent{ObjectMeta: w.meta("b"), Spec: v1alpha1.AgentSpec{
-		AuthRef: "other", Harness: v1alpha1.Harness{Image: "img:1"}}})
-	p := w.pool("p", 2, closing(v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: time.Second}}))
-	w.operate()
-	one := name(w.enqueue(p, "one"))
-	w.answered(one, "one")
-	w.pod(one).halfway(44)
-	w.pausedByUsage(one)
-
-	w.eventually("another Agent", func() bool {
-		var pool v1alpha1.SessionPool
-		must(t, w.get("p", &pool))
-		pool.Spec.AgentRef = "b"
-		return k8s.Update(context.Background(), &pool) == nil
-	})
-	// The login of the pool has room now, that of the Session has none.
-	time.Sleep(3 * time.Second)
-	if got := w.session(one); got.Run != 1 || got.Phase != v1alpha1.PhaseFinished {
-		t.Fatalf("continued by another login: %+v", got)
-	}
-	two := name(w.enqueue(p, "two"))
-	w.answered(two, "two")
-	w.pod(two).halfway(44)
-	w.pausedByUsage(two)
-	// And the other way round: the pool holds, the login of the first Session has room.
-	w.newWindow()
-	w.resumedWith(one, resumeText)
-	if got := w.session(two); got.Run != 1 {
-		t.Errorf("continued while its login holds: %+v", got)
-	}
-	w.clean()
-}
-
-func TestARunThatRunMaxStopsAfterTheAskingIsContinuedAsClosed(t *testing.T) {
-	w := newWorld(t)
-	w.idle(0)
-	w.monitored()
-	w.runMax(15 * time.Second)
-	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: time.Hour}}))
-	w.operate()
-	one := name(w.enqueue(p, "one"))
-	w.answered(one, "one")
-	w.pod(one).halfway(44)
-	w.eventually("asked", func() bool { return w.asked(one) != nil })
-	w.eventually("stopped", func() bool { return w.session(one).Message == controller.UsageClosed })
-	// The history keeps the limit that stopped it.
-	if runs := w.runsOf(one); len(runs) != 1 || runs[0].Reason != queue.ReasonRunMax {
-		t.Errorf("%+v", runs)
-	}
-	w.send(one, "m1", "later")
-	time.Sleep(2 * time.Second)
-	if got := w.session(one); got.Run != 1 {
-		t.Fatalf("continued while held: %+v", got)
-	}
-	w.runMax(0)
-	w.newWindow()
-	w.resumedWith(one, resumeText, "later")
-	w.clean()
-}
-
-func TestAContinuationThatWaitsForASlotIsTakenBackWhenThePoolHoldsAgain(t *testing.T) {
-	w := newWorld(t)
-	w.idle(0)
-	w.monitored()
-	c := v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: time.Second}}
-	p := w.pool("p", 2, closing(c))
-	w.operate()
-	one, two := name(w.enqueue(p, "one")), name(w.enqueue(p, "two"))
-	w.answered(one, "one")
-	w.answered(two, "two")
-	w.pod(one).halfway(44)
-	w.pausedByUsage(one)
-	w.pausedByUsage(two)
-
-	w.eventually("one slot", func() bool {
-		var pool v1alpha1.SessionPool
-		must(t, w.get("p", &pool))
-		pool.Spec.MaxSessions = 1
-		return k8s.Update(context.Background(), &pool) == nil
-	})
-	w.newWindow()
-	running, waits := one, two
-	queued := func() (n int) {
-		items, err := w.queue.Active(context.Background())
-		must(t, err)
-		for _, i := range items {
-			if i.State == queue.StateQueued {
-				running, waits = one, two
-				if i.Session.Name == one {
-					running, waits = two, one
-				}
-				n++
-			}
-		}
-		return n
-	}
-	w.eventually("one runs, one waits", func() bool {
-		return queued() == 1 && w.session(running).Run == 2 && w.session(running).Phase == v1alpha1.PhaseRunning
-	})
-	w.pod(running).halfway(44)
-	w.eventually("taken back", func() bool { return queued() == 0 })
-	w.eventually("paused again", func() bool { return w.session(running).Phase == v1alpha1.PhaseFinished })
-	time.Sleep(time.Second)
-	if got := w.session(waits); got.Run != 1 || w.row0(waits).Ended {
-		t.Errorf("started while held: %+v", got)
-	}
-	// A stopped one stays over.
-	w.stopSession(waits)
-	w.eventually("stopped", func() bool { return w.over(waits) })
+	w.closedByUsage(one)
 	w.clean()
 }
 
@@ -735,9 +532,9 @@ func TestARemovedCloseEndsNothingAndAsksAnewWhenSetAgain(t *testing.T) {
 
 	w.closeOf(&c)
 	w.eventually("asked again", func() bool { return len(w.notices(one)) == 2 })
-	if w.session(one).Phase != v1alpha1.PhaseRunning {
+	if w.row0(one).Ended {
 		t.Fatal("ended before the new wait was over")
 	}
-	w.pausedByUsage(one)
+	w.closedByUsage(one)
 	w.clean()
 }

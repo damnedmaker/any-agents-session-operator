@@ -425,7 +425,7 @@ An entry of `runs`:
 | `prompt` | The first 200 characters of the prompt of the Session, the same for each of its runs. Only known token shapes are masked in it. |
 | `trigger` | What started the Session, see [triggers.md](triggers.md#what-triggered-a-session). |
 | `message` | What the status of the Session said, for example why the image could not be pulled; for `self_closed` the first 4096 characters of the agent's explanation. |
-| `reason` | Why it ended: `idle`, `self_closed`, `usage_limit`, `run_max`, `token_max` (the last three only the run: after `usage_limit` the Session [is continued](usage.md#continuation), else it goes on with its next message), `stopped`, `claude_died`, `boot_failed`, `never_started`, `interrupted`, `aborted`, `lost` (the `reason` of `aaso_runs_total`). |
+| `reason` | Why it ended: `idle`, `self_closed`, `usage_limit`, `run_max`, `token_max` (the last two only the run, the Session goes on with its next message), `stopped`, `claude_died`, `boot_failed`, `never_started`, `interrupted`, `aborted`, `lost` (the `reason` of `aaso_runs_total`). |
 | `startedAt`, `endedAt`, `eraseAt` | RFC 3339. |
 | `models` | The tokens of the run by model, of all its agents: `{"claude-x": {"input": 10, "output": 20, "cacheRead": 30, "cacheCreation": 40}}`. Each run of a Session counts its own. A name that is no Claude model and no model of the `AgentAuth`, and any after the first 16 of a run, count as `other`. Absent while no usage was seen, and for runs of an older version. |
 

@@ -56,16 +56,16 @@ const (
 	// reasonRunCut and reasonIdleCut say whether claude was at work when the run was cut.
 	reasonRunCut  = "RunCut"
 	reasonIdleCut = "IdleCut"
-	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent, or at close.latest of
-	// its pool. It stays until a message continues the Session or the Session ends.
+	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent. It stays until a
+	// message continues the Session or the Session ends.
 	ConditionRunMax = "RunMaxReached"
 	// StoppedByTokens is the reason of that condition when tokenMax ended the run.
 	StoppedByTokens = "TokenMax"
-	// StoppedByUsage is the reason when close.latest ended the run: that Session is over.
-	StoppedByUsage = "UsageLimit"
-	// ConditionCloseAsked says since when the run is asked to end at the usage limit of its pool;
-	// the message is what it was told.
-	ConditionCloseAsked = "CloseAsked"
+	// ConditionCloseAsked says since when the run is asked to close itself at the usage limit of
+	// its pool; the message is what it was told, the reason the line it is above now.
+	ConditionCloseAsked  = "CloseAsked"
+	ReasonAboveSelfClose = "AboveSelfClose"
+	ReasonAboveHard      = "AboveHard"
 	// ConditionSlowAsked says that the Session was told of the soft pace of its pool and has had no
 	// all-clear; the message names the windows that hold it and when they reset. It outlives a run.
 	ConditionSlowAsked = "SlowAsked"
@@ -344,14 +344,8 @@ func (r *SessionReconciler) abort(ctx context.Context, s *v1alpha1.Session) (ctr
 	return ctrl.Result{}, r.finish(ctx, s, v1alpha1.PhaseFailed, message)
 }
 
-// pause ends the run that reached runMax, tokenMax or close.latest of its pool.
+// pause ends the run that reached runMax or tokenMax.
 func (r *SessionReconciler) pause(ctx context.Context, s *v1alpha1.Session) (ctrl.Result, error) {
-	// At once, as in stop: this one is not continued.
-	if meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax).Reason == StoppedByUsage {
-		if err := r.Dispatcher.End(ctx, ref(s, s.Status.Run), queue.ReasonUsageLimit); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
 	wait, err := r.teardown(ctx, s)
 	if wait > 0 || err != nil {
 		return ctrl.Result{RequeueAfter: wait}, err

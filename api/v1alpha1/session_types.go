@@ -195,14 +195,15 @@ type UsageThreshold struct {
 
 // Pace acts while a window has used more than its line: the limit, times the part of the window
 // that has passed, times percent. The windows are 5h, weekly and, for cost, the calendar month (UTC).
-// +kubebuilder:validation:XValidation:rule="!has(self.close) || has(self.hard) && self.hard.percent <= self.close.percent",message="close needs hard, with hard.percent not above close.percent"
+// +kubebuilder:validation:XValidation:rule="!has(self.selfClose) || has(self.soft) && has(self.hard) && self.soft.percent <= self.selfClose.percent && self.selfClose.percent <= self.hard.percent",message="selfClose needs soft and hard, with soft.percent <= selfClose.percent <= hard.percent"
 type Pace struct {
 	// Soft tells the running Sessions.
 	Soft *SoftPace `json:"soft,omitempty"`
-	// Hard starts no new Session, as at the limit.
+	// SelfClose asks the running Sessions to hand over and close themselves. It also acts at the
+	// limit.
+	SelfClose *SelfClosePace `json:"selfClose,omitempty"`
+	// Hard starts no new Session. With SelfClose it also ends a Session that was asked and is idle.
 	Hard *HardPace `json:"hard,omitempty"`
-	// Close asks the running Sessions to hand over, then ends them. It also acts at the limit.
-	Close *ClosePace `json:"close,omitempty"`
 }
 
 // +kubebuilder:validation:XValidation:rule="!has(self.back) || !has(self.back.percent) || self.back.percent <= self.percent",message="back.percent must not be above percent"
@@ -259,34 +260,27 @@ type HardPace struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=200
 	Percent int32 `json:"percent,omitempty"`
-}
-
-// +kubebuilder:validation:XValidation:rule="!has(self.latest) || duration(self.latest) >= duration(self.wait)",message="latest must not be below wait"
-type ClosePace struct {
-	// Percent scales the line of Close.
-	// +kubebuilder:default=140
-	// +kubebuilder:validation:Minimum=1
-	// +kubebuilder:validation:Maximum=200
-	Percent int32 `json:"percent,omitempty"`
-	// Wait is how long after a Session was asked it is not ended; after it, it ends once idle.
-	// +kubebuilder:default="15m"
-	// +kubebuilder:validation:Type=string
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
-	Wait *metav1.Duration `json:"wait,omitempty"`
-	// Latest is how long after a Session was asked it is ended even while busy; never without it.
-	// +kubebuilder:validation:Type=string
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
-	Latest *metav1.Duration `json:"latest,omitempty"`
-	// NotBelow is the percent of the limit under which nothing is closed, as the line starts at 0.
+	// NotBelow is the percent of the limit under which Hard does nothing, as the line starts at 0.
 	// +kubebuilder:default=50
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:validation:Maximum=100
 	NotBelow *int32 `json:"notBelow,omitempty"`
-	// Message is typed to Claude. {window}, {used}, {line}, {until} and {wait} are filled in. It
-	// cannot start like a slash or a shell command.
-	// +kubebuilder:default="Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}."
+}
+
+type SelfClosePace struct {
+	// Percent scales the line of SelfClose.
+	// +kubebuilder:default=100
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=200
+	Percent int32 `json:"percent,omitempty"`
+	// NotBelow is the percent of the limit under which nothing is asked, as the line starts at 0.
+	// +kubebuilder:default=50
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	NotBelow *int32 `json:"notBelow,omitempty"`
+	// Message is typed to Claude once. {window}, {used}, {line}, {until} and {hard}, the line of
+	// Hard, are filled in. It cannot start like a slash or a shell command.
+	// +kubebuilder:default="Usage limit: the {window} usage of your login is {used}, above the {line} allowed by now. Close this session yourself as soon as it is safe: finish or park the step in hand, push what must survive, then call self_close with your handoff as its explanation, at most 4000 characters. A new session with an empty context starts from that handoff alone once usage is back under. Put in it: the task and who asked for it, what is done, what is left, and the branches, links and files it needs. If nothing is left, give an empty explanation: then no session follows. Start no new work. Above {hard} this session is ended when it is idle, without a handoff."
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4096
 	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"

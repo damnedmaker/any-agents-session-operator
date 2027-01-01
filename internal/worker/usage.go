@@ -65,10 +65,12 @@ func (d *dispatcher) limit(ctx context.Context, p *v1alpha1.SessionPool,
 		case w.used >= w.limit:
 			reached = append(reached, fmt.Sprintf("%s %g%%, limit %g%%, resets %s",
 				w.name, w.used, w.limit, w.end.Format(time.RFC3339)))
-		// The time it is back under, not the line: that one moves with every pass.
-		case t.Pace != nil && t.Pace.Hard != nil && w.used > w.line(now, t.Pace.Hard.Percent):
-			ahead = append(ahead, fmt.Sprintf("%s %s, above its pace, back under %s",
-				w.name, w.figure(w.used), w.back(t.Pace.Hard.Percent).Format(time.RFC3339)))
+		case t.Pace != nil && t.Pace.Hard != nil:
+			// The time it is back under, not the line: that one moves with every pass.
+			if _, ok := w.over(now, t.Pace.Hard.Percent, t.Pace.Hard.NotBelow); ok {
+				ahead = append(ahead, fmt.Sprintf("%s %s, above its pace, back under %s",
+					w.name, w.figure(w.used), w.back(t.Pace.Hard.Percent).Format(time.RFC3339)))
+			}
 		}
 	}
 	c := &metav1.Condition{
@@ -145,11 +147,11 @@ func (w window) figure(x float64) string {
 	return strconv.FormatFloat(math.Round(x*10)/10, 'f', -1, 64) + "%"
 }
 
-// closes is the line of close for the window, and whether a run is to hand over: at the limit,
-// or above that line unless used is under notBelow percent of the limit.
-func (w window) closes(now time.Time, c *v1alpha1.ClosePace) (float64, bool) {
-	line := min(w.line(now, c.Percent), w.limit)
-	return line, w.used >= w.limit || w.used > line && w.used*100 >= w.limit*float64(*c.NotBelow)
+// over is the line of a pace for the window, never above the limit, and whether the pace acts: at
+// the limit, or above that line unless used is under notBelow percent of the limit.
+func (w window) over(now time.Time, percent int32, notBelow *int32) (float64, bool) {
+	line := min(w.line(now, percent), w.limit)
+	return line, w.used >= w.limit || w.used > line && w.used*100 >= w.limit*float64(ptr.Deref(notBelow, 0))
 }
 
 // fill writes the message of a pace for the window.
@@ -244,10 +246,11 @@ func softNow(t *v1alpha1.UsageThreshold, windows, told []window, now time.Time) 
 // text names the run, the window, the period and the time of the condition, so an operator that
 // takes over does not say it again.
 //
-// Above the close line it asks the agent once to hand over. The condition CloseAsked holds since
-// when and with what words, so an operator that takes over goes on. While wait has passed since,
-// due is set, for watchIdle to end the run when idle; at latest it has the pod stopped. A pool
-// without close takes both back.
+// Above the line of selfClose it asks the agent once to close itself, instead of the soft notice.
+// The condition CloseAsked holds since when and with what words, so an operator that takes over
+// goes on; the all-clear takes it back with SlowAsked, unless the agent has called self_close by
+// then. While the agent has the words and the login is above hard, due is set, for watchIdle to
+// end the run when idle. A pool without selfClose takes the asking back.
 func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target,
 	due *atomic.Bool, wake chan<- struct{}) {
 	failed := func(what string, err error) {
@@ -282,7 +285,8 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 	clearID := func(since metav1.Time) string { return fmt.Sprintf("%d:allclear:%d", ref.Run, since.Unix()) }
 	forget := func() {
 		err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
-			return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionSlowAsked)
+			asked := meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionCloseAsked)
+			return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionSlowAsked) || asked
 		})
 		if err != nil {
 			failed("taking back the asking to slow down failed", err)
@@ -294,6 +298,184 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 			forget()
 		}
 	}
+	// closing says that an asked agent may have called self_close: its asking stays, for what
+	// follows the run.
+	closing := func() bool {
+		state, err := f.Wrapper.State(ctx, to)
+		return err != nil || state.SelfClose != nil
+	}
+	// look acts on the usage as it is now and says whether the run is due to end once idle.
+	look := func(s *v1alpha1.Session) (due bool) {
+		wait = idleLook
+		var pool v1alpha1.SessionPool
+		// A pool that cannot be read says nothing: what was set stays.
+		if err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.PoolRef)}, &pool); err != nil {
+			return
+		}
+		var (
+			soft *v1alpha1.SoftPace
+			end  *v1alpha1.SelfClosePace
+			hard *v1alpha1.HardPace
+		)
+		t := pool.Spec.MaxUsageThreshold
+		if t != nil && t.Enabled && t.Pace != nil {
+			soft, hard = t.Pace.Soft, t.Pace.Hard
+			// The API refuses selfClose without the two.
+			if soft != nil && hard != nil {
+				end = t.Pace.SelfClose
+			}
+		}
+		c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked)
+		told := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionSlowAsked)
+		if end == nil {
+			if c != nil {
+				// Set again, selfClose asks anew.
+				err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
+					return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionCloseAsked)
+				})
+				if err != nil {
+					failed("taking back the asking to end failed", err)
+				}
+				c = nil
+			}
+			if soft == nil {
+				if told != nil {
+					wait = 5 * time.Second
+					release(told.LastTransitionTime, allClear)
+				}
+				return
+			}
+		}
+		wait = 5 * time.Second
+		if login == nil {
+			var err error
+			if login, err = f.loginOf(ctx, ref); err != nil {
+				failed("reading the login of a run failed", err)
+				return
+			} else if login == nil {
+				login = &metrics.Login{}
+			}
+		}
+		if login.Auth == "" {
+			return
+		}
+		used, cost, err := f.Queue.LoginUsage(ctx, ref.Namespace, *login)
+		if err != nil {
+			failed("reading the usage of the login of a run failed", err)
+			return
+		}
+		now := time.Now().UTC()
+		windows, _ := limitedWindows(t, login.Kind, used, cost, now)
+		var (
+			text   string
+			asking []window // those above the line of selfClose
+			beyond bool     // above hard
+		)
+		for _, w := range windows {
+			if end == nil {
+				break
+			}
+			hardLine, above := w.over(now, hard.Percent, hard.NotBelow)
+			beyond = beyond || above
+			line, ok := w.over(now, end.Percent, end.NotBelow)
+			if !ok {
+				continue
+			}
+			asking = append(asking, w)
+			if text == "" {
+				until := w.back(end.Percent)
+				if w.used >= w.limit {
+					until = w.end
+				}
+				// Nothing ends under notBelow, whatever the line says.
+				hardLine = max(hardLine, w.limit*float64(ptr.Deref(hard.NotBelow, 0))/100)
+				text = w.fill(end.Message, line, until, "{hard}", w.figure(hardLine))
+			}
+		}
+		reason := controller.ReasonAboveSelfClose
+		if beyond {
+			reason = controller.ReasonAboveHard
+		}
+		var was []window
+		if told != nil {
+			was = slowed(told.Message)
+		}
+		above, held, cleared := softNow(t, windows, was, now)
+		// A window that asks holds also under the line of soft.
+		for _, w := range asking {
+			if part := w.name + " until " + w.end.Format(time.RFC3339); !slices.Contains(held, part) {
+				held = append(held, part)
+			}
+		}
+		if len(held) == 0 {
+			switch {
+			case c == nil:
+				if told != nil {
+					release(told.LastTransitionTime, cleared)
+				}
+			case told != nil:
+				if !closing() {
+					release(told.LastTransitionTime, cleared)
+				}
+			case len(windows) > 0 && !closing():
+				release(c.LastTransitionTime, cleared)
+			}
+			return
+		}
+		if over() {
+			return
+		}
+		// The all-clear is on its way: what is above now is a new asking, told after it.
+		if told != nil && len(above) > 0 {
+			if _, typed := tries[clearID(told.LastTransitionTime)]; typed {
+				if c == nil || !closing() {
+					forget()
+				}
+				return
+			}
+		}
+		message := strings.Join(held, ", ")
+		asks := c == nil && text != ""
+		if told == nil || told.Message != message || asks || c != nil && c.Reason != reason {
+			err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
+				if s.Status.Phase != v1alpha1.PhaseRunning || stopped(s) {
+					return false
+				}
+				changed := meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+					Type: controller.ConditionSlowAsked, Status: metav1.ConditionTrue,
+					Reason: "AbovePace", Message: message,
+				})
+				asked := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked)
+				if asked == nil && !asks {
+					return changed
+				}
+				// The words and the time of the first asking stay.
+				next := metav1.Condition{Type: controller.ConditionCloseAsked, Status: metav1.ConditionTrue, Reason: reason, Message: text}
+				if asked != nil {
+					next.Message = asked.Message
+				}
+				return meta.SetStatusCondition(&s.Status.Conditions, next) || changed
+			})
+			if err != nil {
+				failed("noting what a run is to be told failed", err)
+				return
+			}
+		}
+		if told == nil || asks {
+			wait = idleSoon // read back, then typed
+			return
+		}
+		if c != nil {
+			// The id names the time of the asking: a new one is typed again.
+			return say(fmt.Sprintf("%d:close:%d", ref.Run, c.LastTransitionTime.Unix()), c.Message) && beyond
+		}
+		for _, w := range above {
+			id := fmt.Sprintf("%d:usage:%s:%d:%d", ref.Run, w.name, now.UnixNano()/int64(soft.Every.Duration),
+				told.LastTransitionTime.Unix())
+			say(id, w.fill(soft.Message, w.line(now, soft.Percent), w.back(soft.Percent)))
+		}
+		return
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -302,168 +484,15 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		}
 		wait = idleSoon
 		s, _, ok := f.running(ctx, ref)
-		if !ok {
-			continue
-		}
-		if stopped(&s) {
+		if ok && stopped(&s) {
 			return
 		}
-		wait = idleLook
-		var pool v1alpha1.SessionPool
-		// A pool that cannot be read says nothing: what was set stays.
-		if err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.PoolRef)}, &pool); err != nil {
-			continue
-		}
-		var (
-			soft *v1alpha1.SoftPace
-			end  *v1alpha1.ClosePace
-		)
-		t := pool.Spec.MaxUsageThreshold
-		if t != nil && t.Enabled && t.Pace != nil {
-			soft, end = t.Pace.Soft, t.Pace.Close
-		}
-		c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked)
-		told := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionSlowAsked)
-		if end == nil {
-			due.Store(false)
-			if c != nil {
-				// Set again, close asks anew.
-				err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
-					return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionCloseAsked)
-				})
-				if err != nil {
-					failed("taking back the asking to end failed", err)
-				}
+		passed := ok && look(&s)
+		if !due.Swap(passed) && passed {
+			select {
+			case wake <- struct{}{}:
+			default:
 			}
-			if soft == nil {
-				if told != nil {
-					wait = 5 * time.Second
-					release(told.LastTransitionTime, allClear)
-				}
-				continue
-			}
-		}
-		wait = 5 * time.Second
-		// Asked: it ends whatever the usage is now, and is not told of the soft line any more.
-		if c != nil && end != nil {
-			since := time.Since(c.LastTransitionTime.Time)
-			if end.Latest != nil && since >= end.Latest.Duration {
-				err := f.stopAtLimit(ctx, ref, controller.StoppedByUsage, "closed at the usage limit of its pool")
-				if err != nil {
-					failed("stopping a run at the usage limit failed", err)
-				}
-				continue
-			}
-			// The id names the time of the asking: a new one is typed again.
-			passed := say(fmt.Sprintf("%d:close:%d", ref.Run, c.LastTransitionTime.Unix()), c.Message) && since >= end.Wait.Duration
-			if !due.Swap(passed) && passed {
-				select {
-				case wake <- struct{}{}:
-				default:
-				}
-			}
-			continue
-		}
-		if login == nil {
-			var err error
-			if login, err = f.loginOf(ctx, ref); err != nil {
-				failed("reading the login of a run failed", err)
-				continue
-			} else if login == nil {
-				login = &metrics.Login{}
-			}
-		}
-		if login.Auth == "" {
-			continue
-		}
-		used, cost, err := f.Queue.LoginUsage(ctx, ref.Namespace, *login)
-		if err != nil {
-			failed("reading the usage of the login of a run failed", err)
-			continue
-		}
-		now := time.Now().UTC()
-		windows, _ := limitedWindows(t, login.Kind, used, cost, now)
-		text := ""
-		for _, w := range windows {
-			if end == nil {
-				break
-			}
-			if line, ok := w.closes(now, end); ok {
-				until := w.back(end.Percent)
-				if w.used >= w.limit {
-					until = w.end
-				}
-				text = w.fill(end.Message, line, until, "{wait}", end.Wait.Duration.String())
-				break
-			}
-		}
-		if text != "" {
-			if over() {
-				continue
-			}
-			err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
-				// Once: the time of the first asking counts.
-				return s.Status.Phase == v1alpha1.PhaseRunning && !stopped(s) &&
-					meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked) == nil &&
-					meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
-						Type: controller.ConditionCloseAsked, Status: metav1.ConditionTrue,
-						Reason: controller.StoppedByUsage, Message: text,
-					})
-			})
-			if err != nil {
-				failed("asking a run to end at the usage limit failed", err)
-			}
-			wait = idleSoon // read back, then typed
-			continue
-		}
-		if soft == nil {
-			if told != nil {
-				release(told.LastTransitionTime, allClear)
-			}
-			continue
-		}
-		var was []window
-		if told != nil {
-			was = slowed(told.Message)
-		}
-		above, held, cleared := softNow(t, windows, was, now)
-		if len(held) == 0 {
-			if told != nil {
-				release(told.LastTransitionTime, cleared)
-			}
-			continue
-		}
-		if over() {
-			continue
-		}
-		// The all-clear is on its way: what is above now is a new asking, told after it.
-		if told != nil && len(above) > 0 {
-			if _, typed := tries[clearID(told.LastTransitionTime)]; typed {
-				forget()
-				continue
-			}
-		}
-		if message := strings.Join(held, ", "); told == nil || told.Message != message {
-			err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
-				return s.Status.Phase == v1alpha1.PhaseRunning && !stopped(s) &&
-					meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
-						Type: controller.ConditionSlowAsked, Status: metav1.ConditionTrue,
-						Reason: "AbovePace", Message: message,
-					})
-			})
-			if err != nil {
-				failed("noting the asking of a run to slow down failed", err)
-				continue
-			}
-		}
-		if told == nil {
-			wait = idleSoon // read back, then typed
-			continue
-		}
-		for _, w := range above {
-			id := fmt.Sprintf("%d:usage:%s:%d:%d", ref.Run, w.name, now.UnixNano()/int64(soft.Every.Duration),
-				told.LastTransitionTime.Unix())
-			say(id, w.fill(soft.Message, w.line(now, soft.Percent), w.back(soft.Percent)))
 		}
 	}
 }

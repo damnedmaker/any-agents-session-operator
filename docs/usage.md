@@ -2,7 +2,7 @@
 
 Builds on: [warm sessions](warm.md).
 New here: a pool that stops starting Sessions at a usage limit, or ahead of it by a pace, and
-can end the running ones.
+can ask the running ones to close themselves.
 
 ## The step
 
@@ -28,12 +28,14 @@ Next: [step 9, gVisor](gvisor.md) and the [hardening checklist](hardening.md).
 ## Overview
 
 The operator can show what a login has used. A pool can stop starting new Sessions at a limit and,
-with a pace, end the running ones.
+with a pace, tell the running ones or ask them to close themselves.
 
 - [Switch it on](#switch-it-on)
 - [While a limit is reached](#while-a-limit-is-reached)
 - [Pace a limit over its window](#pace-a-limit-over-its-window)
+- [Two setups](#two-setups)
 - [The all-clear](#the-all-clear)
+- [Close themselves](#close-themselves)
 - [The condition of the pool](#the-condition-of-the-pool)
 - [What is refused](#what-is-refused)
 - [Switch it off](#switch-it-off)
@@ -75,7 +77,7 @@ A limit is reached when the figure is equal to it or above it. One reached limit
 |---|---|
 | A message, a `Webhook` or `session_start` that needs a new Session | Accepted as before. It waits without a time limit |
 | A `Session` made with `kubectl` in this pool | Waits as `Queued` |
-| A message to a living Session, running Sessions | Go on, unless `close` of the pace is set |
+| A message to a living Session, running Sessions | Go on, unless `selfClose` of the pace is set |
 | A crashed Session | Is continued |
 | [Warm Sessions](warm.md) of the pool | Stay. None is handed out and none is made |
 | A `Schedule` | As with a full pool: with `queueMissed` it waits. Else runs are `no_slot` once what waits fills `maxSessions` |
@@ -97,7 +99,7 @@ spec:
   maxUsageThreshold:
     enabled: true
     weekly: 90
-    pace:                 # each of soft, hard and close is optional; close needs hard
+    pace:                 # each of soft, selfClose and hard is optional; selfClose needs the two
       soft:
         percent: 100      # 1 to 200, default 100
         every: 24h        # default 24h
@@ -106,27 +108,28 @@ spec:
         back:             # the all-clear, on with every soft
           percent: 90     # 1 to 200, default nine tenths of soft.percent, not above it
           message: "..."  # as for soft
-      hard:
-        percent: 110      # 1 to 200, default 110
-      close:
-        percent: 140      # 1 to 200, default 140, not below hard.percent
-        wait: 15m         # default 15m
-        latest: 1h        # default none, not below wait
+      selfClose:
+        percent: 100      # 1 to 200, default 100, from soft.percent to hard.percent
         notBelow: 50      # 0 to 100, default 50
         message: "..."    # as for soft
+      hard:
+        percent: 110      # 1 to 200, default 110
+        notBelow: 50      # 0 to 100, default 50
 ```
 
-`soft: {}`, `hard: {}` or `close: {}` takes all defaults. The windows are `5h` and `weekly`, which end at their
+`soft: {}`, `hard: {}` or `selfClose: {}` takes all defaults. The windows are `5h` and `weekly`, which end at their
 reset and last 5 hours and 7 days, and for `cost` the calendar month (UTC). The settings are for
-all of them. A window without a figure holds, tells and closes
-nothing. The line starts at 0, so just after
-a reset any use is above it; `soft` and `close` have `notBelow` for that.
+all of them. A window without a figure holds, tells and ends
+nothing. The line starts at 0, so just after a reset any use is above it; each setting has
+`notBelow` for that. `selfClose` and `hard` apply while used is above the line and at least
+`notBelow` percent of the limit, and while the limit is reached. Their line is never above the
+limit.
 
 | Setting | While used is above its line |
 |---|---|
-| `hard` | As [at a limit](#while-a-limit-is-reached): no new Session. Running ones and messages to them go on |
+| `hard` | As [at a limit](#while-a-limit-is-reached): no new Session. Messages to running ones go on. With `selfClose`, a Session that was asked is [ended when idle](#close-themselves) |
 | `soft` | New Sessions start as before. Each running Session of the pool is sent `message`, and [later the all-clear](#the-all-clear) |
-| `close` | Also at the limit. Each running Session of the pool is [asked to hand over, then ended](#close) |
+| `selfClose` | Also at the limit. Each running Session of the pool is [asked to close itself](#close-themselves) |
 
 The notice of `soft` is typed into the running pod past the queue, so it neither continues nor
 revives a Session. Nothing is sent while used is under `notBelow` percent of the limit. A run gets
@@ -142,6 +145,13 @@ Usage notice: the {window} usage of your login is {used}, above the {line} allow
 A notice restarts the idle time of its Session, so set `every` well above the `idleTimeout` of the
 Agent.
 
+### Two setups
+
+| Setup | Settings | What a pool does |
+|---|---|---|
+| Inform | `soft`, and `hard` to hold new Sessions | Tells the running Sessions and holds new ones. None is ever ended |
+| Close | `soft`, `selfClose` and `hard` | Also asks the running Sessions to close themselves, and ends the asked, idle ones above `hard` |
+
 ### The all-clear
 
 A Session that was sent the notice of `soft` is sent `back.message` once no limited window holds it
@@ -149,8 +159,9 @@ any more, also while it sits idle. A window holds it until used is at or below `
 pace, or under `notBelow` percent of the limit, or the window resets. A window without a figure
 changes nothing before its reset. The condition `SlowAsked` of the Session names the windows and
 their resets: a later run of the Session gets the all-clear too, and it survives a restart of the
-operator. A Session that is told again gets the all-clear again. One that is asked to close gets
-none.
+operator. A Session that is told again gets the all-clear again. One that was asked to
+[close itself](#close-themselves) gets it too and is no longer asked, unless it has called
+`self_close` by then.
 
 In `back.message`, `{window}`, `{used}` and `{line}` are filled in. After a reset without a new
 figure, `{used}` is 0 and `{line}` is what `notBelow` allows. The default:
@@ -192,31 +203,56 @@ spec:
 | Monday 00:00, the reset | no figure | 0% | 8% | `Full speed again: weekly is at 0%, within 8%. Pick up what you parked.` |
 | Monday 06:00 | 5% | 2.9% | 8% | nothing: under `notBelow` |
 
-### Close
+### Close themselves
 
-`close` acts on a running Session while used is above its line and at least `notBelow` percent of
-the limit, and while the limit is reached. The Session is sent `message` once per run, past the
-queue like the notice of `soft`, which it gets no more, nor the all-clear. `{wait}` is filled in
-too, and `{line}` is never above the limit. The default:
+`selfClose` acts on a running Session while used is above its line and at least `notBelow` percent
+of the limit, and while the limit is reached. The Session is sent `message` once, past the queue
+like the notice of `soft`, which it gets no more. No turn or background task is cut, and there is
+no timer. In `message`, `{hard}` is filled in too: what used has to be above for `hard` to act.
+The default:
 
 ```
-Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}.
+Usage limit: the {window} usage of your login is {used}, above the {line} allowed by now. Close this session yourself as soon as it is safe: finish or park the step in hand, push what must survive, then call self_close with your handoff as its explanation, at most 4000 characters. A new session with an empty context starts from that handoff alone once usage is back under. Put in it: the task and who asked for it, what is done, what is left, and the branches, links and files it needs. If nothing is left, give an empty explanation: then no session follows. Start no new work. Above {hard} this session is ended when it is idle, without a handoff.
 ```
 
-From then on the Session is ended, even if the line has moved above used again, for as long as the
-pool has `close`. Removing it (or `pace`, or `enabled`) takes the asking back, and setting it again
-asks anew. `wait` and `latest` count from when the Session was asked, not from when Claude took the
-message.
+The condition `CloseAsked` of the Session says since when it was asked and with what words, with
+the reason `AboveSelfClose` or, above `hard`, `AboveHard`. It holds until
+[the all-clear](#the-all-clear) or the end of the run, and the next run is asked anew. Removing
+`selfClose` takes the asking back.
 
-| When | How |
-|---|---|
-| `wait` has passed, and no turn, background task or waiting message is left | As [at the idle end](triggers.md#alive-or-ended), which also still applies during `wait` |
-| `latest` has passed, also while busy | The pod is stopped as with `spec.stop`: `stopMessage` and stop hooks of the Agent run. Waiting messages are dropped, as with `spec.stop` |
+A Session is ended only when all of these hold. The run ends with the reason `usage_limit`.
 
-The run ends with the reason `usage_limit` and the Session is over: nothing continues it, and the
-next event makes a new one, which `hard` holds back. The condition `CloseAsked` of the Session says
-since when it was asked and with what words. A run that ends otherwise drops it, and the next run is
-asked anew.
+- It was asked, and Claude has taken the message.
+- The login is above `hard` now.
+- No turn, background task or waiting message is left, as [at the idle end](triggers.md#alive-or-ended).
+
+So a busy Session goes on, also past the limit, and `hard` without `selfClose` ends nothing.
+
+An example, with a week from Monday 2027-01-04 00:00 UTC:
+
+```yaml
+kind: SessionPool
+spec:
+  maxUsageThreshold:
+    enabled: true
+    weekly: 80
+    pace:
+      soft:
+        percent: 90
+        message: "Slow down: {window} is at {used}, {line} is allowed by now."
+      selfClose:
+        percent: 100
+        message: "Hand over: {window} is at {used}, above {line}. Push your work, then call self_close with what is left. Above {hard} you are ended when idle."
+      hard: {percent: 110}
+```
+
+| When | Used | `soft` above | `selfClose` above | `hard` above | What happens |
+|---|---|---|---|---|---|
+| Wednesday 00:00 | 30% | 20.6% | 40% (`notBelow`) | 40% (`notBelow`) | Running Sessions are told to slow down |
+| Friday 00:00 | 48% | 41.1% | 45.7% | 50.3% | They are asked to close themselves. New Sessions start |
+| Friday 00:00 | 52% | 41.1% | 45.7% | 50.3% | No new Session. An asked one is ended once idle |
+| Saturday 00:00 | 52% | 51.4% | 57.1% | 62.9% | New Sessions start again. The asking stays |
+| Sunday 00:00 | 52% | 61.7% | 68.6% | 75.4% | The all-clear: used is nine tenths of the `soft` line or less |
 
 ## The condition of the pool
 
@@ -297,7 +333,7 @@ Tokens:
 
 Limits:
 
-- Without `close` only new Sessions wait, so running ones can pass the limit.
+- A running Session is not cut, so a busy one can pass the limit, also with `selfClose`.
 - After a reset up to `maxSessions` start at once.
 
 Whose figure it is:

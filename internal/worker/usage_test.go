@@ -305,8 +305,8 @@ func TestAPoolHoldsAboveItsPace(t *testing.T) {
 	})
 	w.answered(name(two), "two")
 	w.within("p", metav1.ConditionTrue, "")
-	if got := w.notices(one); len(got) != 0 {
-		t.Errorf("told without soft: %q", got)
+	if got := w.notices(one); len(got) != 0 || w.row0(one).Ended {
+		t.Errorf("told without soft: %q, ended %v", got, w.row0(one).Ended)
 	}
 	w.clean()
 }
@@ -442,99 +442,121 @@ func (w *world) closedByUsage(session string) {
 	}
 }
 
-func closing(c v1alpha1.ClosePace) func(*v1alpha1.SessionPool) {
-	return paced(v1alpha1.Pace{Hard: &v1alpha1.HardPace{}, Close: &c})
+// selfClosing asks with the message; the lines of selfClose and hard are 25 and 27.5 halfway.
+func selfClosing(message string) func(*v1alpha1.SessionPool) {
+	return paced(v1alpha1.Pace{Soft: &v1alpha1.SoftPace{}, SelfClose: &v1alpha1.SelfClosePace{Message: message},
+		Hard: &v1alpha1.HardPace{}})
 }
 
-func TestARunIsAskedToCloseAndEndsOnceIdleAfterTheWait(t *testing.T) {
+// typed are the notices the pod got, answered or not.
+func (p *pod) typed() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(p.texts), func(text string) bool { return !strings.Contains(text, "usage") })
+}
+
+// rests ends every turn and background task of the pod.
+func (p *pod) rests() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.busy, p.last = 0, time.Now()
+}
+
+func TestAnAskedRunEndsAboveHardOnceIdle(t *testing.T) {
 	w := newWorld(t)
 	w.idle(0)
 	w.monitored()
-	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: 8 * time.Second}}))
+	// A text that starts like "slow" is busy and not confirmed until the pod writes it down.
+	p := w.pool("p", 1, selfClosing("slow usage {used} of {line}, hard {hard}"))
 	stop := w.operate()
 	one := name(w.enqueue(p, "one"))
 	w.answered(one, "one")
-
 	pod := w.pod(one)
-	pod.halfway(44)
-	want := []string{"Usage limit: the weekly usage of your login is 44%, above 35%. Stop now: finish or park " +
-		"your work and write a short handover. This session is closed in 8s."}
-	w.eventually("the asking", func() bool { return slices.Equal(w.notices(one), want) })
-	time.Sleep(2 * time.Second)
-	if w.row0(one).Ended {
-		t.Fatal("ended before the wait was over")
+	reason := func(want string) {
+		t.Helper()
+		w.eventually(want, func() bool { c := w.asked(one); return c != nil && c.Reason == want })
 	}
+	lives := func(why string) {
+		t.Helper()
+		time.Sleep(7 * time.Second)
+		if w.row0(one).Ended {
+			t.Fatal("ended " + why)
+		}
+	}
+
+	pod.halfway(26)
+	want := []string{"slow usage 26% of 25%, hard 27.5%"}
+	w.eventually("the asking", func() bool { return slices.Equal(pod.typed(), want) })
+	reason(controller.ReasonAboveSelfClose)
+	pod.halfway(44)
+	reason(controller.ReasonAboveHard)
+	pod.rests()
+	lives("before the notice was confirmed")
+
 	w.send(one, "m1", "long work")
+	w.eventually("at work", func() bool { return pod.lastText() == "long work" })
+	pod.write()
 	// The next operator goes on: it neither asks again nor ends a busy run.
 	stop()
 	w.operate()
-	time.Sleep(12 * time.Second)
-	if got := w.notices(one); w.row0(one).Ended || len(got) != 1 || w.asked(one) == nil {
-		t.Fatalf("ended %v, %q", w.row0(one).Ended, got)
+	lives("while busy")
+	pod.halfway(26)
+	reason(controller.ReasonAboveSelfClose)
+	pod.rests()
+	lives("under hard again")
+	if got := pod.typed(); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
 	}
-	pod.mu.Lock()
-	pod.busy, pod.last = 0, time.Now()
-	pod.mu.Unlock()
-	w.closedByUsage(one)
-	w.clean()
-}
-
-func TestARunIsClosedAtLatestWhileBusy(t *testing.T) {
-	w := newWorld(t)
-	w.idle(0)
-	w.monitored()
-	d := &metav1.Duration{Duration: 3 * time.Second}
-	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: d, Latest: d}))
-	w.operate()
-	one := name(w.enqueue(p, "one"))
-	w.answered(one, "one")
-	w.send(one, "m1", "long work")
-	w.pod(one).halfway(44)
-	w.closedByUsage(one)
-	w.clean()
-}
-
-// closeOf sets close of the pool p.
-func (w *world) closeOf(c *v1alpha1.ClosePace) {
-	w.t.Helper()
-	w.eventually("the pool", func() bool {
-		var pool v1alpha1.SessionPool
-		must(w.t, w.get("p", &pool))
-		pool.Spec.MaxUsageThreshold.Pace.Close = c
-		return k8s.Update(context.Background(), &pool) == nil
-	})
-}
-
-func TestARemovedCloseEndsNothingAndAsksAnewWhenSetAgain(t *testing.T) {
-	w := newWorld(t)
-	w.idle(0)
-	w.monitored()
-	c := v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: 8 * time.Second}}
-	p := w.pool("p", 1, closing(c))
-	w.operate()
-	one := name(w.enqueue(p, "one"))
-	w.answered(one, "one")
-	w.send(one, "m1", "long work")
-	pod := w.pod(one)
 	pod.halfway(44)
-	w.eventually("the asking", func() bool { return len(w.notices(one)) == 1 })
-	time.Sleep(15 * time.Second) // past the wait, and busy
-
-	w.closeOf(nil)
-	w.eventually("taken back", func() bool { return w.asked(one) == nil })
-	pod.mu.Lock()
-	pod.busy, pod.last = 0, time.Now()
-	pod.mu.Unlock()
-	time.Sleep(3 * time.Second)
-	if w.row0(one).Ended {
-		t.Fatal("ended without close")
-	}
-
-	w.closeOf(&c)
-	w.eventually("asked again", func() bool { return len(w.notices(one)) == 2 })
-	if w.row0(one).Ended {
-		t.Fatal("ended before the new wait was over")
-	}
 	w.closedByUsage(one)
+	w.clean()
+}
+
+func TestAnAskedRunGetsTheAllClearUnlessItClosesItself(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	p := w.pool("p", 1, selfClosing("usage ask {used}"))
+	stop := w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+	pod := w.pod(one)
+	got := func(n int, part string) {
+		t.Helper()
+		w.eventually(part, func() bool {
+			all := pod.typed()
+			return len(all) == n && strings.Contains(all[n-1], part)
+		})
+	}
+
+	pod.halfway(26)
+	got(1, "usage ask 26%")
+	stop()
+	w.operate()
+	// Between the lines of soft nothing is said, and the asking stays.
+	pod.halfway(24)
+	time.Sleep(7 * time.Second)
+	got(1, "usage ask")
+	if w.asked(one) == nil {
+		t.Fatal("no longer asked")
+	}
+	pod.halfway(20)
+	got(2, "no longer holds")
+	w.eventually("forgotten", func() bool {
+		return w.asked(one) == nil && meta.FindStatusCondition(w.session(one).Conditions, controller.ConditionSlowAsked) == nil
+	})
+	pod.halfway(26)
+	got(3, "usage ask 26%")
+
+	w.send(one, "m1", "long work")
+	w.eventually("at work", func() bool { return pod.lastText() == "long work" })
+	pod.selfClose("done")
+	pod.halfway(20)
+	time.Sleep(7 * time.Second)
+	if got := pod.typed(); len(got) != 3 || w.asked(one) == nil {
+		t.Fatalf("all-clear after self_close: %q, %+v", got, w.asked(one))
+	}
+	pod.rests()
+	w.eventually("closed", func() bool { return w.over(one) })
 	w.clean()
 }

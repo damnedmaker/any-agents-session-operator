@@ -9,6 +9,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -32,10 +33,11 @@ func TestTheLimitOfAPool(t *testing.T) {
 		soft := &v1alpha1.SoftPace{Message: text, Every: &metav1.Duration{Duration: every}}
 		return pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80), Pace: &v1alpha1.Pace{Soft: soft}})
 	}
-	closing := func(hard int32, wait time.Duration, latest ...time.Duration) *v1alpha1.SessionPool {
-		pace := &v1alpha1.Pace{Close: &v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: wait}}}
-		for _, d := range latest {
-			pace.Close.Latest = &metav1.Duration{Duration: d}
+	// closing sets selfClose beside soft and hard; 0 leaves one of them out.
+	closing := func(soft, asks, hard int32, message string) *v1alpha1.SessionPool {
+		pace := &v1alpha1.Pace{SelfClose: &v1alpha1.SelfClosePace{Percent: asks, Message: message}}
+		if soft > 0 {
+			pace.Soft = &v1alpha1.SoftPace{Percent: soft}
 		}
 		if hard > 0 {
 			pace.Hard = &v1alpha1.HardPace{Percent: hard}
@@ -43,10 +45,11 @@ func TestTheLimitOfAPool(t *testing.T) {
 		return pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80), Pace: pace})
 	}
 	for name, o := range map[string]client.Object{
-		"close without hard":   closing(0, time.Minute),
-		"close under hard":     closing(141, time.Minute),
-		"a close that waits 0": closing(110, 0),
-		"latest below wait":    closing(110, time.Hour, time.Minute),
+		"selfClose without soft":      closing(0, 100, 110, ""),
+		"selfClose without hard":      closing(90, 100, 0, ""),
+		"selfClose under soft":        closing(100, 90, 110, ""),
+		"selfClose above hard":        closing(90, 120, 110, ""),
+		"an asking that is a command": closing(90, 100, 110, "/exit"),
 		"monitorUsage with an endpoint": &v1alpha1.AgentAuth{ObjectMeta: w.meta("e"), Spec: v1alpha1.AgentAuthSpec{
 			MonitorUsage: true, Endpoint: &v1alpha1.AuthEndpoint{URL: "https://llm.example.com"}}},
 		"5h above 100": pool("q", v1alpha1.UsageThreshold{FiveHour: ptr.To[int32](101)}),
@@ -65,6 +68,25 @@ func TestTheLimitOfAPool(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+
+	if err := k8s.Create(context.Background(), closing(90, 100, 110, ""), client.DryRunAll); err != nil {
+		t.Errorf("selfClose between soft and hard: %v", err)
+	}
+	// A pool stored with the close of 0.28.0 loses it.
+	old := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": v1alpha1.GroupVersion.String(), "kind": "SessionPool",
+		"metadata": map[string]any{"name": "old", "namespace": w.ns},
+		"spec": map[string]any{"agentRef": "f", "maxSessions": int64(1), "maxUsageThreshold": map[string]any{
+			"enabled": true, "weekly": int64(80), "pace": map[string]any{
+				"soft": map[string]any{}, "hard": map[string]any{}, "close": map[string]any{"percent": int64(140)}}}},
+	}}
+	must(t, k8s.Create(context.Background(), old))
+	must(t, k8s.Get(context.Background(), client.ObjectKeyFromObject(old), old))
+	pace, _, _ := unstructured.NestedMap(old.Object, "spec", "maxUsageThreshold", "pace")
+	if _, kept := pace["close"]; kept || pace["hard"] == nil {
+		t.Errorf("a pool with close reads back as %v", pace)
+	}
+	must(t, k8s.Delete(context.Background(), old))
 
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 		Scheme:     scheme,

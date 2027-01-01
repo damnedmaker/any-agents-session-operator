@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -223,7 +224,8 @@ func (q *Postgres) Totals(ctx context.Context) ([]metrics.Sample, error) {
 const poolLabel = `CASE WHEN pool_name = '' THEN 'none' ELSE pool_ns || '/' || pool_name END`
 
 // Gauges returns the queued and claimed items, how long the oldest item waits for its first
-// start, and how long the oldest turn of a run that did not end takes.
+// start, and how long the oldest turn of a run that did not end takes. A handoff waits for the
+// usage by design, so it is not in the wait.
 func (q *Postgres) Gauges(ctx context.Context) (g metrics.Gauges, err error) {
 	gauge := func(name, sql string, args ...any) []metrics.Sample {
 		if err != nil {
@@ -244,7 +246,7 @@ func (q *Postgres) Gauges(ctx context.Context) (g metrics.Gauges, err error) {
 		FROM items WHERE state IN ('queued', 'claimed') AND kind <> 'warm' GROUP BY 1`)
 	g.OldestWait = gauge(metrics.QueueOldestWait, `SELECT ARRAY[`+poolLabel+`],
 		greatest(extract(epoch FROM now() - min(created_at)), 0)::float8
-		FROM items WHERE state = 'queued' AND claimed_at IS NULL GROUP BY 1`)
+		FROM items WHERE state = 'queued' AND claimed_at IS NULL AND NOT starts_with(dedup_id, $1) GROUP BY 1`, HandoffID)
 	// The time is the pod's word, so the age is bounded here.
 	g.OldestTurn = gauge(metrics.OldestTurn, `SELECT ARRAY[pool, agent],
 		least(greatest(extract(epoch FROM now() - min(open_since)), 0), $1)::float8
@@ -254,7 +256,8 @@ func (q *Postgres) Gauges(ctx context.Context) (g metrics.Gauges, err error) {
 
 // countFirstWait records how long an item waited for its first claim.
 func countFirstWait(ctx context.Context, tx pgx.Tx, i Item) error {
-	if !i.ClaimedAt.IsZero() {
+	// A handoff waits for the usage by design.
+	if !i.ClaimedAt.IsZero() || strings.HasPrefix(i.DedupID, HandoffID) {
 		return nil
 	}
 	var wait float64

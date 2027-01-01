@@ -94,6 +94,35 @@ func (d slots) Enqueue(ctx context.Context, s *v1alpha1.Session) error {
 	return d.queue.AddFirst(ctx, ref, promptID, s.Spec.Prompt)
 }
 
+// handoffText is the prompt of the Session that follows one that closed itself.
+const handoffText = "Session %s closed itself at the usage limit of its pool. You continue its work with an empty " +
+	"context: its conversation and its unpushed files are gone. This is its handoff. Check what it says before you " +
+	"repeat a step. If nothing is left to do, say so and end.\n\n%s"
+
+// Handoff queues the event that follows s, with its key, so later events with that key reach the
+// new Session. One that lives with the key already gets the text as a message.
+func (d slots) Handoff(ctx context.Context, s *v1alpha1.Session, explanation string) error {
+	row, err := d.queue.Session(ctx, queue.SessionRef{Namespace: s.Namespace, Name: s.Name})
+	if err != nil {
+		return err
+	}
+	hours, err := historyHours(ctx, d.reader, d.hours, s)
+	if err != nil {
+		return err
+	}
+	labels := map[string]string{}
+	for k, v := range s.Spec.Labels {
+		labels[k] = string(v)
+	}
+	// No PoolGeneration: a warm Session would pass by the hold.
+	_, err = d.queue.Store(ctx, queue.Event{
+		Pool: poolOf(s), DedupID: queue.HandoffID + string(s.UID), Key: row.Key,
+		Prompt: fmt.Sprintf(handoffText, s.Name, explanation), Priority: int(s.Spec.Priority), Labels: labels,
+		Trigger: queue.Trigger{Kind: "handoff", ID: string(s.UID), From: s.Name}, Log: queue.Log{Hours: hours},
+	})
+	return err
+}
+
 func (d slots) Ended(ctx context.Context, ref controller.SessionRef) (string, string, bool, error) {
 	row, err := d.queue.Session(ctx, queueRef(ref))
 	switch {
@@ -285,7 +314,7 @@ func warmPools(pools []v1alpha1.SessionPool, limits queue.Limits) []queue.WarmPo
 	for i, p := range pools {
 		ref := queue.PoolRef{Namespace: p.Namespace, Name: p.Name}
 		out[i] = queue.WarmPool{Pool: ref, Generation: p.Generation, Want: int(p.Spec.WarmSessions),
-			Slots: limits.Pools[ref], Held: limits.Held[ref]}
+			Slots: limits.Pools[ref], Held: limits.Held[ref], HeldHandoffs: limits.HeldHandoffs[ref]}
 	}
 	return out
 }
@@ -313,7 +342,8 @@ func (d *dispatcher) retire(ctx context.Context, item queue.Item) error {
 // of a pool that is gone are removed. The conditions are those of the usage limits.
 func (d *dispatcher) limits(ctx context.Context, pools []v1alpha1.SessionPool) (queue.Limits,
 	map[queue.PoolRef]*metav1.Condition, error) {
-	out := queue.Limits{Pools: map[queue.PoolRef]int{}, Held: map[queue.PoolRef]bool{}}
+	out := queue.Limits{Pools: map[queue.PoolRef]int{}, Held: map[queue.PoolRef]bool{},
+		HeldHandoffs: map[queue.PoolRef]bool{}}
 	conditions := map[queue.PoolRef]*metav1.Condition{}
 	usage := sync.OnceValues(func() (metrics.Usage, error) { return d.Queue.Usage(ctx) })
 	size := func(p *v1alpha1.SessionPool) error {
@@ -324,7 +354,7 @@ func (d *dispatcher) limits(ctx context.Context, pools []v1alpha1.SessionPool) (
 		ref := queue.PoolRef{Namespace: p.Namespace, Name: p.Name}
 		out.Pools[ref] = n
 		var err error
-		conditions[ref], out.Held[ref], err = d.limit(ctx, p, usage)
+		conditions[ref], out.Held[ref], out.HeldHandoffs[ref], err = d.limit(ctx, p, usage)
 		return err
 	}
 	for i := range pools {

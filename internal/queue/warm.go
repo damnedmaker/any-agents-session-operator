@@ -18,9 +18,10 @@ func takeWarm(ctx context.Context, tx pgx.Tx, e Event) (i Item, row uuid.UUID, u
 	// which locks them all, in this order.
 	err = tx.QueryRow(ctx, `SELECT id, uid FROM sessions WHERE ns = $1 AND pool = $2 AND warm = $3 AND NOT held
 		AND ended_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM items WHERE pool_ns = $1 AND pool_name = $2 AND state = 'queued')
+		AND NOT EXISTS (SELECT 1 FROM items WHERE pool_ns = $1 AND pool_name = $2 AND state = 'queued'
+			AND NOT starts_with(dedup_id, $4))
 		ORDER BY created_at, id LIMIT 1 FOR UPDATE`,
-		e.Pool.Namespace, e.Pool.Name, e.PoolGeneration).Scan(&row, &uid)
+		e.Pool.Namespace, e.Pool.Name, e.PoolGeneration, HandoffID).Scan(&row, &uid)
 	if err != nil {
 		return Item{}, uuid.Nil, "", err
 	}
@@ -109,12 +110,13 @@ type warmRow struct {
 // the oldest first.
 func warmUp(ctx context.Context, tx pgx.Tx, p WarmPool, rows []warmRow) error {
 	var active, claimed, waiting int
-	// Of a held pool only what may still start waits.
+	// Of a held pool only what may still start waits, and a held handoff does not.
 	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state = 'claimed' AND kind <> 'warm'),
 		count(*) FILTER (WHERE state = 'claimed'),
-		count(*) FILTER (WHERE state = 'queued' AND (kind = 'resume' OR (kind = 'new' AND NOT $3)))
+		count(*) FILTER (WHERE state = 'queued' AND (kind = 'resume'
+			OR (kind = 'new' AND NOT $3 AND NOT ($4 AND starts_with(dedup_id, $5)))))
 		FROM items WHERE pool_ns = $1 AND pool_name = $2 AND state IN ('queued', 'claimed')`,
-		p.Pool.Namespace, p.Pool.Name, p.Held).Scan(&active, &claimed, &waiting); err != nil {
+		p.Pool.Namespace, p.Pool.Name, p.Held, p.HeldHandoffs, HandoffID).Scan(&active, &claimed, &waiting); err != nil {
 		return err
 	}
 	want := max(0, min(p.Want, p.Slots-active-waiting))

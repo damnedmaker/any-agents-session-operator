@@ -195,13 +195,19 @@ type Item struct {
 	Reason    string    // why the operator removed it
 }
 
+// HandoffID starts the DedupID of the event that follows a Session that closed itself at the usage
+// limit of its pool; the UID of that Session is the rest.
+const HandoffID = "aaso:handoff:"
+
 // Limits caps claimed items. A pool missing from Pools uses Default; zero stops
 // the pool. Items without a pool are not capped. No new item of a pool in Held
-// is claimed; its resumes are.
+// is claimed; its resumes are. No new item of HandoffID of a pool in HeldHandoffs
+// is claimed, the others are.
 type Limits struct {
-	Pools   map[PoolRef]int
-	Default int
-	Held    map[PoolRef]bool
+	Pools        map[PoolRef]int
+	Default      int
+	Held         map[PoolRef]bool
+	HeldHandoffs map[PoolRef]bool
 }
 
 // WarmPool is what one pool wants of empty Sessions.
@@ -211,6 +217,8 @@ type WarmPool struct {
 	// Want is warmSessions; Slots is what Limits.Pools has, 0 for a refused pool.
 	Want, Slots int
 	Held        bool // as in Limits.Held
+	// HeldHandoffs is as in Limits.HeldHandoffs.
+	HeldHandoffs bool
 }
 
 type Message struct {

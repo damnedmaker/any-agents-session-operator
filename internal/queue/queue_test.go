@@ -467,3 +467,57 @@ func TestOpenConcurrently(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestAHeldHandoffIsPassedOver(t *testing.T) {
+	q, _ := newQueue(t)
+	p := PoolRef{"ns", "a"}
+	handoff := Event{Pool: p, DedupID: HandoffID + "uid", Prompt: "handoff", Priority: 5}
+	first := store(t, q, handoff)
+	if again := store(t, q, handoff); first.Outcome != OutcomeStarted || !again.Duplicate {
+		t.Fatalf("%+v, %+v", first, again)
+	}
+	add(t, q, p, "other", 0)
+	l := Limits{Default: 5, HeldHandoffs: map[PoolRef]bool{p: true}}
+	claim := func(want string) {
+		t.Helper()
+		i, err := q.Claim(context.Background(), l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if i != nil {
+			got = i.Prompt
+		}
+		if got != want {
+			t.Fatalf("claimed %q, want %q", got, want)
+		}
+	}
+	claim("other")
+	claim("")
+	g, err := q.Gauges(context.Background())
+	if err != nil || len(g.OldestWait) != 0 {
+		t.Errorf("%+v, %v", g.OldestWait, err)
+	}
+	l.HeldHandoffs = nil
+	claim("handoff")
+}
+
+func TestAHeldHandoffTakesNoPlace(t *testing.T) {
+	q, _ := newQueue(t)
+	pool := warmPool(1, 1)
+	pool.HeldHandoffs = true
+	store(t, q, Event{Pool: poolA, DedupID: HandoffID + "uid", Prompt: "handoff"})
+	// Its place gets a warm Session, which an event takes.
+	warm(t, q, pool)
+	if items := idle(t, q); len(items) != 1 {
+		t.Fatalf("warm beside a held handoff: %v", items)
+	}
+	taken := store(t, q, Event{Pool: poolA, Prompt: "event", PoolGeneration: pool.Generation})
+	if taken.Item.State != StateClaimed {
+		t.Errorf("the event took no warm Session: %+v", taken.Item)
+	}
+	// With room for one beside the taken one, the handoff does not count.
+	if got := store(t, q, Event{Pool: poolA, Prompt: "timed", Slots: 2}); got.Outcome != OutcomeStarted {
+		t.Errorf("%+v", got)
+	}
+}

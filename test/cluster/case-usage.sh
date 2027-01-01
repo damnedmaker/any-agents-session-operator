@@ -1,12 +1,31 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2034,SC2016 # variables shared with claude.sh and run.sh; jq programs
-# The usage case: a pool at its limit starts no new Session until the window resets. In the session
-# pod this is the script of the prompts "usage ..."; run.sh sources it for the case and for what it
-# needs. The figures are made up, the reset is 60 s after the report.
+# The usage case: a pool at its limit starts no new Session until the window resets. With
+# selfClose it asks the running ones to close themselves, follows the one that does, and ends the
+# other once its turn is over. In the session pod this is the script of the prompts "usage ...";
+# run.sh sources it for the case and for what it needs. The figures are made up.
 if [[ -n ${transcript:-} ]]; then
+  report_85() { # seconds to the reset
+    status "$(jq -nc --arg s "$sid" --argjson in "$1" \
+      '{session_id: $s, rate_limits: {seven_day: {used_percentage: 85, resets_at: (now + $in | floor)}}}')"
+  }
   answer "usage: $line"
-  [[ $line != 'usage report '* ]] || status "$(jq -nc --arg s "$sid" \
-    '{session_id: $s, rate_limits: {seven_day: {used_percentage: 85, resets_at: (now + 60 | floor)}}}')"
+  case $line in
+    'usage report '*) report_85 60 ;;
+    'usage stay '*)
+      prompt         # the asking
+      report "$line" # holds the turn until a message
+      ;;
+    'usage close '*)
+      said="usage handoff ${line##* }"
+      report_85 180
+      prompt # the asking
+      answer "closing: $(jq -nc --arg e "$said" \
+        '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"self_close",arguments:{explanation:$e}}}' |
+        curl -sS --noproxy '*' --max-time 30 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+          -d @- "$(jq -r .mcpServers.session.url "$mcp")" | jq -r '.result.content[0].text')"
+      ;;
+  esac
 else
   cleanup_usage() {
     local failed=0
@@ -36,6 +55,7 @@ metadata: {name: aaso-test-usage, labels: {aaso-test: "true"}}
 spec:
   authRef: aaso-test-usage
   $gvisor
+  selfCommand: {enabled: true}
   harness:
     image: $WRAPPER_IMAGE
     resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
@@ -62,15 +82,17 @@ YAML
     k get sessionpool aaso-test-usage -o json | jq -e 'any(.status.conditions[];
       .type == "WithinUsageLimit" and .status == "False" and (.message | startswith("weekly 85%, limit 80%, resets ")))' >/dev/null
   }
-  other_sessions() { # of the pool, without the first one
-    k get session -o json | jq -r --arg s "$1" \
-      '.items[] | select(.spec.poolRef == "aaso-test-usage" and .metadata.name != $s) | .metadata.name'
+  other_sessions() { # of the pool, without these
+    k get session -o json | jq -r '.items[] | select(.spec.poolRef == "aaso-test-usage" and
+      (.metadata.name | IN($ARGS.positional[]) | not)) | .metadata.name' --args "$@"
   }
   second_session() { other=$(other_sessions "$session") && [[ -n $other ]]; }
+  followed() { others=$(other_sessions "$stay" "$closer") && [[ -n $others ]]; }
+  running() { k get session "$session" -o json | jq -e '.status.phase == "Running"' >/dev/null; }
 
   case_usage() {
-    local waiting others other
-    case_pool=aaso-test-usage token_secret=aaso-test-usage-token
+    local waiting others other first stay closer said pool=aaso-test-usage
+    case_pool=$pool token_secret=aaso-test-usage-token
     start "usage report $run"
     turn 1
     check 'the prompt was not answered' says 1 "usage: usage report $run"
@@ -88,8 +110,37 @@ YAML
 
     # Only read from here on: the waiting message starts by itself.
     wait_for 180 'Session for the waiting message after the reset' second_session
-    session=$other
+    first=$session session=$other
     turn 1
     check 'the waiting message was not answered' says 1 "usage: usage later $run"
+
+    end_sessions "session/$first" "session/$other" >&2 || fail 'the Sessions did not end'
+    k patch sessionpool "$pool" --type=merge \
+      -p '{"spec":{"maxUsageThreshold":{"pace":{"soft":{},"selfClose":{},"hard":{}}}}}' >&2 || fail 'the pace was not set'
+    start "usage stay $run" 4
+    turn 1
+    stay=$session
+    start "usage close $run" 5
+    closer=$session
+    turn 1
+    wait_for 90 'self-closed run in the history' entry self_closed
+    check 'the pool does not hold' usage_held
+    others=$(other_sessions "$stay" "$closer") || fail 'the Sessions cannot be read'
+    check "a Session followed while the pool held: $others" test -z "$others"
+
+    session=$stay
+    said=$(reported) || fail 'the other Session was not asked'
+    check "the asking is another: $said" [ "${said#Usage limit: the weekly usage of your login is 85%}" != "$said" ]
+    sleep 5
+    check 'the asked Session was ended during its turn' running
+    send "go on $run" 6
+    wait_for 90 'end of the asked, idle Session' entry usage_limit
+
+    wait_for 260 'Session from the handoff after the reset' followed
+    check "more than one Session followed: $others" [ "$(wc -w <<<"$others")" -eq 1 ]
+    session=$others
+    turn 1
+    check 'the new Session did not start from the handoff' has ".type == \"user.message\" and
+      (.text | startswith(\"Session $closer closed itself\") and endswith(\"usage handoff $run\"))"
   }
 fi

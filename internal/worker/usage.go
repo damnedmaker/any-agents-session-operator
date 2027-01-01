@@ -26,38 +26,48 @@ import (
 )
 
 // limit is what the usage limit of a pool says now: the condition, nil without an enabled limit
-// that can work, and whether the pool starts no new Session. usage is asked only for such a limit.
+// that can work, whether the pool starts no new Session, and whether the handoffs wait: a window is
+// above the line of soft or selfClose, so a Session that followed one would be asked in turn. usage
+// is asked only for such a limit.
 func (d *dispatcher) limit(ctx context.Context, p *v1alpha1.SessionPool,
-	usage func() (metrics.Usage, error)) (*metav1.Condition, bool, error) {
+	usage func() (metrics.Usage, error)) (c *metav1.Condition, held, handoffsWait bool, err error) {
 	t := p.Spec.MaxUsageThreshold
 	if t == nil || !t.Enabled {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	var (
 		agent v1alpha1.Agent
 		auth  v1alpha1.AgentAuth
 	)
-	err := d.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(p.Spec.AgentRef)}, &agent)
+	err = d.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(p.Spec.AgentRef)}, &agent)
 	if err == nil {
 		err = d.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(agent.Spec.AuthRef)}, &auth)
 	}
 	// Without its login the limit cannot be checked, so nothing starts.
 	if err != nil {
-		return nil, true, client.IgnoreNotFound(err)
+		return nil, true, false, client.IgnoreNotFound(err)
 	}
 	if render.CheckUsageLimit(t, &auth) != nil {
-		return nil, true, nil
+		return nil, true, false, nil
 	}
 	login := render.UsageLogin(&auth)
 	used, err := usage()
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	cred := metrics.Credential{Namespace: p.Namespace, Secret: login.Secret, Key: login.Key}
 	now := time.Now().UTC()
 	windows, unknown := limitedWindows(t, login.Kind, used.Windows[cred], used.Cost[login.Auth], now)
 	var reached, ahead []string
 	for _, w := range windows {
+		if pace := t.Pace; pace != nil && pace.Soft != nil {
+			_, above := w.over(now, pace.Soft.Percent, pace.Soft.NotBelow)
+			handoffsWait = handoffsWait || above
+			if pace.SelfClose != nil {
+				_, asks := w.over(now, pace.SelfClose.Percent, pace.SelfClose.NotBelow)
+				handoffsWait = handoffsWait || asks
+			}
+		}
 		switch {
 		case w.used >= w.limit && w.name == costWindow:
 			reached = append(reached, fmt.Sprintf("cost %s this month, limit %s, starts again %s",
@@ -73,7 +83,7 @@ func (d *dispatcher) limit(ctx context.Context, p *v1alpha1.SessionPool,
 			}
 		}
 	}
-	c := &metav1.Condition{
+	c = &metav1.Condition{
 		Type: v1alpha1.ConditionWithinUsageLimit, Status: metav1.ConditionTrue, Reason: "BelowLimit",
 		ObservedGeneration: p.Generation,
 	}
@@ -85,7 +95,7 @@ func (d *dispatcher) limit(ctx context.Context, p *v1alpha1.SessionPool,
 	case len(unknown) > 0:
 		c.Status, c.Reason, c.Message = metav1.ConditionUnknown, "NoFigure", strings.Join(unknown, "; ")
 	}
-	return c, c.Status == metav1.ConditionFalse, nil
+	return c, c.Status == metav1.ConditionFalse, handoffsWait, nil
 }
 
 // costWindow is the calendar month of a limit in dollars.

@@ -44,7 +44,9 @@ field, so a stored pool loses it: until you set [`pace.selfClose`](usage.md#clos
 needs `soft` and `hard`, no Session of it is asked or ended. No Session is resumed any more.
 
 `pace.hard` now has `notBelow: 50`, so it holds new Sessions from half of the limit only. With
-`selfClose` it also ends asked, idle Sessions. Coming from 0.28.0, read the next section too.
+`selfClose` it also ends asked, idle Sessions. The trigger kind `handoff` is now the operator's: a
+message to a pool may not name it, also when `spec.triggerKinds` lists it. Coming from 0.28.0, read
+the next section too.
 
 ## From 0.28.0
 

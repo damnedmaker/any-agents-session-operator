@@ -112,6 +112,8 @@ func (s *slots) End(context.Context, controller.SessionRef, string) error { retu
 
 func (s *slots) Paused(context.Context, controller.SessionRef) error { return nil }
 
+func (s *slots) Handoff(context.Context, *v1alpha1.Session, string) error { return nil }
+
 func (s *slots) Cancel(context.Context, controller.SessionRef) error { return nil }
 
 func (s *slots) Event(_ context.Context, session *v1alpha1.Session) (bool, error) {

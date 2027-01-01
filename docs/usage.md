@@ -230,6 +230,22 @@ A Session is ended only when all of these hold. The run ends with the reason `us
 
 So a busy Session goes on, also past the limit, and `hard` without `selfClose` ends nothing.
 
+#### The Session that follows
+
+When a Session that was asked calls `self_close` with an explanation, one new Session of the pool
+starts from it. It has an empty context: a fixed introduction and the explanation are its first
+prompt. It takes the labels, priority and key of the closed one, so later messages with that key
+reach it, and its trigger has the kind `handoff`. If a Session with the key lives by then, it gets
+the text as a message instead.
+
+It waits like every new Session, for `hard` and `maxSessions`, and also until no limited window is
+above the line of `soft`, so that it is not asked again at once. Other new Sessions of the pool do
+not wait for that. Events with its key join the waiting handoff, so they wait too. A person can
+remove it from the queue.
+
+Nothing follows a Session that gave a blank explanation, was ended when idle, crashed, was stopped
+or closed itself without being asked. The explanation is cut at 4096 characters.
+
 An example, with a week from Monday 2027-01-04 00:00 UTC:
 
 ```yaml
@@ -255,6 +271,9 @@ spec:
 | Friday 00:00 | 52% | 41.1% | 45.7% | 50.3% | No new Session. An asked one is ended once idle |
 | Saturday 00:00 | 52% | 51.4% | 57.1% | 62.9% | New Sessions start again. The asking stays |
 | Sunday 00:00 | 52% | 61.7% | 68.6% | 75.4% | The all-clear: used is nine tenths of the `soft` line or less |
+
+A Session that closed itself on Friday with 52% used is followed from Saturday 01:20, when the
+`soft` line reaches 52%.
 
 ## The condition of the pool
 

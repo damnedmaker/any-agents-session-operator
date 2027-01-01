@@ -24,6 +24,9 @@ type SessionRef struct {
 type Dispatcher interface {
 	// Enqueue queues a Session that has not run yet. It may be repeated.
 	Enqueue(ctx context.Context, s *v1alpha1.Session) error
+	// Handoff queues the Session that follows s, which closed itself at the usage limit of its
+	// pool, to start from the explanation. It may be repeated.
+	Handoff(ctx context.Context, s *v1alpha1.Session, explanation string) error
 	// Ended tells whether the Session takes nothing more, why, and what the agent said of it.
 	Ended(ctx context.Context, ref SessionRef) (reason, message string, ended bool, err error)
 	// End marks the Session ended for good. It may be repeated; the first reason stays.

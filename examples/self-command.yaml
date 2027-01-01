@@ -8,7 +8,7 @@ metadata:
 spec:
   authRef: claude
   harness:
-    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.28.0
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.29.0
   selfCommand:
     enabled: true
     allowedCommands:        # the default, written out

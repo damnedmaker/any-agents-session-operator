@@ -307,14 +307,6 @@ long_namespace() { # the release again, to watch it too
   if wants rolling; then export OPERATOR_VERSION; OPERATOR_VERSION=$(cat "$work/released"); fi
   bash "$up" operator
 }
-# Built now, so that the upgrade under traffic has them cached.
-images() {
-  local image
-  for image in operator wrapper gvisor; do
-    docker build --provenance=false -f "$root/images/$image/Dockerfile" -t "aaso.local/any-agents-session-$image:build" "$root"
-  done
-}
-
 if wants rolling || wants functions || wants load || wants failures || wants gvisor; then
   if ((ready)) && kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
     result FAIL "cluster: $CLUSTER_NAME is there already, not touched"
@@ -325,7 +317,9 @@ if wants rolling || wants functions || wants load || wants failures || wants gvi
   if wants rolling; then
     setup cluster 1200 released
     [[ ! -s $work/released ]] || echo "release taken: $(cat "$work/released")"
-    setup images 900 images
+    # Built and loaded into the nodes now: under traffic the upgrade then builds from cache and
+    # loads nothing, so it does not take the disk from the copies that answer.
+    setup images 900 bash "$up" images
   else
     setup cluster 1200 bash "$up" up
   fi

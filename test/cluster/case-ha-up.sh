@@ -47,23 +47,39 @@ YAML
 
   # For a request that the webhook or the MCP gateway refused: what their Services held, about once
   # a second, in the EndpointSlices and on the nodes of the two that call (Cilium, which picks the
-  # pod): the traffic pod and, for the MCP gateway, the pod of the main Session.
+  # pod): the traffic pod and, for the MCP gateway, the pod of the main Session. Also the restarts of
+  # the release's pods, and whether each read worked.
   ha_sample() {
     local of="app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component in (webhook,mcp-gateway)" nodes node agent vips
+    local r pods pod
     nodes=$(k get pod "$HA_POD" "$(session=$main session_pod)" -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' |
       sort -u)
     vips=$(op get svc -l "$of" -o json | jq -c '[.items[] | {key: .spec.clusterIP, value: .metadata.name}] | from_entries')
     while :; do
+      r=ok
       op get endpointslices -l "$of" -o json | jq -r --arg t "$(date +%s.%3N)" '.items[]
         | "\($t) \(.metadata.labels["kubernetes.io/service-name"]) slice " + ([.endpoints[]? | "\(.addresses[0])=" +
           (if .conditions.ready then "ready" elif .conditions.terminating then "ending" else "unready" end)]
-          | sort | join(","))' || true
+          | sort | join(","))' || r=failed
+      echo "$(date +%s.%3N) slices sample $r"
       for node in $nodes; do
+        r=ok
         agent=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector "spec.nodeName=$node" -o name) &&
           timeout 10 kubectl -n kube-system exec "$agent" -c cilium-agent -- cilium-dbg service list -o json |
           jq -r --arg t "$(date +%s.%3N)" --arg node "$node" --argjson vips "$vips" '.[].status.realized
             | $vips[."frontend-address".ip] as $svc | select($svc) | "\($t) \($svc) node:\($node) " +
-              ([."backend-addresses"[]? | "\(.ip)=\(.state // "active")"] | sort | join(","))' || true
+              ([."backend-addresses"[]? | "\(.ip)=\(.state // "active")"] | sort | join(","))' || r=failed
+        echo "$(date +%s.%3N) node:$node sample $r"
+      done
+      r=ok
+      pods=$(ha_pods) || r=failed
+      echo "$(date +%s.%3N) pods sample $r"
+      jq -r --arg t "$(date +%s.%3N)" '.items[]? | "\($t) \(.metadata.name) pod " + ([.status.containerStatuses[]? |
+        "restarts=\(.restartCount)" + (.lastState.terminated | if . then ",\(.reason)/\(.exitCode)" else "" end)] | join(";"))' <<<"$pods"
+      # The log of before a restart goes with the pod, which a rollout soon replaces.
+      for pod in $(jq -r '.items[]? | select((.metadata.labels["app.kubernetes.io/component"] | IN("webhook", "mcp-gateway")) and
+        any(.status.containerStatuses[]?; .restartCount > 0)) | .metadata.name' <<<"$pods"); do
+        [[ -s $tmp/$case.previous-$pod ]] || op logs "$pod" --previous --tail=20 >"$tmp/$case.previous-$pod" || true
       done
       sleep 1
     done
@@ -284,6 +300,7 @@ YAML
       ha_changes "$tmp/$case.services" >&2
       [[ -s $tmp/$case.services ]] || echo 'no samples' >&2
       tail -n 5 "$tmp/$case.services-errors" >&2
+      tail -v -n 20 "$tmp/$case".previous-* >&2 2>/dev/null || true
     fi
     check "$(wc -l <"$bad" | tr -d ' ') wrong, the first: $(head -3 "$bad" | tr '\n' ';')" test ! -s "$bad"
   }

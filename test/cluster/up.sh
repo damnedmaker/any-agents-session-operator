@@ -4,6 +4,7 @@
 #
 #   CLUSTER_KUBECONFIG=/path/kubeconfig test/cluster/up.sh [up]            # all of it
 #   CLUSTER_KUBECONFIG=/path/kubeconfig test/cluster/up.sh operator        # install or upgrade the operator only
+#   CLUSTER_KUBECONFIG=/path/kubeconfig test/cluster/up.sh images          # build and load the images only
 #   CLUSTER_KUBECONFIG=/path/kubeconfig test/cluster/up.sh run [case...]   # run.sh against it
 #   CLUSTER_KUBECONFIG=/path/kubeconfig test/cluster/up.sh down
 #
@@ -181,6 +182,16 @@ YAML
   rollout "$OPERATOR_NAMESPACE" deployment/s3 240
 }
 
+# Whether every node has the image, whose tag names the content. kind load alone loads it again
+# with Docker's containerd store, as the IDs of Docker and of the nodes differ.
+loaded() { # image
+  local node nodes
+  nodes=$(kind get nodes --name "$CLUSTER_NAME") && [[ -n $nodes ]] || return 1
+  for node in $nodes; do
+    docker exec "$node" crictl inspecti -q "$1" >/dev/null 2>&1 || return 1
+  done
+}
+
 # Sets repository and tag to images of this working tree that are in every node. The tag follows
 # the content, so that an upgrade rolls the pods exactly when an image changed.
 build() {
@@ -194,7 +205,7 @@ build() {
   tag=dev-$(cksum <<<"$ids" | cut -d' ' -f1)
   for image in operator wrapper gvisor; do
     docker tag "$repository-$image:build" "$repository-$image:$tag"
-    kind load docker-image "$repository-$image:$tag" --name "$CLUSTER_NAME"
+    loaded "$repository-$image:$tag" || kind load docker-image "$repository-$image:$tag" --name "$CLUSTER_NAME"
   done
 }
 
@@ -254,6 +265,7 @@ operator)
   trap diagnose EXIT
   operator
   ;;
+images) build ;;
 run) # run.sh takes the current context
   [[ $(kubectl --kubeconfig "$KC" config current-context) == "$context" ]] ||
     { echo "the current context of $KC is not $context" >&2; exit 2; }
@@ -266,7 +278,7 @@ down)
   docker volume rm -f "$volume" >/dev/null
   ;;
 *)
-  echo "up.sh [up|operator|run [case...]|down], not '$1'" >&2
+  echo "up.sh [up|operator|images|run [case...]|down], not '$1'" >&2
   exit 2
   ;;
 esac

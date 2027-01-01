@@ -19,7 +19,7 @@ spec:
   authRef: monitored
   selfCommand: {enabled: true} # self_close, which the asking of selfClose names
   harness:
-    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.30.0
+    image: ghcr.io/damnedmaker/any-agents-session-wrapper:0.31.0
 ---
 apiVersion: any-agents.io/v1alpha1
 kind: SessionPool

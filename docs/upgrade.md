@@ -37,6 +37,19 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.30.0
+
+**Breaking:** `spec.nudges` of an `Agent` has no default list any more. An `Agent` without the field
+gets no [nudges](agents.md#nudges).
+
+- A stored `Agent` keeps the three default entries it was given, also through an apply that leaves
+  the field out. To keep them, write them into your manifest, as
+  [`examples/self-command.yaml`](../examples/self-command.yaml) does. To remove them, apply
+  `nudges: []`.
+- The list is now replaced as a whole. Server-side apply (also Helm 4) reports a conflict on
+  `.spec.nudges` if another writer set the stored entries, for example one that created the `Agent`
+  without server-side apply. Apply once with `--force-conflicts` then.
+
 ## From 0.29.0
 
 **Breaking:** `pace.close`, with `wait`, `latest` and `resume`, is gone. The new CRD has no such

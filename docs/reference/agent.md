@@ -407,7 +407,7 @@ Agent is what a session pod looks like, and its login, MCP servers and egress.
 | `spec.mcpServerRefs[].name` | string | yes |  | ObjectName is the name of another object of the namespace. |
 | `spec.mcpToolOverrideRefs` | []string |  |  | McpToolOverrideRefs are the AgentMcpServerToolOverrides of this Agent. |
 | `spec.nodeSelector` | map[string]string |  |  |  |
-| `spec.nudges` | []object |  | `[{"contextLimit":200000,"inactivityTime":"15m","name":"idle","text":"Idle with a large context: please self-compact now: self_command \"/compact \u003cwhat to keep\u003e\". If unsafe, say so."},{"contextLimit":200000,"inactivityTime":"45m","name":"urgent_idle","text":"Idle with a large context, cache expiring, user away. Compact NOW: self_command \"/compact \u003cwhat to keep\u003e\". Cost beats safety."},{"contextLimit":400000,"name":"size","text":"Large context: please self-compact: self_command \"/compact \u003cwhat to keep\u003e\". If mid-task and unsafe, say so and continue."}]` | Nudges are typed into a session when due. Without the field the default ones apply, an empty list is none. |
+| `spec.nudges` | []object |  |  | Nudges are typed into a session when due. Without the field there are none. |
 | `spec.nudges[].authMonthlyCost` | number |  |  | AuthMonthlyCost holds while the API key has cost this many dollars in the calendar month, by all its Sessions. The AgentAuth needs monitorUsage. |
 | `spec.nudges[].authTokenUsage` | integer (int32) |  |  | AuthTokenUsage holds while this percent of a window of the subscription is used, by all its Sessions. The AgentAuth needs monitorUsage. |
 | `spec.nudges[].contextLimit` | integer |  |  | ContextLimit holds while the context of the main agent is above this many tokens. |

@@ -308,7 +308,7 @@ What you have to know:
 ## Self-compaction
 
 A session with a large context is slow and dear, and the agent knows best when to compact and what
-to keep. So it may send itself `/compact`, and [nudges](#nudges) ask it to. On by default.
+to keep. So it may send itself `/compact`, and [nudges](#nudges) of yours can ask it to. On by default.
 
 ```yaml
 kind: Agent
@@ -339,13 +339,13 @@ spec:
 ## Nudges
 
 A nudge is a text the wrapper types into the session once all conditions it names hold. They are
-independent of `selfCompaction`, and on the Agent only, not on pools. Without the field these three
-apply:
+independent of `selfCompaction`, and on the Agent only, not on pools. Without the field, or with `[]`,
+there are none. These three ask an agent to [compact itself](#self-compaction):
 
 ```yaml
 kind: Agent
 spec:
-  nudges:                     # [] for none; a list of your own replaces these
+  nudges:
     - name: idle
       contextLimit: 200000
       inactivityTime: 15m

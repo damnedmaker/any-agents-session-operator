@@ -3,11 +3,14 @@
 # The usage case: a pool at its limit starts no new Session until the window resets, and with close
 # it closes a run and continues its Session after the reset. In the session pod this is the script of
 # the prompts "usage ..."; run.sh sources it for the case and for what it needs. The figures are made
-# up, the reset is 60 s after the report.
+# up, the reset is 60 s after the report, and 120 s after the report of the run that close acts on,
+# which has to be closed before it.
 if [[ -n ${transcript:-} ]]; then
   answer "usage: $line"
-  [[ $line != 'usage report '* ]] || status "$(jq -nc --arg s "$sid" \
-    '{session_id: $s, rate_limits: {seven_day: {used_percentage: 85, resets_at: (now + 60 | floor)}}}')"
+  after=60
+  [[ $line != 'usage report close '* ]] || after=120
+  [[ $line != 'usage report '* ]] || status "$(jq -nc --arg s "$sid" --argjson after "$after" \
+    '{session_id: $s, rate_limits: {seven_day: {used_percentage: 85, resets_at: (now + $after | floor)}}}')"
 else
   cleanup_usage() {
     local failed=0
@@ -107,7 +110,7 @@ YAML
     sleep 5
     check 'a message continued the closed Session' closed_by_usage
     # Only read from here on: the reset continues it. Turn 2 answered the closing.
-    turn 3 180
+    turn 3 240
     check 'the resume text did not come first' says 3 'usage: usage resumed'
     turn 4 60
     check 'the waiting message was not answered' says 4 'done'

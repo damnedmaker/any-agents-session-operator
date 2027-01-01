@@ -228,7 +228,9 @@ and with what words. A run that ends otherwise drops it, and the next run is ask
 A closed Session is continued once its pool holds no new Sessions any more: used is at or below the
 line of `hard` and under the limit, in every window. Removing `close` (or `pace`, or `enabled`)
 continues it too. It goes through the queue, so `maxSessions` bounds how many run at once, and it is
-ahead of new Sessions. One that still waits for a slot when the pool holds again is taken back.
+ahead of new Sessions. One that still waits for a slot when the pool holds again is taken back. The
+limit of the pool is checked against the login of the Session's own Agent, also after the pool got
+another `agentRef`.
 
 The conversation goes on in a new pod with `resume.message`, then the messages that waited. A
 Session with nothing left to do is told to say so and end. The default:

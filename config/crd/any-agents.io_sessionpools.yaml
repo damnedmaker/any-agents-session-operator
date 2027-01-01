@@ -92,6 +92,46 @@ spec:
                     type: number
                   enabled:
                     type: boolean
+                  pace:
+                    properties:
+                      hard:
+                        properties:
+                          percent:
+                            default: 110
+                            format: int32
+                            maximum: 200
+                            minimum: 1
+                            type: integer
+                        type: object
+                      soft:
+                        properties:
+                          every:
+                            default: 24h
+                            maxLength: 32
+                            type: string
+                            x-kubernetes-validations:
+                            - message: must be above zero
+                              rule: duration(self) > duration('0s')
+                          message:
+                            default: 'Usage notice: the {window} usage of your login
+                              is {used}, above the {line} allowed by now. It is back
+                              under at {until}. Lower your use as your rules say.'
+                            maxLength: 4096
+                            minLength: 1
+                            type: string
+                            x-kubernetes-validations:
+                            - message: at most 4096 bytes
+                              rule: size(bytes(self)) <= 4096
+                            - message: cannot start with / or !
+                              rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
+                          percent:
+                            default: 100
+                            format: int32
+                            maximum: 200
+                            minimum: 1
+                            type: integer
+                        type: object
+                    type: object
                   weekly:
                     format: int32
                     maximum: 100

@@ -1,5 +1,6 @@
 # A pool that starts no new Session once its subscription has used 90% of the week or 80% of five
-# hours. See docs/usage.md. The Claude token is in the Secret claude-login of the namespace.
+# hours. It starts none while the week is used ahead of its pace, and tells the running ones before
+# that. See docs/usage.md. The Claude token is in the Secret claude-login of the namespace.
 apiVersion: any-agents.io/v1alpha1
 kind: AgentAuth
 metadata:
@@ -29,3 +30,6 @@ spec:
     enabled: true
     5h: 80
     weekly: 90
+    pace:
+      soft: {}              # a notice to each running Session, once a day per window
+      hard: {percent: 120}

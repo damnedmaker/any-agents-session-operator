@@ -1,7 +1,7 @@
 # Usage of a login and limits of a pool
 
 Builds on: [warm sessions](warm.md).
-New here: a pool that stops starting Sessions at a usage limit.
+New here: a pool that stops starting Sessions at a usage limit, or ahead of it by a pace.
 
 ## The step
 
@@ -30,6 +30,7 @@ The operator can show what a login has used. A pool can stop starting new Sessio
 
 - [Switch it on](#switch-it-on)
 - [While a limit is reached](#while-a-limit-is-reached)
+- [Pace a limit over its window](#pace-a-limit-over-its-window)
 - [The condition of the pool](#the-condition-of-the-pool)
 - [What is refused](#what-is-refused)
 - [Switch it off](#switch-it-off)
@@ -77,6 +78,51 @@ A limit is reached when the figure is equal to it or above it. One reached limit
 | A `Schedule` | As with a full pool: with `queueMissed` it waits. Else runs are `no_slot` once what waits fills `maxSessions` |
 | The window resets, the month begins, the limit is raised or switched off | The next pass starts what waits, up to `maxSessions` |
 
+## Pace a limit over its window
+
+A limit alone lets the whole window be used in its first hour. `pace` holds it against the part of
+the window that has passed:
+
+line = limit of the window x passed share of the window x `percent` / 100
+
+With `weekly: 50` and `percent: 110`, half a week after a reset the line is 27.5. A setting applies
+while the used figure is above its line. The limit itself works as before.
+
+```yaml
+kind: SessionPool
+spec:
+  maxUsageThreshold:
+    enabled: true
+    weekly: 90
+    pace:                 # soft and hard are each optional; none sets the other
+      soft:
+        percent: 100      # 1 to 200, default 100
+        every: 24h        # default 24h
+        message: "..."    # at most 4096 bytes, no slash or shell command
+      hard:
+        percent: 110      # 1 to 200, default 110
+```
+
+`soft: {}` or `hard: {}` takes all defaults. The windows are `5h` and `weekly`, which end at their
+reset and last 5 hours and 7 days, and for `cost` the calendar month (UTC). Both settings are for
+all of them. A window without a figure holds and tells nothing. The line starts at 0, so just after
+a reset any use is above it.
+
+| Setting | While used is above its line |
+|---|---|
+| `hard` | As [at a limit](#while-a-limit-is-reached): no new Session. Running ones and messages to them go on |
+| `soft` | New Sessions start as before. Each running Session of the pool is sent `message` |
+
+The notice of `soft` is typed into the running pod past the queue, so it neither continues nor
+revives a Session. A run gets it once per window in each period of `every`. The periods are fixed,
+counted from 1970-01-01 UTC, so two notices can be closer together than `every`. In `message`,
+`{window}`, `{used}`, `{line}` and `{until}` (when used is no longer above the line) are filled in.
+The default:
+
+```
+Usage notice: the {window} usage of your login is {used}, above the {line} allowed by now. It is back under at {until}. Lower your use as your rules say.
+```
+
 ## The condition of the pool
 
 A pool with an enabled limit that can work has the condition `WithinUsageLimit`.
@@ -86,6 +132,7 @@ A pool with an enabled limit that can work has the condition `WithinUsageLimit`.
 | `True` | `BelowLimit` | |
 | `False` | `LimitReached` | `weekly 83%, limit 80%, resets 2026-12-26T11:00:00Z` |
 | `False` | `LimitReached` | `cost $26.10 this month, limit $25.50, starts again 2027-01-01T00:00:00Z` |
+| `False` | `AbovePace` | `weekly 44%, above its pace, back under 2026-12-26T11:00:00Z` |
 | `Unknown` | `NoFigure` | `no figure yet: 5h` |
 
 `Unknown` starts Sessions. A figure is unknown before the first answer and after its reset time.

@@ -353,6 +353,7 @@ func (f *follower) collect(ctx context.Context, ref controller.SessionRef, ip st
 		watch.Go(func() { f.watchIdle(watching, ref, to, asked) })
 		watch.Go(func() { f.watchRunMax(watching, ref, to) })
 		watch.Go(func() { f.watchTokenMax(watching, ref, to) })
+		watch.Go(func() { f.watchPace(watching, ref, to) })
 	}
 	saving, stopSaving := context.WithCancel(ctx)
 	saved := make(chan struct{})

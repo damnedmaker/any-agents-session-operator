@@ -106,8 +106,7 @@ spec:
                             default: 'Usage limit: the {window} usage of your login
                               is {used}, above {line}. Stop now: finish or park your
                               work and write a short handover. This session is closed
-                              in {wait} and continued once usage is back under: do
-                              not end it yourself.'
+                              in {wait}.'
                             maxLength: 4096
                             minLength: 1
                             type: string
@@ -128,30 +127,6 @@ spec:
                             maximum: 200
                             minimum: 1
                             type: integer
-                          resume:
-                            default: {}
-                            properties:
-                              keep:
-                                default: 168h
-                                maxLength: 32
-                                type: string
-                                x-kubernetes-validations:
-                                - message: must be above zero
-                                  rule: duration(self) > duration('0s')
-                              message:
-                                default: 'Usage is back under its pace. You were closed
-                                  at the usage limit: read your handover and continue
-                                  the unfinished work. If nothing is left, say so
-                                  and end.'
-                                maxLength: 4096
-                                minLength: 1
-                                type: string
-                                x-kubernetes-validations:
-                                - message: at most 4096 bytes
-                                  rule: size(bytes(self)) <= 4096
-                                - message: cannot start with / or !
-                                  rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
-                            type: object
                           wait:
                             default: 15m
                             maxLength: 32

@@ -531,13 +531,6 @@ func (p *pod) idleMS() int64 {
 	return time.Since(p.last).Milliseconds()
 }
 
-// idle ends every turn.
-func (p *pod) idle() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.busy, p.last = 0, time.Now()
-}
-
 // selfClose is what the wrapper does when claude calls self_close.
 func (p *pod) selfClose(explanation string) {
 	p.mu.Lock()

@@ -96,9 +96,9 @@ for every sender.
 | cut by a crash, a lost pod or a drained node, and to be continued | alive |
 | Claude did not get ready, the next try is due | alive |
 | stopped by [`runMax`](agents.md#run-time-limit) or [`tokenMax`](agents.md#token-limit), for up to `idleTimeout` | alive |
-| closed at [the pace](usage.md#close) of its pool, until it is [continued](usage.md#continuation), for up to `resume.keep` | alive |
 | idle for `idleTimeout`, stopped, deleted, removed from the queue | ended |
 | closed by its agent with `self_close` | ended |
+| closed at [the pace](usage.md#close) of its pool | ended |
 | failed for good: too many crashes, 8 failed starts, broken pod protocol | ended |
 
 **Idle end.** `idleTimeout` of the `Agent` is 1h by default, and `0` never ends a Session. A

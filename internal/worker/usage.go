@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -159,9 +160,11 @@ func (w window) fill(message string, line float64, until time.Time, more ...stri
 // names the run, the window and the period, so an operator that takes over does not say it again.
 //
 // Above the close line it asks the agent once to hand over. The condition CloseAsked holds since
-// when and with what words, so an operator that takes over goes on. Once wait has passed it closes
-// due, for watchIdle to end the run when idle; at latest it has the pod stopped.
-func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target, due chan struct{}) {
+// when and with what words, so an operator that takes over goes on. While wait has passed since,
+// due is set, for watchIdle to end the run when idle; at latest it has the pod stopped. A pool
+// without close takes both back.
+func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target,
+	due *atomic.Bool, wake chan<- struct{}) {
 	failed := func(what string, err error) {
 		slog.Warn(what, "namespace", ref.Namespace, "session", ref.Name, "run", ref.Run, "err", err)
 	}
@@ -207,31 +210,57 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		}
 		wait = idleLook
 		var pool v1alpha1.SessionPool
-		err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.PoolRef)}, &pool)
-		t := pool.Spec.MaxUsageThreshold
-		if err != nil || t == nil || !t.Enabled || t.Pace == nil || t.Pace.Soft == nil && t.Pace.Close == nil {
+		// A pool that cannot be read says nothing: what was set stays.
+		if err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.PoolRef)}, &pool); err != nil {
 			continue
 		}
-		soft, end := t.Pace.Soft, t.Pace.Close
-		wait = 5 * time.Second
-		// Asked: it ends whatever the usage is now, and is not told of the soft line any more.
-		if c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked); c != nil {
-			if end == nil {
+		var (
+			soft *v1alpha1.SoftPace
+			end  *v1alpha1.ClosePace
+		)
+		t := pool.Spec.MaxUsageThreshold
+		if t != nil && t.Enabled && t.Pace != nil {
+			soft, end = t.Pace.Soft, t.Pace.Close
+		}
+		c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked)
+		if end == nil {
+			due.Store(false)
+			if c != nil {
+				// Set again, close asks anew.
+				err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
+					return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionCloseAsked)
+				})
+				if err != nil {
+					failed("taking back the asking to end failed", err)
+				}
+			}
+			if soft == nil {
 				continue
 			}
+		}
+		wait = 5 * time.Second
+		// Asked: it ends whatever the usage is now, and is not told of the soft line any more.
+		if c != nil && end != nil {
 			since := time.Since(c.LastTransitionTime.Time)
 			if end.Latest != nil && since >= end.Latest.Duration {
 				err := f.stopAtLimit(ctx, ref, controller.StoppedByUsage, "closed at the usage limit of its pool")
 				if err != nil {
 					failed("stopping a run at the usage limit failed", err)
 				}
-			} else if say(fmt.Sprintf("%d:close", ref.Run), c.Message) && since >= end.Wait.Duration && due != nil {
-				close(due)
-				due = nil
+				continue
+			}
+			// The id names the time of the asking: a new one is typed again.
+			passed := say(fmt.Sprintf("%d:close:%d", ref.Run, c.LastTransitionTime.Unix()), c.Message) && since >= end.Wait.Duration
+			if !due.Swap(passed) && passed {
+				select {
+				case wake <- struct{}{}:
+				default:
+				}
 			}
 			continue
 		}
 		if login == nil {
+			var err error
 			if login, err = f.loginOf(ctx, ref); err != nil {
 				failed("reading the login of a run failed", err)
 				continue

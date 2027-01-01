@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"k8s.io/apimachinery/pkg/types"
@@ -22,27 +23,22 @@ const (
 )
 
 // watchIdle ends the run of a pod whose claude was idle for the idleTimeout of its Agent, or
-// asked for the end and finished its reply, or is idle after due was closed (the wait of
-// close of its pool is over): it marks the Session ended, unless a message waits, and then asks
+// asked for the end and finished its reply, or is idle while due says that the wait of close of
+// its pool is over: it marks the Session ended, unless a message waits, and then asks
 // the pod to close. A pod that refuses takes the mark back. asked ends a wait.
-func (f *follower) watchIdle(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target, asked, due <-chan struct{}) {
+func (f *follower) watchIdle(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target, asked <-chan struct{}, due *atomic.Bool) {
 	s := queueRef(ref)
 	// What an Agent has by default, for one that is gone before it was read.
 	timeout := time.Hour
 	// An operator that stopped after the mark is made good here.
 	by, _, ended, err := slots{queue: f.Queue}.Ended(ctx, ref)
 	marked := err == nil && ended && (by == queue.ReasonIdle || by == queue.ReasonSelfClosed || by == queue.ReasonUsageLimit)
-	var (
-		wait    time.Duration
-		closing bool
-	)
+	var wait time.Duration
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-asked:
-		case <-due:
-			closing, due = true, nil
 		case <-time.After(wait):
 		}
 		wait = idleSoon
@@ -59,7 +55,7 @@ func (f *follower) watchIdle(ctx context.Context, ref controller.SessionRef, to 
 					continue // the reply goes on
 				}
 				reason, message = queue.ReasonSelfClosed, state.SelfClose.Explanation
-			case closing:
+			case due.Load():
 				if state.IdleMS == 0 {
 					continue // a turn or a background task runs
 				}

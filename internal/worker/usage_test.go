@@ -413,12 +413,58 @@ func TestARunIsClosedAtLatestWhileBusy(t *testing.T) {
 	w := newWorld(t)
 	w.idle(0)
 	w.monitored()
-	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Latest: &metav1.Duration{Duration: 3 * time.Second}}))
+	d := &metav1.Duration{Duration: 3 * time.Second}
+	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: d, Latest: d}))
 	w.operate()
 	one := name(w.enqueue(p, "one"))
 	w.answered(one, "one")
 	w.send(one, "m1", "long work")
 	w.pod(one).halfway(44)
+	w.closedByUsage(one)
+	w.clean()
+}
+
+// closeOf sets close of the pool p.
+func (w *world) closeOf(c *v1alpha1.ClosePace) {
+	w.t.Helper()
+	w.eventually("the pool", func() bool {
+		var pool v1alpha1.SessionPool
+		must(w.t, w.get("p", &pool))
+		pool.Spec.MaxUsageThreshold.Pace.Close = c
+		return k8s.Update(context.Background(), &pool) == nil
+	})
+}
+
+func TestARemovedCloseEndsNothingAndAsksAnewWhenSetAgain(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	c := v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: 8 * time.Second}}
+	p := w.pool("p", 1, closing(c))
+	w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+	w.send(one, "m1", "long work")
+	pod := w.pod(one)
+	pod.halfway(44)
+	w.eventually("the asking", func() bool { return len(w.notices(one)) == 1 })
+	time.Sleep(15 * time.Second) // past the wait, and busy
+
+	w.closeOf(nil)
+	w.eventually("taken back", func() bool { return w.asked(one) == nil })
+	pod.mu.Lock()
+	pod.busy, pod.last = 0, time.Now()
+	pod.mu.Unlock()
+	time.Sleep(3 * time.Second)
+	if w.row0(one).Ended {
+		t.Fatal("ended without close")
+	}
+
+	w.closeOf(&c)
+	w.eventually("asked again", func() bool { return len(w.notices(one)) == 2 })
+	if w.row0(one).Ended {
+		t.Fatal("ended before the new wait was over")
+	}
 	w.closedByUsage(one)
 	w.clean()
 }

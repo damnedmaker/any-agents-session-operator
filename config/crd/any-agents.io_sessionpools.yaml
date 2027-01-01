@@ -135,6 +135,9 @@ spec:
                             - message: must be above zero
                               rule: duration(self) > duration('0s')
                         type: object
+                        x-kubernetes-validations:
+                        - message: latest must not be below wait
+                          rule: '!has(self.latest) || duration(self.latest) >= duration(self.wait)'
                       hard:
                         properties:
                           percent:

@@ -235,19 +235,20 @@ type HardPace struct {
 	Percent int32 `json:"percent,omitempty"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!has(self.latest) || duration(self.latest) >= duration(self.wait)",message="latest must not be below wait"
 type ClosePace struct {
 	// Percent scales the line of Close.
 	// +kubebuilder:default=140
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=200
 	Percent int32 `json:"percent,omitempty"`
-	// Wait is how long after the message a Session is not ended; after it, it ends once idle.
+	// Wait is how long after a Session was asked it is not ended; after it, it ends once idle.
 	// +kubebuilder:default="15m"
 	// +kubebuilder:validation:Type=string
 	// +kubebuilder:validation:MaxLength=32
 	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
 	Wait *metav1.Duration `json:"wait,omitempty"`
-	// Latest is how long after the message a Session is ended even while busy; never without it.
+	// Latest is how long after a Session was asked it is ended even while busy; never without it.
 	// +kubebuilder:validation:Type=string
 	// +kubebuilder:validation:MaxLength=32
 	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"

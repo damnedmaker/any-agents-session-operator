@@ -106,7 +106,7 @@ spec:
       close:
         percent: 140      # 1 to 200, default 140, not below hard.percent
         wait: 15m         # default 15m
-        latest: 1h        # default none
+        latest: 1h        # default none, not below wait
         notBelow: 50      # 0 to 100, default 50
         message: "..."    # as for soft
 ```
@@ -147,12 +147,15 @@ never above the limit. The default:
 Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}.
 ```
 
-From then on the Session is ended, even if the line has moved above used again:
+From then on the Session is ended, even if the line has moved above used again, for as long as the
+pool has `close`. Removing it (or `pace`, or `enabled`) takes the asking back, and setting it again
+asks anew. `wait` and `latest` count from when the Session was asked, not from when Claude took the
+message.
 
 | When | How |
 |---|---|
 | `wait` has passed, and no turn, background task or waiting message is left | As [at the idle end](triggers.md#alive-or-ended), which also still applies during `wait` |
-| `latest` has passed since the message, also while busy | The pod is stopped as with `spec.stop`: `stopMessage` and stop hooks of the Agent run |
+| `latest` has passed, also while busy | The pod is stopped as with `spec.stop`: `stopMessage` and stop hooks of the Agent run. Waiting messages are dropped, as with `spec.stop` |
 
 The run ends with the reason `usage_limit` and the Session is over: nothing continues it, and the
 next event makes a new one, which `hard` holds back. The condition `CloseAsked` of the Session says

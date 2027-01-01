@@ -301,7 +301,7 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 	// release types the all-clear until the run has it, then forgets that the Session was told.
 	// An asked agent may have called self_close while the words were on their way.
 	release := func(since metav1.Time, text string, asked bool) {
-		if say(clearID(since), text) && !(asked && closing()) {
+		if say(clearID(since), text) && (!asked || !closing()) {
 			forget()
 		}
 	}

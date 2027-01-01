@@ -1,10 +1,12 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -13,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
@@ -155,9 +158,91 @@ func (w window) fill(message string, line float64, until time.Time, more ...stri
 		"{until}", until.Format(time.RFC3339))...).Replace(message)
 }
 
+// allClear is the all-clear where there is no window to speak of.
+const allClear = "Usage notice: the earlier usage notice no longer holds: work at your normal pace again."
+
+// slowed are the windows, with their ends, that the message of SlowAsked names.
+func slowed(message string) (out []window) {
+	for _, part := range strings.Split(message, ", ") {
+		name, end, _ := strings.Cut(part, " until ")
+		at, _ := time.Parse(time.RFC3339, end)
+		out = append(out, window{name: name, end: at})
+	}
+	return out
+}
+
+// softNow is what soft says by the windows of a login to a Session that was told of the ones in
+// told: the windows that are above their line now, those that hold the Session (these included),
+// and, if none does, the text of the all-clear.
+func softNow(t *v1alpha1.UsageThreshold, windows, told []window, now time.Time) (above []window, held []string, text string) {
+	soft := t.Pace.Soft
+	floor := func(limit float64) float64 { return limit * float64(ptr.Deref(soft.NotBelow, 0)) / 100 }
+	hold := func(w window) { held = append(held, w.name+" until "+w.end.Format(time.RFC3339)) }
+	for _, w := range windows {
+		if w.used > w.line(now, soft.Percent) && w.used >= floor(w.limit) {
+			above = append(above, w)
+			hold(w)
+		}
+	}
+	fill := func(w window, line float64) {
+		if text == "" {
+			text = strings.NewReplacer("{window}", w.name, "{used}", w.figure(w.used), "{line}", w.figure(line)).
+				Replace(cmp.Or(soft.Back.Message, allClear))
+		}
+	}
+	for _, was := range told {
+		named := func(w window) bool { return w.name == was.name }
+		if slices.ContainsFunc(above, named) {
+			continue
+		}
+		reset := !now.Before(was.end)
+		if i := slices.IndexFunc(windows, named); i >= 0 {
+			w := windows[i]
+			line := w.line(now, soft.Percent) * 9 / 10
+			if soft.Back.Percent > 0 {
+				line = w.line(now, soft.Back.Percent)
+			}
+			switch line = max(line, floor(w.limit)); {
+			case w.used <= line:
+				fill(w, line)
+			case reset: // not above the line of soft, as it is not in above
+				fill(w, w.line(now, soft.Percent))
+			default:
+				hold(w)
+			}
+			continue
+		}
+		var percent *int32
+		switch was.name {
+		case metrics.WindowFiveHour:
+			percent = t.FiveHour
+		case metrics.WindowWeekly:
+			percent = t.Weekly
+		}
+		// No figure says nothing, until the window has reset: then it has used nothing yet.
+		switch {
+		case percent == nil:
+		case reset:
+			fill(window{name: was.name}, floor(float64(*percent)))
+		default:
+			hold(was)
+		}
+	}
+	switch {
+	case len(held) > 0:
+		text = ""
+	case text == "":
+		text = allClear // the pool limits none of the windows any more
+	}
+	return above, held, text
+}
+
 // watchPace tells the agent of a run while its login is above the soft line of its pool: once per
-// window in each period of every, past the queue like a warning of runMax. The id of the text
-// names the run, the window and the period, so an operator that takes over does not say it again.
+// window in each period of every, past the queue like a warning of runMax. The condition SlowAsked
+// holds that the Session was told, also for its later runs; once no window holds it, it gets the
+// all-clear, also when soft is gone, and after that a new crossing is told at once. The id of a
+// text names the run, the window, the period and the time of the condition, so an operator that
+// takes over does not say it again.
 //
 // Above the close line it asks the agent once to hand over. The condition CloseAsked holds since
 // when and with what words, so an operator that takes over goes on. While wait has passed since,
@@ -194,6 +279,21 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		tries[id] = try
 		return try < 0
 	}
+	clearID := func(since metav1.Time) string { return fmt.Sprintf("%d:allclear:%d", ref.Run, since.Unix()) }
+	forget := func() {
+		err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
+			return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionSlowAsked)
+		})
+		if err != nil {
+			failed("taking back the asking to slow down failed", err)
+		}
+	}
+	// release types the all-clear until the run has it, then forgets that the Session was told.
+	release := func(since metav1.Time, text string) {
+		if say(clearID(since), text) {
+			forget()
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -223,6 +323,7 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 			soft, end = t.Pace.Soft, t.Pace.Close
 		}
 		c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked)
+		told := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionSlowAsked)
 		if end == nil {
 			due.Store(false)
 			if c != nil {
@@ -235,6 +336,10 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 				}
 			}
 			if soft == nil {
+				if told != nil {
+					wait = 5 * time.Second
+					release(told.LastTransitionTime, allClear)
+				}
 				continue
 			}
 		}
@@ -312,13 +417,53 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 			continue
 		}
 		if soft == nil {
+			if told != nil {
+				release(told.LastTransitionTime, allClear)
+			}
 			continue
 		}
-		for _, w := range windows {
-			if line := w.line(now, soft.Percent); w.used > line {
-				id := fmt.Sprintf("%d:usage:%s:%d", ref.Run, w.name, now.UnixNano()/int64(soft.Every.Duration))
-				say(id, w.fill(soft.Message, line, w.back(soft.Percent)))
+		var was []window
+		if told != nil {
+			was = slowed(told.Message)
+		}
+		above, held, cleared := softNow(t, windows, was, now)
+		if len(held) == 0 {
+			if told != nil {
+				release(told.LastTransitionTime, cleared)
 			}
+			continue
+		}
+		if over() {
+			continue
+		}
+		// The all-clear is on its way: what is above now is a new asking, told after it.
+		if told != nil && len(above) > 0 {
+			if _, typed := tries[clearID(told.LastTransitionTime)]; typed {
+				forget()
+				continue
+			}
+		}
+		if message := strings.Join(held, ", "); told == nil || told.Message != message {
+			err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
+				return s.Status.Phase == v1alpha1.PhaseRunning && !stopped(s) &&
+					meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+						Type: controller.ConditionSlowAsked, Status: metav1.ConditionTrue,
+						Reason: "AbovePace", Message: message,
+					})
+			})
+			if err != nil {
+				failed("noting the asking of a run to slow down failed", err)
+				continue
+			}
+		}
+		if told == nil {
+			wait = idleSoon // read back, then typed
+			continue
+		}
+		for _, w := range above {
+			id := fmt.Sprintf("%d:usage:%s:%d:%d", ref.Run, w.name, now.UnixNano()/int64(soft.Every.Duration),
+				told.LastTransitionTime.Unix())
+			say(id, w.fill(soft.Message, w.line(now, soft.Percent), w.back(soft.Percent)))
 		}
 	}
 }

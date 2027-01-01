@@ -358,6 +358,76 @@ func TestAnEndingSessionIsNotToldOfTheSoftPace(t *testing.T) {
 	}
 }
 
+func TestARunThatWasToldGetsTheAllClear(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	w.options = func(o *worker.Options) { o.ContinueBackoff = 100 * time.Millisecond }
+	p := w.pool("p", 1, paced(v1alpha1.Pace{Soft: &v1alpha1.SoftPace{}}))
+	stop := w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+	got := func(n int, part string) {
+		t.Helper()
+		w.eventually(part, func() bool {
+			all := w.notices(one)
+			return len(all) == n && strings.Contains(all[n-1], part)
+		})
+	}
+	released := func() {
+		t.Helper()
+		w.eventually("forgotten", func() bool {
+			return meta.FindStatusCondition(w.session(one).Conditions, controller.ConditionSlowAsked) == nil
+		})
+	}
+
+	w.pod(one).halfway(44)
+	got(1, "is 44%, above the 25% allowed")
+	// Between the lines nothing is said, and the next run and operator know that it was told.
+	w.pod(one).halfway(24)
+	w.pod(one).crash()
+	w.eventually("continued", func() bool {
+		return w.session(one).Run == 2 && w.session(one).Phase == v1alpha1.PhaseRunning
+	})
+	stop()
+	w.operate()
+	time.Sleep(7 * time.Second)
+	got(1, "above the")
+	w.pod(one).halfway(20)
+	got(2, "is 20%, back under the 22.5% allowed by now. The earlier usage notice no longer holds")
+	released()
+	w.pod(one).halfway(44)
+	got(3, "above the")
+
+	soft := func(s *v1alpha1.SoftPace) {
+		t.Helper()
+		w.eventually("the pool", func() bool {
+			var pool v1alpha1.SessionPool
+			must(t, w.get("p", &pool))
+			pool.Spec.MaxUsageThreshold.Pace.Soft = s
+			return k8s.Update(context.Background(), &pool) == nil
+		})
+	}
+	soft(nil)
+	got(4, "Usage notice: the earlier usage notice no longer holds")
+	released()
+
+	soft(&v1alpha1.SoftPace{})
+	got(5, "above the")
+	// A window that is about to reset, and has no figure after it.
+	reset := time.Now().Add(20 * time.Second).Truncate(time.Second)
+	w.pod(one).say("usage.reported", map[string]any{"windows": map[string]any{
+		"weekly": map[string]any{"percent": 60, "resets_at": reset.Unix()}}})
+	w.pod(one).say("turn.completed", nil)
+	w.eventually("the new end", func() bool {
+		c := meta.FindStatusCondition(w.session(one).Conditions, controller.ConditionSlowAsked)
+		return c != nil && c.Message == "weekly until "+reset.UTC().Format(time.RFC3339)
+	})
+	got(6, "is 0%, back under the 5% allowed")
+	released()
+	w.clean()
+}
+
 // asked is the condition of a run that is to hand over.
 func (w *world) asked(session string) *metav1.Condition {
 	return meta.FindStatusCondition(w.session(session).Conditions, controller.ConditionCloseAsked)

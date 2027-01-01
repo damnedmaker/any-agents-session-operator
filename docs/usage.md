@@ -33,6 +33,7 @@ with a pace, end the running ones.
 - [Switch it on](#switch-it-on)
 - [While a limit is reached](#while-a-limit-is-reached)
 - [Pace a limit over its window](#pace-a-limit-over-its-window)
+- [The all-clear](#the-all-clear)
 - [The condition of the pool](#the-condition-of-the-pool)
 - [What is refused](#what-is-refused)
 - [Switch it off](#switch-it-off)
@@ -101,6 +102,10 @@ spec:
         percent: 100      # 1 to 200, default 100
         every: 24h        # default 24h
         message: "..."    # at most 4096 bytes, no slash or shell command
+        notBelow: 10      # 0 to 100, default 10
+        back:             # the all-clear, on with every soft
+          percent: 90     # 1 to 200, default nine tenths of soft.percent, not above it
+          message: "..."  # as for soft
       hard:
         percent: 110      # 1 to 200, default 110
       close:
@@ -115,19 +120,20 @@ spec:
 reset and last 5 hours and 7 days, and for `cost` the calendar month (UTC). The settings are for
 all of them. A window without a figure holds, tells and closes
 nothing. The line starts at 0, so just after
-a reset any use is above it.
+a reset any use is above it; `soft` and `close` have `notBelow` for that.
 
 | Setting | While used is above its line |
 |---|---|
 | `hard` | As [at a limit](#while-a-limit-is-reached): no new Session. Running ones and messages to them go on |
-| `soft` | New Sessions start as before. Each running Session of the pool is sent `message` |
+| `soft` | New Sessions start as before. Each running Session of the pool is sent `message`, and [later the all-clear](#the-all-clear) |
 | `close` | Also at the limit. Each running Session of the pool is [asked to hand over, then ended](#close) |
 
 The notice of `soft` is typed into the running pod past the queue, so it neither continues nor
-revives a Session. A run gets it once per window in each period of `every`. The periods are fixed,
-counted from 1970-01-01 UTC, so two notices can be closer together than `every`. In `message`,
-`{window}`, `{used}`, `{line}` and `{until}` (when used is no longer above the line) are filled in.
-The default:
+revives a Session. Nothing is sent while used is under `notBelow` percent of the limit. A run gets
+it once per window in each period of `every`, until [an all-clear](#the-all-clear): after one, a
+new crossing is told at once. The periods are fixed, counted from 1970-01-01 UTC, so two notices
+can be closer together than `every`. In `message`, `{window}`, `{used}`, `{line}` and `{until}`
+(when used is no longer above the line) are filled in. The default:
 
 ```
 Usage notice: the {window} usage of your login is {used}, above the {line} allowed by now. It is back under at {until}. Lower your use as your rules say.
@@ -136,12 +142,62 @@ Usage notice: the {window} usage of your login is {used}, above the {line} allow
 A notice restarts the idle time of its Session, so set `every` well above the `idleTimeout` of the
 Agent.
 
+### The all-clear
+
+A Session that was sent the notice of `soft` is sent `back.message` once no limited window holds it
+any more, also while it sits idle. A window holds it until used is at or below `back.percent` of the
+pace, or under `notBelow` percent of the limit, or the window resets. A window without a figure
+changes nothing before its reset. The condition `SlowAsked` of the Session names the windows and
+their resets: a later run of the Session gets the all-clear too, and it survives a restart of the
+operator. A Session that is told again gets the all-clear again. One that is asked to close gets
+none.
+
+In `back.message`, `{window}`, `{used}` and `{line}` are filled in. After a reset without a new
+figure, `{used}` is 0 and `{line}` is what `notBelow` allows. The default:
+
+```
+Usage notice: the {window} usage of your login is {used}, back under the {line} allowed by now. The earlier usage notice no longer holds: work at your normal pace again.
+```
+
+Removing `soft` (or `pace`, or `enabled`), or the limits of the windows, sends the Sessions that are
+still held a fixed text: `Usage notice: the earlier usage notice no longer holds: work at your
+normal pace again.`
+
+An example, with a week from Monday 2027-01-04 00:00 UTC:
+
+```yaml
+kind: SessionPool
+spec:
+  maxUsageThreshold:
+    enabled: true
+    weekly: 80
+    pace:
+      soft:
+        percent: 100
+        notBelow: 10        # of 80: nothing under 8%
+        message: "Slow down: {window} is at {used}, {line} is allowed by now, until {until}. Start no new work."
+        back:
+          percent: 90
+          message: "Full speed again: {window} is at {used}, within {line}. Pick up what you parked."
+```
+
+| When | Used | Notice above | All-clear at or below | Typed |
+|---|---|---|---|---|
+| Tuesday 00:00 | 9% | 11.4% | 10.3% | nothing |
+| Wednesday 00:00 | 30% | 22.9% | 20.6% | `Slow down: weekly is at 30%, 22.9% is allowed by now, until 2027-01-06T15:00:00Z. Start no new work.` |
+| Wednesday 18:00 | 30% | 31.4% | 28.3% | nothing: under the line, not yet 10% under it |
+| Wednesday 22:00 | 30% | 33.3% | 30% | `Full speed again: weekly is at 30%, within 30%. Pick up what you parked.` |
+| Saturday 00:00 | 73% | 57.1% | 51.4% | `Slow down: weekly is at 73%, 57.1% is allowed by now, until 2027-01-10T09:18:00Z. Start no new work.` |
+| Sunday 00:00 | 73% | 68.6% | 61.7% | the same again with 68.6%: a new period of `every` |
+| Monday 00:00, the reset | no figure | 0% | 8% | `Full speed again: weekly is at 0%, within 8%. Pick up what you parked.` |
+| Monday 06:00 | 5% | 2.9% | 8% | nothing: under `notBelow` |
+
 ### Close
 
 `close` acts on a running Session while used is above its line and at least `notBelow` percent of
 the limit, and while the limit is reached. The Session is sent `message` once per run, past the
-queue like the notice of `soft`, which it gets no more. `{wait}` is filled in too, and `{line}` is
-never above the limit. The default:
+queue like the notice of `soft`, which it gets no more, nor the all-clear. `{wait}` is filled in
+too, and `{line}` is never above the limit. The default:
 
 ```
 Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}.

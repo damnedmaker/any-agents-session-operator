@@ -209,6 +209,8 @@ spec:
 of the limit, and while the limit is reached. The Session is sent `message` once, past the queue
 like the notice of `soft`, which it gets no more. No turn or background task is cut, and there is
 no timer. In `message`, `{hard}` is filled in too: what used has to be above for `hard` to act.
+The Agent needs [`selfCommand`](agents.md#self-command-and-self-close) enabled with `self-close`
+allowed, as by default, or its Sessions cannot call `self_close`.
 The default:
 
 ```

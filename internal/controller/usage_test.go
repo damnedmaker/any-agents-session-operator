@@ -56,6 +56,10 @@ func TestTheLimitOfAPool(t *testing.T) {
 		"a notice that is a command": notice(" /compact", time.Hour),
 		"a notice of too many bytes": notice(strings.Repeat("\u00e9", 2049), time.Hour),
 		"a notice every 0":           notice("slow down", 0),
+		"back above the notice": pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80),
+			Pace: &v1alpha1.Pace{Soft: &v1alpha1.SoftPace{Percent: 80, Back: v1alpha1.SoftBack{Percent: 81}}}}),
+		"an all-clear that is a command": pool("q", v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80),
+			Pace: &v1alpha1.Pace{Soft: &v1alpha1.SoftPace{Back: v1alpha1.SoftBack{Message: "!ls"}}}}),
 	} {
 		if err := k8s.Create(context.Background(), o, client.DryRunAll); !apierrors.IsInvalid(err) {
 			t.Errorf("%s: %v", name, err)

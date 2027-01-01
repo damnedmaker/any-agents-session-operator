@@ -72,3 +72,45 @@ func TestWhenACloseApplies(t *testing.T) {
 		}
 	}
 }
+
+func TestWhenASlowedSessionIsAllClear(t *testing.T) {
+	start := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
+	end := start.Add(7 * 24 * time.Hour)
+	now := start.Add(84 * time.Hour) // the line is 40 of 80, and back under it 36
+	until := "weekly until " + end.Format(time.RFC3339)
+	limit := &v1alpha1.UsageThreshold{Weekly: ptr.To[int32](80), Pace: &v1alpha1.Pace{Soft: &v1alpha1.SoftPace{
+		Percent: 100, NotBelow: ptr.To[int32](10), Back: v1alpha1.SoftBack{Message: "{window} {used} {line}"}}}}
+	week := func(used float64) []window { return []window{{metrics.WindowWeekly, used, 80, start, end}} }
+	told := []window{{name: metrics.WindowWeekly, end: end}}
+	over := []window{{name: metrics.WindowWeekly, end: now}} // it has reset
+	for name, c := range map[string]struct {
+		windows, told []window
+		above         int
+		held          []string
+		text          string
+	}{
+		"never told":                     {week(39), nil, 0, nil, allClear},
+		"under notBelow":                 {[]window{{metrics.WindowWeekly, 7, 80, now, end}}, nil, 0, nil, allClear},
+		"above":                          {week(41), told, 1, []string{until}, ""},
+		"between the lines":              {week(37), told, 0, []string{until}, ""},
+		"at the back line":               {week(36), told, 0, nil, "weekly 36% 36%"},
+		"reset, no figure":               {nil, over, 0, nil, "weekly 0% 8%"},
+		"reset, between the lines":       {week(37), over, 0, nil, "weekly 37% 40%"},
+		"reset, above again":             {week(41), over, 1, []string{until}, ""},
+		"no figure yet":                  {nil, told, 0, []string{until}, ""},
+		"a window no more limited":       {nil, []window{{name: metrics.WindowFiveHour, end: end}}, 0, nil, allClear},
+		"one of two windows still holds": {week(37), append(over, told...), 0, []string{until}, ""},
+	} {
+		above, held, text := softNow(limit, c.windows, c.told, now)
+		if len(above) != c.above || !slices.Equal(held, c.held) || text != c.text {
+			t.Errorf("%s: %v %q %q", name, above, held, text)
+		}
+	}
+	limit.Pace.Soft.Back.Percent = 50
+	if _, held, _ := softNow(limit, week(21), told, now); !slices.Equal(held, []string{until}) {
+		t.Errorf("above an own back line: %q", held)
+	}
+	if got := slowed(until); !slices.Equal(got, told) {
+		t.Errorf("%v", got)
+	}
+}

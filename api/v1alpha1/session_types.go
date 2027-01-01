@@ -205,6 +205,7 @@ type Pace struct {
 	Close *ClosePace `json:"close,omitempty"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!has(self.back) || !has(self.back.percent) || self.back.percent <= self.percent",message="back.percent must not be above percent"
 type SoftPace struct {
 	// Percent scales the line of Soft.
 	// +kubebuilder:default=100
@@ -220,6 +221,30 @@ type SoftPace struct {
 	// Message is typed to Claude. {window}, {used}, {line} and {until} are filled in. It cannot
 	// start like a slash or a shell command.
 	// +kubebuilder:default="Usage notice: the {window} usage of your login is {used}, above the {line} allowed by now. It is back under at {until}. Lower your use as your rules say."
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"
+	// +kubebuilder:validation:XValidation:rule="!self.matches(r'^[\\s\\p{Z}\\p{Cc}\\p{Cf}]*[/!]')",message="cannot start with / or !"
+	Message string `json:"message,omitempty"`
+	// NotBelow is the percent of the limit under which nothing is told, as the line starts at 0.
+	// +kubebuilder:default=10
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	NotBelow *int32 `json:"notBelow,omitempty"`
+	// Back is the all-clear of a Session that was told of Soft.
+	// +kubebuilder:default={}
+	Back SoftBack `json:"back,omitzero"`
+}
+
+type SoftBack struct {
+	// Percent scales the line to be at or under for the all-clear; without it nine tenths of the
+	// line of Soft.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=200
+	Percent int32 `json:"percent,omitempty"`
+	// Message is typed to Claude. {window}, {used} and {line} are filled in. It cannot start like a
+	// slash or a shell command.
+	// +kubebuilder:default="Usage notice: the {window} usage of your login is {used}, back under the {line} allowed by now. The earlier usage notice no longer holds: work at your normal pace again."
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4096
 	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"

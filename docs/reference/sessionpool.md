@@ -33,8 +33,12 @@ SessionPool is an Agent, volumes and a limit of running sessions.
 | `spec.maxUsageThreshold.pace.hard` | object |  |  | Hard starts no new Session, as at the limit. |
 | `spec.maxUsageThreshold.pace.hard.percent` | integer (int32) |  | `110` | Percent scales the line of Hard. |
 | `spec.maxUsageThreshold.pace.soft` | object |  |  | Soft tells the running Sessions. |
+| `spec.maxUsageThreshold.pace.soft.back` | object |  | `{}` | Back is the all-clear of a Session that was told of Soft. |
+| `spec.maxUsageThreshold.pace.soft.back.message` | string |  | `"Usage notice: the {window} usage of your login is {used}, back under the {line} allowed by now. The earlier usage notice no longer holds: work at your normal pace again."` | Message is typed to Claude. {window}, {used} and {line} are filled in. It cannot start like a slash or a shell command. |
+| `spec.maxUsageThreshold.pace.soft.back.percent` | integer (int32) |  |  | Percent scales the line to be at or under for the all-clear; without it nine tenths of the line of Soft. |
 | `spec.maxUsageThreshold.pace.soft.every` | string |  | `"24h"` | Every is the period in which a run is told of a window once. Kubernetes `meta/v1 Duration`. |
 | `spec.maxUsageThreshold.pace.soft.message` | string |  | `"Usage notice: the {window} usage of your login is {used}, above the {line} allowed by now. It is back under at {until}. Lower your use as your rules say."` | Message is typed to Claude. {window}, {used}, {line} and {until} are filled in. It cannot start like a slash or a shell command. |
+| `spec.maxUsageThreshold.pace.soft.notBelow` | integer (int32) |  | `10` | NotBelow is the percent of the limit under which nothing is told, as the line starts at 0. |
 | `spec.maxUsageThreshold.pace.soft.percent` | integer (int32) |  | `100` | Percent scales the line of Soft. |
 | `spec.maxUsageThreshold.weekly` | integer (int32) |  |  | Weekly is percent of the weekly window. |
 | `spec.triggerKinds` | []string |  |  | TriggerKinds are the trigger kinds a message to the pool may name; none without it. The operator's own (webhook, schedule, chat, resource, api) are refused also when listed. |

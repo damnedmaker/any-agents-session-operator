@@ -66,6 +66,9 @@ const (
 	// ConditionCloseAsked says since when the run is asked to end at the usage limit of its pool;
 	// the message is what it was told.
 	ConditionCloseAsked = "CloseAsked"
+	// ConditionSlowAsked says that the Session was told of the soft pace of its pool and has had no
+	// all-clear; the message names the windows that hold it and when they reset. It outlives a run.
+	ConditionSlowAsked = "SlowAsked"
 
 	// ConditionTranscript is False while the last history of a run is not in the archive.
 	ConditionTranscript = "TranscriptSaved"

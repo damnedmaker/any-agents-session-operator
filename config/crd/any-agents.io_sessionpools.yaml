@@ -149,6 +149,28 @@ spec:
                         type: object
                       soft:
                         properties:
+                          back:
+                            default: {}
+                            properties:
+                              message:
+                                default: 'Usage notice: the {window} usage of your
+                                  login is {used}, back under the {line} allowed by
+                                  now. The earlier usage notice no longer holds: work
+                                  at your normal pace again.'
+                                maxLength: 4096
+                                minLength: 1
+                                type: string
+                                x-kubernetes-validations:
+                                - message: at most 4096 bytes
+                                  rule: size(bytes(self)) <= 4096
+                                - message: cannot start with / or !
+                                  rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
+                              percent:
+                                format: int32
+                                maximum: 200
+                                minimum: 1
+                                type: integer
+                            type: object
                           every:
                             default: 24h
                             maxLength: 32
@@ -168,6 +190,12 @@ spec:
                               rule: size(bytes(self)) <= 4096
                             - message: cannot start with / or !
                               rule: '!self.matches(r''^[\s\p{Z}\p{Cc}\p{Cf}]*[/!]'')'
+                          notBelow:
+                            default: 10
+                            format: int32
+                            maximum: 100
+                            minimum: 0
+                            type: integer
                           percent:
                             default: 100
                             format: int32
@@ -175,6 +203,10 @@ spec:
                             minimum: 1
                             type: integer
                         type: object
+                        x-kubernetes-validations:
+                        - message: back.percent must not be above percent
+                          rule: '!has(self.back) || !has(self.back.percent) || self.back.percent
+                            <= self.percent'
                     type: object
                     x-kubernetes-validations:
                     - message: close needs hard, with hard.percent not above close.percent

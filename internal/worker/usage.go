@@ -292,17 +292,18 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 			failed("taking back the asking to slow down failed", err)
 		}
 	}
-	// release types the all-clear until the run has it, then forgets that the Session was told.
-	release := func(since metav1.Time, text string) {
-		if say(clearID(since), text) {
-			forget()
-		}
-	}
 	// closing says that an asked agent may have called self_close: its asking stays, for what
 	// follows the run.
 	closing := func() bool {
 		state, err := f.Wrapper.State(ctx, to)
 		return err != nil || state.SelfClose != nil
+	}
+	// release types the all-clear until the run has it, then forgets that the Session was told.
+	// An asked agent may have called self_close while the words were on their way.
+	release := func(since metav1.Time, text string, asked bool) {
+		if say(clearID(since), text) && !(asked && closing()) {
+			forget()
+		}
 	}
 	// look acts on the usage as it is now and says whether the run is due to end once idle.
 	look := func(s *v1alpha1.Session) (due bool) {
@@ -329,6 +330,10 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		told := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionSlowAsked)
 		if end == nil {
 			if c != nil {
+				// The asking of a Session that closes itself stays, for what follows.
+				if closing() {
+					return
+				}
 				// Set again, selfClose asks anew.
 				err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
 					return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionCloseAsked)
@@ -341,7 +346,7 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 			if soft == nil {
 				if told != nil {
 					wait = 5 * time.Second
-					release(told.LastTransitionTime, allClear)
+					release(told.LastTransitionTime, allClear, false)
 				}
 				return
 			}
@@ -411,14 +416,14 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 			switch {
 			case c == nil:
 				if told != nil {
-					release(told.LastTransitionTime, cleared)
+					release(told.LastTransitionTime, cleared, false)
 				}
 			case told != nil:
 				if !closing() {
-					release(told.LastTransitionTime, cleared)
+					release(told.LastTransitionTime, cleared, true)
 				}
 			case len(windows) > 0 && !closing():
-				release(c.LastTransitionTime, cleared)
+				release(c.LastTransitionTime, cleared, true)
 			}
 			return
 		}

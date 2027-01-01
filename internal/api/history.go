@@ -72,6 +72,8 @@ type RunQuery struct {
 	Until     string   `json:"until,omitempty" jsonschema:"RFC 3339, runs that ended before"`
 	Limit     *int     `json:"limit,omitempty" jsonschema:"1 to 200, default 50"`
 	After     string   `json:"after,omitempty" jsonschema:"next of the page before"`
+
+	OmitSubagents bool `json:"omitSubagents,omitempty" jsonschema:"true leaves out the context of subagents, so the answer is much smaller; set it unless you need how full subagents are"`
 }
 
 // RunList is a page of runs.
@@ -192,11 +194,15 @@ func (s *Server) Runs(ctx context.Context, c Caller, q RunQuery) (RunList, error
 	}
 	out := RunList{Runs: []RunView{}}
 	for _, run := range runs {
+		shown := run.Context.Brief()
+		if q.OmitSubagents {
+			shown = run.Context.Summed()
+		}
 		out.Runs = append(out.Runs, RunView{
 			UID: run.UID, Namespace: run.Namespace, Session: run.Session, Run: run.Run, Agent: run.Agent, Pool: run.Pool,
 			Labels: run.Labels, Prompt: run.Prompt, Reason: run.Reason,
 			StartedAt: run.StartedAt.UTC(), EndedAt: run.EndedAt.UTC(), EraseAt: run.EraseAt.UTC(),
-			Trigger: utc(run.Trigger), Message: run.Message, Context: run.Context.Brief(),
+			Trigger: utc(run.Trigger), Message: run.Message, Context: shown,
 			Models: run.Models,
 		})
 	}
@@ -221,6 +227,11 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, c Caller) erro
 			return errBadRequest
 		}
 		q.Limit = &n
+	}
+	if text := params.Get("omitSubagents"); text != "" {
+		if q.OmitSubagents, err = strconv.ParseBool(text); err != nil {
+			return errBadRequest
+		}
 	}
 	out, err := s.Runs(r.Context(), c, q)
 	if err != nil {

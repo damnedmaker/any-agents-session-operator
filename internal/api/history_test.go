@@ -199,7 +199,7 @@ func TestListOverHTTP(t *testing.T) {
 	}
 	for _, query := range []string{
 		"limit=0", "limit=201", "limit=x", "since=yesterday", "until=1", "after=x", "after=1..1", "after=1.u.x",
-		"after=9223372036854775807.u.1", "label=a", "label=a=b&label=a=c", "agent=%00", "label=a=%ff",
+		"after=9223372036854775807.u.1", "omitSubagents=x", "label=a", "label=a=b&label=a=c", "agent=%00", "label=a=%ff",
 		// What cannot be parsed must not list unfiltered: Go takes at most 10000 parameters.
 		"label=a=50%", "limit=1;limit=9999", strings.Repeat("label=a=b&", 10000) + "label=a=b",
 	} {

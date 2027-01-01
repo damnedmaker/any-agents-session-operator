@@ -32,6 +32,14 @@ const (
 type Context struct {
 	Main      *AgentContext      `json:"main,omitempty"`
 	Subagents []*SubagentContext `json:"subagents,omitzero"`
+	// SubagentSummary stands for Subagents in a list asked to leave them out.
+	SubagentSummary *SubagentSummary `json:"subagentSummary,omitempty"`
+}
+
+// SubagentSummary counts the entries of the subagents of a run; PeakTokens is the highest of them.
+type SubagentSummary struct {
+	Count      int `json:"count"`
+	PeakTokens int `json:"peakTokens"`
 }
 
 // AgentContext is one agent. A context is what the request of a message sent: input, cache read
@@ -311,6 +319,18 @@ func (c *Context) Brief() *Context {
 		out.Subagents[i] = &brief
 	}
 	return out
+}
+
+// Summed is c with SubagentSummary in place of the subagents.
+func (c *Context) Summed() *Context {
+	if c == nil {
+		return nil
+	}
+	sum := &SubagentSummary{Count: len(c.Subagents)}
+	for _, x := range c.Subagents {
+		sum.PeakTokens = max(sum.PeakTokens, x.PeakTokens)
+	}
+	return &Context{Main: c.Main, SubagentSummary: sum}
 }
 
 // Fit is c, Brief when it is too large for an answer.

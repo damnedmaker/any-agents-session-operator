@@ -201,7 +201,8 @@ type Pace struct {
 	Soft *SoftPace `json:"soft,omitempty"`
 	// Hard starts no new Session, as at the limit.
 	Hard *HardPace `json:"hard,omitempty"`
-	// Close asks the running Sessions to hand over, then ends them. It also acts at the limit.
+	// Close asks the running Sessions to hand over, then stops them until the pool no longer holds.
+	// It also acts at the limit.
 	Close *ClosePace `json:"close,omitempty"`
 }
 
@@ -286,12 +287,32 @@ type ClosePace struct {
 	NotBelow *int32 `json:"notBelow,omitempty"`
 	// Message is typed to Claude. {window}, {used}, {line}, {until} and {wait} are filled in. It
 	// cannot start like a slash or a shell command.
-	// +kubebuilder:default="Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}."
+	// +kubebuilder:default="Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait} and continued once usage is back under: do not end it yourself."
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4096
 	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"
 	// +kubebuilder:validation:XValidation:rule="!self.matches(r'^[\\s\\p{Z}\\p{Cc}\\p{Cf}]*[/!]')",message="cannot start with / or !"
 	Message string `json:"message,omitempty"`
+	// Resume continues a closed Session once the pool no longer holds new ones.
+	// +kubebuilder:default={}
+	Resume CloseResume `json:"resume,omitzero"`
+}
+
+type CloseResume struct {
+	// Message is typed to Claude when its Session is continued. It cannot start like a slash or a
+	// shell command.
+	// +kubebuilder:default="Usage is back under its pace. You were closed at the usage limit: read your handover and continue the unfinished work. If nothing is left, say so and end."
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"
+	// +kubebuilder:validation:XValidation:rule="!self.matches(r'^[\\s\\p{Z}\\p{Cc}\\p{Cf}]*[/!]')",message="cannot start with / or !"
+	Message string `json:"message,omitempty"`
+	// Keep is how long a closed Session waits for that at most; then it ends.
+	// +kubebuilder:default="168h"
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be above zero"
+	Keep *metav1.Duration `json:"keep,omitempty"`
 }
 
 type SessionPoolStatus struct {

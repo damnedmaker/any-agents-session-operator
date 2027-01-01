@@ -1,12 +1,16 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2034,SC2016 # variables shared with claude.sh and run.sh; jq programs
-# The usage case: a pool at its limit starts no new Session until the window resets. In the session
-# pod this is the script of the prompts "usage ..."; run.sh sources it for the case and for what it
-# needs. The figures are made up, the reset is 60 s after the report.
+# The usage case: a pool at its limit starts no new Session until the window resets, and with close
+# it closes a run and continues its Session after the reset. In the session pod this is the script of
+# the prompts "usage ..."; run.sh sources it for the case and for what it needs. The figures are made
+# up, the reset is 60 s after the report, and 120 s after the report of the run that close acts on,
+# which has to be closed before it.
 if [[ -n ${transcript:-} ]]; then
   answer "usage: $line"
-  [[ $line != 'usage report '* ]] || status "$(jq -nc --arg s "$sid" \
-    '{session_id: $s, rate_limits: {seven_day: {used_percentage: 85, resets_at: (now + 60 | floor)}}}')"
+  after=60
+  [[ $line != 'usage report close '* ]] || after=120
+  [[ $line != 'usage report '* ]] || status "$(jq -nc --arg s "$sid" --argjson after "$after" \
+    '{session_id: $s, rate_limits: {seven_day: {used_percentage: 85, resets_at: (now + $after | floor)}}}')"
 else
   cleanup_usage() {
     local failed=0
@@ -67,6 +71,10 @@ YAML
       '.items[] | select(.spec.poolRef == "aaso-test-usage" and .metadata.name != $s) | .metadata.name'
   }
   second_session() { other=$(other_sessions "$session") && [[ -n $other ]]; }
+  closed_by_usage() { # the Session waits after its first run
+    k get session "$session" -o json | jq -e '.status.phase == "Finished" and .status.run == 1
+      and (.status.message // "" | startswith("closed at the usage limit"))' >/dev/null
+  }
 
   case_usage() {
     local waiting others other
@@ -91,5 +99,20 @@ YAML
     session=$other
     turn 1
     check 'the waiting message was not answered' says 1 "usage: usage later $run"
+
+    # close: over the limit again, a run is closed and its Session is continued after the reset.
+    k patch sessionpool aaso-test-usage --type=merge -p '{"spec":{"maxSessions":3,"maxUsageThreshold":{"pace":
+      {"hard":{},"close":{"wait":"1s","message":"usage closing","resume":{"message":"usage resumed"}}}}}}' >&2 ||
+      fail 'close was not set'
+    start "usage report close $run" 4
+    wait_for 120 'closed Session' closed_by_usage
+    check 'the message to the closed Session was refused' send "waiting $run" 5
+    sleep 5
+    check 'a message continued the closed Session' closed_by_usage
+    # Only read from here on: the reset continues it. Turn 2 answered the closing.
+    turn 3 240
+    check 'the resume text did not come first' says 3 'usage: usage resumed'
+    turn 4 60
+    check 'the waiting message was not answered' says 4 'done'
   }
 fi

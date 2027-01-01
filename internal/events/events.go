@@ -41,7 +41,8 @@ const (
 	// HookFinished: a hook ran (Phase, Hook, DurationMS).
 	HookFinished Type = "hook.finished"
 
-	// TurnStarted: a turn took the slot (TurnID, Source; Text is the typed prompt).
+	// TurnStarted: a turn took the slot (TurnID, Source; Text only of a slash command, which claude
+	// may not record: other prompts are a user.message).
 	TurnStarted Type = "turn.started"
 	// TurnCompleted: the Stop hook ended the turn (Text is the redacted final text).
 	TurnCompleted Type = "turn.completed"

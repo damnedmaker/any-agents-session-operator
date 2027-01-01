@@ -217,6 +217,8 @@ type WarmPool struct {
 	// Want is warmSessions; Slots is what Limits.Pools has, 0 for a refused pool.
 	Want, Slots int
 	Held        bool // as in Limits.Held
+	// HeldHandoffs is as in Limits.HeldHandoffs.
+	HeldHandoffs bool
 }
 
 type Message struct {

@@ -38,7 +38,7 @@ Prometheus scrape them.
 |---|---|---|---|
 | `aaso_queue_items` | gauge | `pool`, `state` (`queued`, `claimed`) | Items in the queue |
 | `aaso_queue_oldest_wait_seconds` | gauge | `pool` | How long the oldest item waits for its first start, [handoffs](usage.md#the-session-that-follows) left out |
-| `aaso_queue_wait_seconds` | histogram | `pool`, `kind` (`new`, `resume`) | Wait until the first start |
+| `aaso_queue_wait_seconds` | histogram | `pool`, `kind` (`new`, `resume`) | Wait until the first start, [handoffs](usage.md#the-session-that-follows) left out |
 | `aaso_sessions` | gauge | `pool`, `phase` | Sessions that exist |
 | `aaso_sessions_above_hard` | gauge | `pool` | Running Sessions [asked to close](usage.md#close-themselves) whose login is above `hard`; absent without one. Idle ones are ended at once, so what stays is busy |
 | `aaso_runs_total` | counter | `pool`, `agent`, `reason` | Ended runs: `idle`, `self_closed`, `usage_limit`, `run_max`, `token_max`, `stopped`, `claude_died`, `boot_failed`, `never_started`, `interrupted`, `aborted`, `lost` |

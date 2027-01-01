@@ -240,7 +240,8 @@ the text as a message instead.
 
 It waits like every new Session, for `hard` and `maxSessions`, and also until no limited window is
 above the line of `soft`, so that it is not asked again at once. Other new Sessions of the pool do
-not wait for that. A person can remove it from the queue.
+not wait for that. Events with its key join the waiting handoff, so they wait too. A person can
+remove it from the queue.
 
 Nothing follows a Session that gave a blank explanation, was ended when idle, crashed, was stopped
 or closed itself without being asked. The explanation is cut at 4096 characters.

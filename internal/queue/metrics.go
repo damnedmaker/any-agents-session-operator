@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -255,7 +256,8 @@ func (q *Postgres) Gauges(ctx context.Context) (g metrics.Gauges, err error) {
 
 // countFirstWait records how long an item waited for its first claim.
 func countFirstWait(ctx context.Context, tx pgx.Tx, i Item) error {
-	if !i.ClaimedAt.IsZero() {
+	// A handoff waits for the usage by design.
+	if !i.ClaimedAt.IsZero() || strings.HasPrefix(i.DedupID, HandoffID) {
 		return nil
 	}
 	var wait float64

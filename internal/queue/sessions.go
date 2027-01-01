@@ -164,11 +164,13 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e Event) (Stored, error) {
 		if e.Slots > 0 {
 			var waiting, claimed int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state = 'queued'), count(*) FILTER (WHERE state = 'claimed')
-				FROM items WHERE pool_ns = $1 AND pool_name = $2 AND state IN ('queued', 'claimed') AND kind <> 'warm'`,
-				e.Pool.Namespace, e.Pool.Name).Scan(&waiting, &claimed); err != nil {
+				FROM items WHERE pool_ns = $1 AND pool_name = $2 AND state IN ('queued', 'claimed') AND kind <> 'warm'
+				AND NOT (state = 'queued' AND starts_with(dedup_id, $3))`,
+				e.Pool.Namespace, e.Pool.Name, HandoffID).Scan(&waiting, &claimed); err != nil {
 				return Stored{}, err
 			}
-			// What waits takes a free slot before this one can.
+			// What waits takes a free slot before this one can. A handoff waits for the usage, and
+			// with a free slot for nothing else.
 			if waiting+claimed >= e.Slots {
 				entry.Outcome, entry.Reason = OutcomeMissed, "no_slot"
 				log, err := writeEntry(ctx, tx, entry, e.Log)

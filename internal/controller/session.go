@@ -528,7 +528,7 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 	// Before the condition goes, with the save at the end: a repeat queues nothing more. Only a
 	// run that was asked at the usage limit is followed, so a follower is not followed unasked.
 	if reason == queue.ReasonSelfClosed && meta.IsStatusConditionTrue(s.Status.Conditions, ConditionCloseAsked) &&
-		s.Spec.PoolRef != "" && !s.Spec.Stop && strings.TrimSpace(said) != "" {
+		s.Spec.PoolRef != "" && strings.TrimSpace(said) != "" {
 		if err := r.Dispatcher.Handoff(ctx, s, said); err != nil {
 			return err
 		}

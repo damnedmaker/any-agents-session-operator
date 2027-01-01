@@ -501,3 +501,23 @@ func TestAHeldHandoffIsPassedOver(t *testing.T) {
 	l.HeldHandoffs = nil
 	claim("handoff")
 }
+
+func TestAHeldHandoffTakesNoPlace(t *testing.T) {
+	q, _ := newQueue(t)
+	pool := warmPool(1, 1)
+	pool.HeldHandoffs = true
+	store(t, q, Event{Pool: poolA, DedupID: HandoffID + "uid", Prompt: "handoff"})
+	// Its place gets a warm Session, which an event takes.
+	warm(t, q, pool)
+	if items := idle(t, q); len(items) != 1 {
+		t.Fatalf("warm beside a held handoff: %v", items)
+	}
+	taken := store(t, q, Event{Pool: poolA, Prompt: "event", PoolGeneration: pool.Generation})
+	if taken.Item.State != StateClaimed {
+		t.Errorf("the event took no warm Session: %+v", taken.Item)
+	}
+	// With room for one beside the taken one, the handoff does not count.
+	if got := store(t, q, Event{Pool: poolA, Prompt: "timed", Slots: 2}); got.Outcome != OutcomeStarted {
+		t.Errorf("%+v", got)
+	}
+}

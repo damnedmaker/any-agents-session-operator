@@ -314,7 +314,7 @@ func warmPools(pools []v1alpha1.SessionPool, limits queue.Limits) []queue.WarmPo
 	for i, p := range pools {
 		ref := queue.PoolRef{Namespace: p.Namespace, Name: p.Name}
 		out[i] = queue.WarmPool{Pool: ref, Generation: p.Generation, Want: int(p.Spec.WarmSessions),
-			Slots: limits.Pools[ref], Held: limits.Held[ref]}
+			Slots: limits.Pools[ref], Held: limits.Held[ref], HeldHandoffs: limits.HeldHandoffs[ref]}
 	}
 	return out
 }

@@ -18,7 +18,7 @@ if [[ -n ${transcript:-} ]]; then
       ;;
     'usage close '*)
       said="usage handoff ${line##* }"
-      report_85 120
+      report_85 180
       prompt # the asking
       answer "closing: $(jq -nc --arg e "$said" \
         '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"self_close",arguments:{explanation:$e}}}' |
@@ -122,6 +122,7 @@ YAML
     stay=$session
     start "usage close $run" 5
     closer=$session
+    turn 1
     wait_for 90 'self-closed run in the history' entry self_closed
     check 'the pool does not hold' usage_held
     others=$(other_sessions "$stay" "$closer") || fail 'the Sessions cannot be read'
@@ -135,11 +136,11 @@ YAML
     send "go on $run" 6
     wait_for 90 'end of the asked, idle Session' entry usage_limit
 
-    wait_for 200 'Session from the handoff after the reset' followed
+    wait_for 260 'Session from the handoff after the reset' followed
     check "more than one Session followed: $others" [ "$(wc -w <<<"$others")" -eq 1 ]
     session=$others
     turn 1
-    check 'the new Session did not start from the handoff' has ".type == \"turn.started\" and
+    check 'the new Session did not start from the handoff' has ".type == \"user.message\" and
       (.text | startswith(\"Session $closer closed itself\") and endswith(\"usage handoff $run\"))"
   }
 fi

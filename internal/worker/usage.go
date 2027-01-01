@@ -33,22 +33,15 @@ func (d *dispatcher) limit(ctx context.Context, p *v1alpha1.SessionPool,
 	if t == nil || !t.Enabled {
 		return nil, false, nil
 	}
-	var (
-		agent v1alpha1.Agent
-		auth  v1alpha1.AgentAuth
-	)
-	err := d.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(p.Spec.AgentRef)}, &agent)
-	if err == nil {
-		err = d.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(agent.Spec.AuthRef)}, &auth)
-	}
+	auth, err := d.authOf(ctx, p)
 	// Without its login the limit cannot be checked, so nothing starts.
 	if err != nil {
 		return nil, true, client.IgnoreNotFound(err)
 	}
-	if render.CheckUsageLimit(t, &auth) != nil {
+	if render.CheckUsageLimit(t, auth) != nil {
 		return nil, true, nil
 	}
-	login := render.UsageLogin(&auth)
+	login := render.UsageLogin(auth)
 	used, err := usage()
 	if err != nil {
 		return nil, false, err
@@ -84,6 +77,19 @@ func (d *dispatcher) limit(ctx context.Context, p *v1alpha1.SessionPool,
 		c.Status, c.Reason, c.Message = metav1.ConditionUnknown, "NoFigure", strings.Join(unknown, "; ")
 	}
 	return c, c.Status == metav1.ConditionFalse, nil
+}
+
+// authOf is the login of the Agent of a pool.
+func (d *dispatcher) authOf(ctx context.Context, p *v1alpha1.SessionPool) (*v1alpha1.AgentAuth, error) {
+	var (
+		agent v1alpha1.Agent
+		auth  v1alpha1.AgentAuth
+	)
+	err := d.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(p.Spec.AgentRef)}, &agent)
+	if err == nil {
+		err = d.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(agent.Spec.AuthRef)}, &auth)
+	}
+	return &auth, err
 }
 
 // costWindow is the calendar month of a limit in dollars.

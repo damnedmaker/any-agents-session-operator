@@ -203,7 +203,7 @@ queue like the notice of `soft`, which it gets no more, nor the all-clear. `{wai
 too, and `{line}` is never above the limit. The default:
 
 ```
-Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}.
+Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait} and continued once usage is back under: do not end it yourself.
 ```
 
 From then on the run is ended, even if the line has moved above used again, for as long as the
@@ -241,6 +241,7 @@ Usage is back under its pace. You were closed at the usage limit: read your hand
 |---|---|
 | A message, also an event with its [key](triggers.md#key) | Is stored and waits. It does not continue the Session early |
 | `idleTimeout` of the Agent | Does not end it |
+| `runMax` or `tokenMax` is reached between the asking and the close | It counts as closed, and is continued as one |
 | `resume.keep` is over and the pool still holds | The Session ends, with the reason `usage_limit`. Waiting messages are closed |
 | A run of a `Schedule` that was dropped while the pool held | Is not made up |
 
@@ -272,7 +273,7 @@ One Session, in the week from Monday 2027-01-04 00:00 UTC, with the lines of `so
 | Friday 18:33 | 60% | 54.5 / 60 / 76.4 | the pool holds no more: continued with `resume.message`, then the waiting message |
 | Friday 18:33 | 60% | 54.5 / 60 / 76.4 | above the line of `soft`: the `Slow down` notice again |
 | Saturday 20:00 | 60% | 66.7 / 73.3 / 80 | the all-clear: at 90% of the line of `soft` |
-| Monday 00:00 | | | the reset. A Session that were still closed would be continued, unless `keep` had ended it |
+| Monday 00:00 | | | the reset. A Session that was still closed would be continued, unless `keep` had ended it |
 
 ## The condition of the pool
 

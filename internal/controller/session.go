@@ -547,7 +547,14 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 		default:
 			reason = queue.ReasonRunMax
 		}
-		message = stop.Message
+		// The pool had asked it to close: whatever stopped it, it is continued as closed. The history
+		// keeps the limit, which the count of tokenMax goes by.
+		if asked != nil {
+			meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+				Type: ConditionRunMax, Status: metav1.ConditionTrue, Reason: StoppedByUsage, Message: UsageClosed,
+			})
+		}
+		message = meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax).Message
 	} else {
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
 	}

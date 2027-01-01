@@ -446,13 +446,14 @@ func (w *world) pausedByUsage(session string) {
 	}
 }
 
-// newWindow lets every window of the world reset: without a figure no pool holds.
+// newWindow lets every window of the login claude reset: without a figure it holds nothing.
 func (w *world) newWindow() {
 	w.t.Helper()
 	db, err := pgx.Connect(context.Background(), dsn)
 	must(w.t, err)
 	defer func() { _ = db.Close(context.Background()) }()
-	_, err = db.Exec(context.Background(), `UPDATE "`+w.schema+`".usage_windows SET resets_at = now() - interval '1 second'`)
+	_, err = db.Exec(context.Background(), `UPDATE "`+w.schema+`".usage_windows SET resets_at = now() - interval '1 second'
+		WHERE secret = 'claude'`)
 	must(w.t, err)
 }
 
@@ -486,7 +487,8 @@ func TestARunIsAskedToCloseAndPausesOnceIdleAfterTheWait(t *testing.T) {
 	pod := w.pod(one)
 	pod.halfway(44)
 	want := []string{"Usage limit: the weekly usage of your login is 44%, above 35%. Stop now: finish or park " +
-		"your work and write a short handover. This session is closed in 8s."}
+		"your work and write a short handover. This session is closed in 8s and continued once usage is back under: " +
+		"do not end it yourself."}
 	w.eventually("the asking", func() bool { return slices.Equal(w.notices(one), want) })
 	time.Sleep(2 * time.Second)
 	if w.row0(one).Ended {
@@ -574,6 +576,72 @@ func TestAnIdleEndOfAnAskedRunPausesItUpToKeep(t *testing.T) {
 	if runs := w.runsOf(one); len(runs) != 1 {
 		t.Errorf("%+v", runs)
 	}
+	w.clean()
+}
+
+func TestAClosedSessionGoesByTheLoginOfItsOwnAgent(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	w.create(&v1alpha1.AgentAuth{ObjectMeta: w.meta("other"), Spec: v1alpha1.AgentAuthSpec{MonitorUsage: true,
+		Subscription: &v1alpha1.AuthSecret{SecretKeyRef: v1alpha1.SecretKeyRef{Name: "another", Key: "token"}}}})
+	w.create(&v1alpha1.Agent{ObjectMeta: w.meta("b"), Spec: v1alpha1.AgentSpec{
+		AuthRef: "other", Harness: v1alpha1.Harness{Image: "img:1"}}})
+	p := w.pool("p", 2, closing(v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: time.Second}}))
+	w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+	w.pod(one).halfway(44)
+	w.pausedByUsage(one)
+
+	w.eventually("another Agent", func() bool {
+		var pool v1alpha1.SessionPool
+		must(t, w.get("p", &pool))
+		pool.Spec.AgentRef = "b"
+		return k8s.Update(context.Background(), &pool) == nil
+	})
+	// The login of the pool has room now, that of the Session has none.
+	time.Sleep(3 * time.Second)
+	if got := w.session(one); got.Run != 1 || got.Phase != v1alpha1.PhaseFinished {
+		t.Fatalf("continued by another login: %+v", got)
+	}
+	two := name(w.enqueue(p, "two"))
+	w.answered(two, "two")
+	w.pod(two).halfway(44)
+	w.pausedByUsage(two)
+	// And the other way round: the pool holds, the login of the first Session has room.
+	w.newWindow()
+	w.resumedWith(one, resumeText)
+	if got := w.session(two); got.Run != 1 {
+		t.Errorf("continued while its login holds: %+v", got)
+	}
+	w.clean()
+}
+
+func TestARunThatRunMaxStopsAfterTheAskingIsContinuedAsClosed(t *testing.T) {
+	w := newWorld(t)
+	w.idle(0)
+	w.monitored()
+	w.runMax(15 * time.Second)
+	p := w.pool("p", 1, closing(v1alpha1.ClosePace{Wait: &metav1.Duration{Duration: time.Hour}}))
+	w.operate()
+	one := name(w.enqueue(p, "one"))
+	w.answered(one, "one")
+	w.pod(one).halfway(44)
+	w.eventually("asked", func() bool { return w.asked(one) != nil })
+	w.eventually("stopped", func() bool { return w.session(one).Message == controller.UsageClosed })
+	// The history keeps the limit that stopped it.
+	if runs := w.runsOf(one); len(runs) != 1 || runs[0].Reason != queue.ReasonRunMax {
+		t.Errorf("%+v", runs)
+	}
+	w.send(one, "m1", "later")
+	time.Sleep(2 * time.Second)
+	if got := w.session(one); got.Run != 1 {
+		t.Fatalf("continued while held: %+v", got)
+	}
+	w.runMax(0)
+	w.newWindow()
+	w.resumedWith(one, resumeText, "later")
 	w.clean()
 }
 

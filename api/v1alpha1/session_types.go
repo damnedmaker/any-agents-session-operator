@@ -287,7 +287,7 @@ type ClosePace struct {
 	NotBelow *int32 `json:"notBelow,omitempty"`
 	// Message is typed to Claude. {window}, {used}, {line}, {until} and {wait} are filled in. It
 	// cannot start like a slash or a shell command.
-	// +kubebuilder:default="Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}."
+	// +kubebuilder:default="Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait} and continued once usage is back under: do not end it yourself."
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4096
 	// +kubebuilder:validation:XValidation:rule="size(bytes(self)) <= 4096",message="at most 4096 bytes"

@@ -48,6 +48,12 @@ once more.
 (168h) if that does not happen. Messages that wait at `close.latest` are kept. Sessions that the
 older release closed stay over.
 
+A pool that has `close` keeps the old default `message` that was stored in it. Set
+[the new one](usage.md#close) there: it says that the Session is continued and not to end itself.
+
+A rollback to 0.28.0 treats a closed Session as one that `runMax` stopped: a message continues it
+even while the pool holds, and it ends with its volumes after `idleTimeout`.
+
 ## From 0.26.0
 
 `aaso_tokens_total` has the new label `subagent_type`, and the two `aaso_context_*tokens` gauges

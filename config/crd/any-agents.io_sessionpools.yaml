@@ -106,7 +106,8 @@ spec:
                             default: 'Usage limit: the {window} usage of your login
                               is {used}, above {line}. Stop now: finish or park your
                               work and write a short handover. This session is closed
-                              in {wait}.'
+                              in {wait} and continued once usage is back under: do
+                              not end it yourself.'
                             maxLength: 4096
                             minLength: 1
                             type: string

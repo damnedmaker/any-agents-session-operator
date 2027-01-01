@@ -56,16 +56,21 @@ const (
 	// reasonRunCut and reasonIdleCut say whether claude was at work when the run was cut.
 	reasonRunCut  = "RunCut"
 	reasonIdleCut = "IdleCut"
-	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent, or at close.latest of
-	// its pool. It stays until a message continues the Session or the Session ends.
+	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent, or at close of its
+	// pool. It stays until the Session is continued or ends.
 	ConditionRunMax = "RunMaxReached"
 	// StoppedByTokens is the reason of that condition when tokenMax ended the run.
 	StoppedByTokens = "TokenMax"
-	// StoppedByUsage is the reason when close.latest ended the run: that Session is over.
+	// StoppedByUsage is the reason when close of the pool ended the run: the Session is continued
+	// once the pool no longer holds.
 	StoppedByUsage = "UsageLimit"
+	// UsageClosed is the message of that.
+	UsageClosed = "closed at the usage limit of its pool; continued once the pool is back under"
 	// ConditionCloseAsked says since when the run is asked to end at the usage limit of its pool;
 	// the message is what it was told.
 	ConditionCloseAsked = "CloseAsked"
+	// ReasonClosing is its reason once the pod is asked to close: the run that ends then is paused.
+	ReasonClosing = "Closing"
 	// ConditionSlowAsked says that the Session was told of the soft pace of its pool and has had no
 	// all-clear; the message names the windows that hold it and when they reset. It outlives a run.
 	ConditionSlowAsked = "SlowAsked"
@@ -346,12 +351,6 @@ func (r *SessionReconciler) abort(ctx context.Context, s *v1alpha1.Session) (ctr
 
 // pause ends the run that reached runMax, tokenMax or close.latest of its pool.
 func (r *SessionReconciler) pause(ctx context.Context, s *v1alpha1.Session) (ctrl.Result, error) {
-	// At once, as in stop: this one is not continued.
-	if meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax).Reason == StoppedByUsage {
-		if err := r.Dispatcher.End(ctx, ref(s, s.Status.Run), queue.ReasonUsageLimit); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
 	wait, err := r.teardown(ctx, s)
 	if wait > 0 || err != nil {
 		return ctrl.Result{RequeueAfter: wait}, err
@@ -415,6 +414,13 @@ func (r *SessionReconciler) queued(ctx context.Context, s *v1alpha1.Session) (ct
 			if err != nil {
 				return ctrl.Result{}, err
 			}
+		}
+		if c := meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax); c != nil && c.Reason == StoppedByUsage {
+			if err := r.Dispatcher.Resume(ctx, s, ref(s, s.Status.Run+1)); err != nil {
+				return ctrl.Result{}, err
+			}
+			// What it is told now covers an earlier asking to slow down.
+			meta.RemoveStatusCondition(&s.Status.Conditions, ConditionSlowAsked)
 		}
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionInterrupted)
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
@@ -521,13 +527,27 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 	marked := mark != ""
 	// Before the switch: it turns a run that never was ready into a failed one.
 	reason := endReason(s, report.Code, ready, mark)
+	// A pod that was asked to close at the usage limit ends as one that was stopped there.
+	asked := meta.FindStatusCondition(s.Status.Conditions, ConditionCloseAsked)
+	closing := asked != nil && asked.Reason == ReasonClosing
+	if closing && !meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRunMax) {
+		meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+			Type: ConditionRunMax, Status: metav1.ConditionTrue, Reason: StoppedByUsage, Message: UsageClosed,
+		})
+	}
 	paused := ready && !ended && !s.Spec.Stop && meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRunMax) &&
 		!meta.IsStatusConditionTrue(s.Status.Conditions, ConditionAborted)
 	if paused {
-		reason = queue.ReasonRunMax
-		if meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax).Reason == StoppedByTokens {
+		stop := meta.FindStatusCondition(s.Status.Conditions, ConditionRunMax)
+		switch stop.Reason {
+		case StoppedByTokens:
 			reason = queue.ReasonTokenMax
+		case StoppedByUsage:
+			reason = queue.ReasonUsageLimit
+		default:
+			reason = queue.ReasonRunMax
 		}
+		message = stop.Message
 	} else {
 		meta.RemoveStatusCondition(&s.Status.Conditions, ConditionRunMax)
 	}
@@ -550,7 +570,8 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 		}
 		// Also for a run that was meant to end: what claude recorded does not count as lost.
 		if r.Follower != nil {
-			if lost, err = r.Follower.Recover(ctx, run, !marked && !s.Spec.Stop); err != nil {
+			died := !marked && !s.Spec.Stop && (!closing || report.Code != 0)
+			if lost, err = r.Follower.Recover(ctx, run, died); err != nil {
 				return err
 			}
 		}

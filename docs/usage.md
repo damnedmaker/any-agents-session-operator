@@ -2,7 +2,7 @@
 
 Builds on: [warm sessions](warm.md).
 New here: a pool that stops starting Sessions at a usage limit, or ahead of it by a pace, and
-can end the running ones.
+can close the running ones until it is back under.
 
 ## The step
 
@@ -28,7 +28,7 @@ Next: [step 9, gVisor](gvisor.md) and the [hardening checklist](hardening.md).
 ## Overview
 
 The operator can show what a login has used. A pool can stop starting new Sessions at a limit and,
-with a pace, end the running ones.
+with a pace, close the running ones until it is back under.
 
 - [Switch it on](#switch-it-on)
 - [While a limit is reached](#while-a-limit-is-reached)
@@ -75,11 +75,11 @@ A limit is reached when the figure is equal to it or above it. One reached limit
 |---|---|
 | A message, a `Webhook` or `session_start` that needs a new Session | Accepted as before. It waits without a time limit |
 | A `Session` made with `kubectl` in this pool | Waits as `Queued` |
-| A message to a living Session, running Sessions | Go on, unless `close` of the pace is set |
+| A message to a living Session, running Sessions | Go on, unless `close` of the pace is set. A message to a [closed one](#continuation) waits |
 | A crashed Session | Is continued |
 | [Warm Sessions](warm.md) of the pool | Stay. None is handed out and none is made |
 | A `Schedule` | As with a full pool: with `queueMissed` it waits. Else runs are `no_slot` once what waits fills `maxSessions` |
-| The window resets, the month begins, the limit is raised or switched off | The next pass starts what waits, up to `maxSessions` |
+| The window resets, the month begins, the limit is raised or switched off | The next pass starts what waits and [continues closed Sessions](#continuation), up to `maxSessions` |
 
 ## Pace a limit over its window
 
@@ -114,6 +114,9 @@ spec:
         latest: 1h        # default none, not below wait
         notBelow: 50      # 0 to 100, default 50
         message: "..."    # as for soft
+        resume:           # the continuation, on with every close
+          message: "..."  # as for soft, nothing is filled in
+          keep: 168h      # default 168h
 ```
 
 `soft: {}`, `hard: {}` or `close: {}` takes all defaults. The windows are `5h` and `weekly`, which end at their
@@ -126,7 +129,7 @@ a reset any use is above it; `soft` and `close` have `notBelow` for that.
 |---|---|
 | `hard` | As [at a limit](#while-a-limit-is-reached): no new Session. Running ones and messages to them go on |
 | `soft` | New Sessions start as before. Each running Session of the pool is sent `message`, and [later the all-clear](#the-all-clear) |
-| `close` | Also at the limit. Each running Session of the pool is [asked to hand over, then ended](#close) |
+| `close` | Also at the limit. Each running Session of the pool is [asked to hand over, then closed](#close), and [later continued](#continuation) |
 
 The notice of `soft` is typed into the running pod past the queue, so it neither continues nor
 revives a Session. Nothing is sent while used is under `notBelow` percent of the limit. A run gets
@@ -203,20 +206,73 @@ too, and `{line}` is never above the limit. The default:
 Usage limit: the {window} usage of your login is {used}, above {line}. Stop now: finish or park your work and write a short handover. This session is closed in {wait}.
 ```
 
-From then on the Session is ended, even if the line has moved above used again, for as long as the
+From then on the run is ended, even if the line has moved above used again, for as long as the
 pool has `close`. Removing it (or `pace`, or `enabled`) takes the asking back, and setting it again
 asks anew. `wait` and `latest` count from when the Session was asked, not from when Claude took the
 message.
 
 | When | How |
 |---|---|
-| `wait` has passed, and no turn, background task or waiting message is left | As [at the idle end](triggers.md#alive-or-ended), which also still applies during `wait` |
-| `latest` has passed, also while busy | The pod is stopped as with `spec.stop`: `stopMessage` and stop hooks of the Agent run. Waiting messages are dropped, as with `spec.stop` |
+| `wait` has passed, and no turn, background task or waiting message is left | The pod is closed as [at the idle end](triggers.md#alive-or-ended). The `idleTimeout` also still applies during `wait` and closes it the same way |
+| `latest` has passed, also while busy | The pod is stopped as with `spec.stop`: `stopMessage` and stop hooks of the Agent run. Waiting messages are kept |
 
-The run ends with the reason `usage_limit` and the Session is over: nothing continues it, and the
-next event makes a new one, which `hard` holds back. The condition `CloseAsked` of the Session says
-since when it was asked and with what words. A run that ends otherwise drops it, and the next run is
-asked anew.
+The run ends with the reason `usage_limit`. The Session is not over: its pod is gone and its slot
+is free, and it keeps its conversation and claimed volumes until it is [continued](#continuation).
+What is in an `emptyDir` is lost with the pod. A Session that its agent closed with
+[`self_close`](agents.md#self-command-and-self-close), also after it was asked, or that a person
+stopped or deleted, is over. The condition `CloseAsked` of the Session says since when it was asked
+and with what words. A run that ends otherwise drops it, and the next run is asked anew.
+
+### Continuation
+
+A closed Session is continued once its pool holds no new Sessions any more: used is at or below the
+line of `hard` and under the limit, in every window. Removing `close` (or `pace`, or `enabled`)
+continues it too. It goes through the queue, so `maxSessions` bounds how many run at once, and it is
+ahead of new Sessions. One that still waits for a slot when the pool holds again is taken back.
+
+The conversation goes on in a new pod with `resume.message`, then the messages that waited. A
+Session with nothing left to do is told to say so and end. The default:
+
+```
+Usage is back under its pace. You were closed at the usage limit: read your handover and continue the unfinished work. If nothing is left, say so and end.
+```
+
+| While it is closed | |
+|---|---|
+| A message, also an event with its [key](triggers.md#key) | Is stored and waits. It does not continue the Session early |
+| `idleTimeout` of the Agent | Does not end it |
+| `resume.keep` is over and the pool still holds | The Session ends, with the reason `usage_limit`. Waiting messages are closed |
+| A run of a `Schedule` that was dropped while the pool held | Is not made up |
+
+### A week with close
+
+The pool of [the all-clear](#the-all-clear), with `hard` and `close`:
+
+```yaml
+    pace:                   # soft as above
+      hard: {}              # percent 110
+      close:                # percent 140, notBelow 50 (of 80: nothing under 40%)
+        wait: 15m
+        message: "Usage limit: {window} is at {used}, above {line}. Write your handover, you are closed in {wait}."
+        resume:
+          message: "Usage is back under. Read your handover and go on. If nothing is left, say so and end."
+          keep: 72h
+```
+
+One Session, in the week from Monday 2027-01-04 00:00 UTC, with the lines of `soft`, `hard` and
+`close` (never above the limit):
+
+| When | Used | Lines | What happens |
+|---|---|---|---|
+| Wednesday 00:00 | 30% | 22.9 / 25.1 / 32 | the `Slow down` notice; the pool starts no new Session |
+| Wednesday 09:16 | 30% | 27.3 / 30 / 38.2 | the pool starts Sessions again |
+| Wednesday 22:00 | 30% | 33.3 / 36.7 / 46.7 | the `Full speed again` all-clear |
+| Thursday 12:00 | 60% | 40 / 44 / 56 | above 56% and at least 40%: asked to hand over; the pool holds |
+| Thursday 12:15 | 60% | 40.8 / 44.9 / 57.2 | `wait` is over and it is idle: closed. A message to it now waits |
+| Friday 18:33 | 60% | 54.5 / 60 / 76.4 | the pool holds no more: continued with `resume.message`, then the waiting message |
+| Friday 18:33 | 60% | 54.5 / 60 / 76.4 | above the line of `soft`: the `Slow down` notice again |
+| Saturday 20:00 | 60% | 66.7 / 73.3 / 80 | the all-clear: at 90% of the line of `soft` |
+| Monday 00:00 | | | the reset. A Session that were still closed would be continued, unless `keep` had ended it |
 
 ## The condition of the pool
 

@@ -43,6 +43,11 @@ A `SessionPool` with `pace.soft` now has `notBelow: 10`, so nothing is told unde
 and sends [the all-clear](usage.md#the-all-clear). A run already told of the soft line may be told
 once more.
 
+`pace.close` no longer ends a Session: it keeps its conversation and volumes and
+[is continued](usage.md#continuation) once the pool is back under, and ends after `resume.keep`
+(168h) if that does not happen. Messages that wait at `close.latest` are kept. Sessions that the
+older release closed stay over.
+
 ## From 0.26.0
 
 `aaso_tokens_total` has the new label `subagent_type`, and the two `aaso_context_*tokens` gauges

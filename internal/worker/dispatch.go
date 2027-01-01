@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -50,6 +51,9 @@ const (
 	// runMaxID starts the ids of the warnings before runMax and tokenMax and of the usage notices.
 	// They go to the pod past the queue: one that was not read must not continue the Session.
 	runMaxID = "aaso:runmax:"
+	// resumeNote is the text of close.resume for a pool that has none any more.
+	resumeNote = "Usage is back under its pace. You were closed at the usage limit: read your handover and " +
+		"continue the unfinished work. If nothing is left, say so and end."
 	// note tells claude of a continued run what it cannot know.
 	note = "The previous run was interrupted: %s. The outcome of a command that was running then is unknown, " +
 		"so check it before you repeat it. Go on with the task."
@@ -146,8 +150,35 @@ func (d slots) Continue(ctx context.Context, s *v1alpha1.Session, ref controller
 	return d.archive.AppendEvents(ctx, key(ref), int(ref.Run), []archive.Event{{Seq: archive.OperatorSeq, Data: data}})
 }
 
-// Paused drops the note of a continuation that did not arrive: only a message of somebody else
-// continues a paused Session.
+// closeOf is the close of a pool that is in force, else nil.
+func closeOf(p *v1alpha1.SessionPool) *v1alpha1.ClosePace {
+	if t := p.Spec.MaxUsageThreshold; t != nil && t.Enabled && t.Pace != nil {
+		return t.Pace.Close
+	}
+	return nil
+}
+
+// closedAtUsage reports a Session that waits to be continued after close of its pool ended it.
+func closedAtUsage(s *v1alpha1.Session) bool {
+	c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionRunMax)
+	return c != nil && c.Reason == controller.StoppedByUsage
+}
+
+func (d slots) Resume(ctx context.Context, s *v1alpha1.Session, ref controller.SessionRef) error {
+	var pool v1alpha1.SessionPool
+	err := d.client.Get(ctx, types.NamespacedName{Namespace: s.Namespace, Name: string(s.Spec.PoolRef)}, &pool)
+	if client.IgnoreNotFound(err) != nil {
+		return err
+	}
+	text := resumeNote
+	if c := closeOf(&pool); c != nil {
+		text = cmp.Or(c.Resume.Message, text)
+	}
+	return d.queue.AddFirst(ctx, queueRef(ref), noteID+strconv.Itoa(int(ref.Run)), text)
+}
+
+// Paused drops the note of a continuation that did not arrive: it does not continue a paused
+// Session.
 func (d slots) Paused(ctx context.Context, ref controller.SessionRef) error {
 	messages, err := d.queue.Pending(ctx, queueRef(ref))
 	for _, m := range messages {
@@ -236,6 +267,10 @@ func (d *dispatcher) pass(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	keeping := keeping(pools.Items, limits)
+	if err := d.withdraw(ctx, keeping); err != nil {
+		return err
+	}
 	for {
 		item, err := d.Queue.Claim(ctx, limits)
 		if err != nil {
@@ -271,12 +306,51 @@ func (d *dispatcher) pass(ctx context.Context) error {
 			position[item.Session] = item.Position
 		}
 	}
-	errs = append(errs, d.deliver(ctx), d.statuses(ctx, position, pools.Items, conditions))
+	errs = append(errs, d.deliver(ctx), d.statuses(ctx, position, pools.Items, conditions, keeping))
 	if time.Since(d.purged) > purgeEvery {
 		d.purged = time.Now()
 		errs = append(errs, d.Queue.Purge(ctx, d.DedupRetention))
 	}
 	return errors.Join(errs...)
+}
+
+// keeping are the closes of the pools that leave the Sessions they closed paused: they hold new
+// Sessions.
+func keeping(pools []v1alpha1.SessionPool, limits queue.Limits) map[queue.PoolRef]*v1alpha1.ClosePace {
+	out := map[queue.PoolRef]*v1alpha1.ClosePace{}
+	for _, p := range pools {
+		ref := queue.PoolRef{Namespace: p.Namespace, Name: p.Name}
+		if c := closeOf(&p); c != nil && limits.Held[ref] {
+			out[ref] = c
+		}
+	}
+	return out
+}
+
+// withdraw takes back the continuations of closed Sessions that still wait for a slot while their
+// pool holds: the queue starts resumes also then.
+func (d *dispatcher) withdraw(ctx context.Context, keeping map[queue.PoolRef]*v1alpha1.ClosePace) error {
+	if len(keeping) == 0 {
+		return nil
+	}
+	items, err := d.Queue.Active(ctx)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if item.State != queue.StateQueued || item.Kind != queue.KindResume || keeping[item.Pool] == nil {
+			continue
+		}
+		var s v1alpha1.Session
+		err := d.client.Get(ctx, types.NamespacedName{Namespace: item.Session.Namespace, Name: item.Session.Name}, &s)
+		if err == nil && closedAtUsage(&s) {
+			err = d.Queue.Release(ctx, item.ID, true)
+		}
+		if client.IgnoreNotFound(err) != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // warmPools is what each pool wants of empty Sessions.
@@ -560,8 +634,9 @@ func (d *dispatcher) deliver(ctx context.Context) error {
 }
 
 // waiting looks after a Session that waits without a place in the queue: it queues the next
-// run when that is due, and wakes one whose wait was removed.
-func (d *dispatcher) waiting(ctx context.Context, s *v1alpha1.Session) error {
+// run when that is due, and wakes one whose wait was removed. keep is the close of its pool while
+// that leaves closed Sessions paused.
+func (d *dispatcher) waiting(ctx context.Context, s *v1alpha1.Session, keep *v1alpha1.ClosePace) error {
 	ref := queue.SessionRef{Namespace: s.Namespace, Name: s.Name}
 	// Read first: an item that ends from here on voids the decision, the next pass takes it anew.
 	finished, err := d.Queue.Finished(ctx, ref)
@@ -576,6 +651,15 @@ func (d *dispatcher) waiting(ctx context.Context, s *v1alpha1.Session) error {
 		select {
 		case d.wake <- event.GenericEvent{Object: s}:
 		default: // the reconciler asks again by itself
+		}
+		return nil
+	// No message continues it early, and no idle time ends it.
+	case closedAtUsage(s):
+		if keep == nil {
+			break
+		}
+		if k, at := keep.Resume.Keep, s.Status.LastActivity; k != nil && at != nil && time.Since(at.Time) >= k.Duration {
+			return d.Queue.End(ctx, ref, string(s.UID), queue.ReasonUsageLimit)
 		}
 		return nil
 	case meta.IsStatusConditionTrue(s.Status.Conditions, controller.ConditionRunMax):
@@ -734,7 +818,7 @@ func notTaken(err error) bool {
 
 // statuses writes the queue's view to the Sessions and pools.
 func (d *dispatcher) statuses(ctx context.Context, position map[queue.SessionRef]int, pools []v1alpha1.SessionPool,
-	conditions map[queue.PoolRef]*metav1.Condition) error {
+	conditions map[queue.PoolRef]*metav1.Condition, keeping map[queue.PoolRef]*v1alpha1.ClosePace) error {
 	var sessions v1alpha1.SessionList
 	if err := d.client.List(ctx, &sessions); err != nil {
 		return err
@@ -753,7 +837,7 @@ func (d *dispatcher) statuses(ctx context.Context, position map[queue.SessionRef
 		// Nothing but time and the queue change these.
 		if position[ref] == 0 && s.DeletionTimestamp.IsZero() && !s.Spec.Stop && d.watches(s.Namespace) &&
 			!controller.Active(s.Status.Phase) && !controller.Over(&s, d.StartRetries) {
-			errs = append(errs, d.waiting(ctx, &s))
+			errs = append(errs, d.waiting(ctx, &s, keeping[poolOf(&s)]))
 		}
 		unread := 0
 		if slices.Contains(refs, ref) {

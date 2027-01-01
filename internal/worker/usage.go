@@ -247,7 +247,7 @@ func softNow(t *v1alpha1.UsageThreshold, windows, told []window, now time.Time) 
 // Above the close line it asks the agent once to hand over. The condition CloseAsked holds since
 // when and with what words, so an operator that takes over goes on. While wait has passed since,
 // due is set, for watchIdle to end the run when idle; at latest it has the pod stopped. A pool
-// without close takes both back.
+// without close takes both back, but not from a pod that is closing.
 func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to wrapperclient.Target,
 	due *atomic.Bool, wake chan<- struct{}) {
 	failed := func(what string, err error) {
@@ -314,19 +314,17 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		if err := f.client.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: string(s.Spec.PoolRef)}, &pool); err != nil {
 			continue
 		}
-		var (
-			soft *v1alpha1.SoftPace
-			end  *v1alpha1.ClosePace
-		)
+		var soft *v1alpha1.SoftPace
+		end := closeOf(&pool)
 		t := pool.Spec.MaxUsageThreshold
 		if t != nil && t.Enabled && t.Pace != nil {
-			soft, end = t.Pace.Soft, t.Pace.Close
+			soft = t.Pace.Soft
 		}
 		c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionCloseAsked)
 		told := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionSlowAsked)
 		if end == nil {
 			due.Store(false)
-			if c != nil {
+			if c != nil && c.Reason != controller.ReasonClosing {
 				// Set again, close asks anew.
 				err := f.condition(ctx, ref, func(s *v1alpha1.Session) bool {
 					return meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionCloseAsked)
@@ -348,7 +346,7 @@ func (f *follower) watchPace(ctx context.Context, ref controller.SessionRef, to 
 		if c != nil && end != nil {
 			since := time.Since(c.LastTransitionTime.Time)
 			if end.Latest != nil && since >= end.Latest.Duration {
-				err := f.stopAtLimit(ctx, ref, controller.StoppedByUsage, "closed at the usage limit of its pool")
+				err := f.stopAtLimit(ctx, ref, controller.StoppedByUsage, controller.UsageClosed)
 				if err != nil {
 					failed("stopping a run at the usage limit failed", err)
 				}

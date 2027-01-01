@@ -415,9 +415,14 @@ func TestARunThatWasToldGetsTheAllClear(t *testing.T) {
 	soft(&v1alpha1.SoftPace{})
 	got(5, "above the")
 	// A window that is about to reset, and has no figure after it.
+	reset := time.Now().Add(20 * time.Second).Truncate(time.Second)
 	w.pod(one).say("usage.reported", map[string]any{"windows": map[string]any{
-		"weekly": map[string]any{"percent": 60, "resets_at": time.Now().Add(12 * time.Second).Unix()}}})
+		"weekly": map[string]any{"percent": 60, "resets_at": reset.Unix()}}})
 	w.pod(one).say("turn.completed", nil)
+	w.eventually("the new end", func() bool {
+		c := meta.FindStatusCondition(w.session(one).Conditions, controller.ConditionSlowAsked)
+		return c != nil && c.Message == "weekly until "+reset.UTC().Format(time.RFC3339)
+	})
 	got(6, "is 0%, back under the 5% allowed")
 	released()
 	w.clean()

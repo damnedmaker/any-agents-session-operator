@@ -130,10 +130,10 @@ a reset any use is above it; `soft` and `close` have `notBelow` for that.
 
 The notice of `soft` is typed into the running pod past the queue, so it neither continues nor
 revives a Session. Nothing is sent while used is under `notBelow` percent of the limit. A run gets
-it once per window in each period of `every`. The periods are fixed,
-counted from 1970-01-01 UTC, so two notices can be closer together than `every`. In `message`,
-`{window}`, `{used}`, `{line}` and `{until}` (when used is no longer above the line) are filled in.
-The default:
+it once per window in each period of `every`, until [an all-clear](#the-all-clear): after one, a
+new crossing is told at once. The periods are fixed, counted from 1970-01-01 UTC, so two notices
+can be closer together than `every`. In `message`, `{window}`, `{used}`, `{line}` and `{until}`
+(when used is no longer above the line) are filled in. The default:
 
 ```
 Usage notice: the {window} usage of your login is {used}, above the {line} allowed by now. It is back under at {until}. Lower your use as your rules say.

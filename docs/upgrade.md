@@ -37,6 +37,12 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.28.0
+
+A `SessionPool` with `pace.soft` now has `notBelow: 10`, so nothing is told under 10% of the limit,
+and sends [the all-clear](usage.md#the-all-clear). A run already told of the soft line may be told
+once more.
+
 ## From 0.26.0
 
 `aaso_tokens_total` has the new label `subagent_type`, and the two `aaso_context_*tokens` gauges

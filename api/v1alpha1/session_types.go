@@ -212,7 +212,8 @@ type SoftPace struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=200
 	Percent int32 `json:"percent,omitempty"`
-	// Every is the period in which a run is told of a window once.
+	// Every is the period in which a run is told of a window once; after an all-clear a new crossing
+	// is told at once.
 	// +kubebuilder:default="24h"
 	// +kubebuilder:validation:Type=string
 	// +kubebuilder:validation:MaxLength=32

@@ -240,8 +240,9 @@ func softNow(t *v1alpha1.UsageThreshold, windows, told []window, now time.Time) 
 // watchPace tells the agent of a run while its login is above the soft line of its pool: once per
 // window in each period of every, past the queue like a warning of runMax. The condition SlowAsked
 // holds that the Session was told, also for its later runs; once no window holds it, it gets the
-// all-clear, also when soft is gone. The id of a text names the run, the window, the period and
-// the time of the condition, so an operator that takes over does not say it again.
+// all-clear, also when soft is gone, and after that a new crossing is told at once. The id of a
+// text names the run, the window, the period and the time of the condition, so an operator that
+// takes over does not say it again.
 //
 // Above the close line it asks the agent once to hand over. The condition CloseAsked holds since
 // when and with what words, so an operator that takes over goes on. While wait has passed since,

@@ -37,6 +37,21 @@ file, use it as it is. If you deleted it, either
   # only if you had one: {name: aaso-any-agents-session-operator-pull, value: .dockerconfigjson}
   ```
 
+## From 0.30.0
+
+**Breaking:** `spec.nudges` of an `Agent` has no default list any more. An `Agent` without the field
+gets no [nudges](agents.md#nudges).
+
+- A stored `Agent` keeps the three default entries it was given, also through an apply that leaves
+  the field out. To keep them, write them into your manifest, as
+  [`examples/self-command.yaml`](../examples/self-command.yaml) does. To remove them, apply
+  `nudges: []`.
+- The list is now replaced as a whole. Server-side apply (also Helm 4) reports a conflict on
+  `.spec.nudges` if another writer set the stored entries, for example one that created the `Agent`
+  without server-side apply. Apply once with `--force-conflicts` then.
+- A release that already sets `nudges: []` must be applied again after the CRD upgrade: a deploy
+  that sees no diff may skip it, and the stored entries stay.
+
 ## From 0.29.0
 
 **Breaking:** `pace.close`, with `wait`, `latest` and `resume`, is gone. The new CRD has no such
@@ -96,7 +111,8 @@ in your values and `spec.harness.image` of every `Agent`.
   `contextLimit`, `inactivityTime`, `toolWaitTime`, `sessionTokenUsage`, `authTokenUsage` and
   `authMonthlyCost`. The last two need `monitorUsage` in the `AgentAuth`.
   `selfCompaction.minTokens`, `maxTokens`, `idleAfter`, `urgentIdleAfter` and `repeatTokens` are
-  gone: remove them from your Agents, and write them as a list if they were not the defaults.
+  gone: remove them from your Agents, and write them as a list if they were not the defaults (the
+  defaults too [since 0.30.0](#from-0300)).
 - `selfCompaction.enabled: false` no longer stops the nudges, and the default texts ask for
   `/compact`: set `nudges: []` too.
 - An agent's own `/compact` is now refused below 150000 tokens of context

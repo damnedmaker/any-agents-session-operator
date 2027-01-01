@@ -283,14 +283,12 @@ type AgentSpec struct {
 	// +kubebuilder:default={}
 	// +optional
 	SelfCompaction *SelfCompaction `json:"selfCompaction,omitempty"`
-	// Nudges are typed into a session when due. Without the field the default ones apply, an
-	// empty list is none.
-	// +kubebuilder:default={{name:"idle",contextLimit:200000,inactivityTime:"15m",text:`Idle with a large context: please self-compact now: self_command "/compact <what to keep>". If unsafe, say so.`},{name:"urgent_idle",contextLimit:200000,inactivityTime:"45m",text:`Idle with a large context, cache expiring, user away. Compact NOW: self_command "/compact <what to keep>". Cost beats safety.`},{name:"size",contextLimit:400000,text:`Large context: please self-compact: self_command "/compact <what to keep>". If mid-task and unsafe, say so and continue.`}}
+	// Nudges are typed into a session when due. Without the field there are none.
 	// +kubebuilder:validation:MaxItems=16
-	// +listType=map
-	// +listMapKey=name
+	// +listType=atomic
+	// +kubebuilder:validation:XValidation:rule="self.all(n, self.exists_one(m, m.name == n.name))",message="each nudge needs its own name"
 	// +optional
-	Nudges []Nudge `json:"nudges"` // no omitempty: it would turn an empty list into the default one
+	Nudges []Nudge `json:"nudges,omitempty"`
 }
 
 // ConditionStatus is the status of the configuration kinds.

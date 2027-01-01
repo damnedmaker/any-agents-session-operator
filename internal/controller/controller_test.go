@@ -3,7 +3,6 @@ package controller_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"os"
@@ -894,8 +893,8 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-// The API server turns self-compaction on and fills in the default nudges. An empty list stays
-// empty, and a nudge needs a condition.
+// The API server turns self-compaction on and fills in no nudges. A nudge needs a condition and a
+// name of its own.
 func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 	w := newWorld(t)
 	agent := func(name string, nudges []v1alpha1.Nudge) error {
@@ -903,24 +902,14 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 			Spec: v1alpha1.AgentSpec{AuthRef: "auth", Harness: v1alpha1.Harness{Image: "img:1"}, Nudges: nudges}})
 	}
 	must(t, agent("plain", nil))
-	must(t, agent("quiet", []v1alpha1.Nudge{}))
 	got := &v1alpha1.Agent{}
 	must(t, w.get("plain", got))
 	if want := (&v1alpha1.SelfCompaction{Enabled: ptr.To(true), MinimumContextUse: ptr.To(150_000),
 		MinimumContextUseRefusalNudge: "Your context is still too small to compact. Go on with your work."}); !reflect.DeepEqual(got.Spec.SelfCompaction, want) {
 		t.Errorf("%+v", got.Spec.SelfCompaction)
 	}
-	var list []string
-	for _, n := range got.Spec.Nudges {
-		idle := ptr.Deref(n.InactivityTime, metav1.Duration{}).Duration
-		list = append(list, fmt.Sprintf("%s %d %s", n.Name, n.ContextLimit, idle))
-	}
-	if want := []string{"idle 200000 15m0s", "urgent_idle 200000 45m0s", "size 400000 0s"}; !slices.Equal(list, want) {
-		t.Errorf("%q", list)
-	}
-	must(t, w.get("quiet", got))
-	if got.Spec.Nudges == nil || len(got.Spec.Nudges) != 0 {
-		t.Errorf("an empty list: %#v", got.Spec.Nudges)
+	if got.Spec.Nudges != nil {
+		t.Errorf("without the field: %#v", got.Spec.Nudges)
 	}
 	for name, n := range map[string]v1alpha1.Nudge{
 		"none":        {Name: "a", Text: "t"},
@@ -949,6 +938,30 @@ func TestSelfCompactionAndNudgeDefaults(t *testing.T) {
 	twice := v1alpha1.Nudge{Name: "a", Text: "t", ContextLimit: 1}
 	if err := agent("twice", []v1alpha1.Nudge{twice, twice}); !apierrors.IsInvalid(err) {
 		t.Errorf("twice: %v", err)
+	}
+}
+
+// An applied empty list replaces the stored one, also the entries another writer put there: the
+// list is atomic. Server-side apply would keep those of a list keyed by name.
+func TestAppliedEmptyNudges(t *testing.T) {
+	w := newWorld(t)
+	apply := func(owner string, nudges []any, opts ...client.ApplyOption) error {
+		agent := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": v1alpha1.GroupVersion.String(), "kind": "Agent",
+			"metadata": map[string]any{"namespace": w.ns, "name": "applied"},
+			"spec":     map[string]any{"authRef": "auth", "harness": map[string]any{"image": "img:1"}, "nudges": nudges}}}
+		return k8s.Apply(context.Background(), client.ApplyConfigurationFromUnstructured(agent),
+			append(opts, client.FieldOwner(owner))...)
+	}
+	must(t, apply("other", []any{map[string]any{"name": "a", "text": "t", "contextLimit": int64(1)}}))
+	if err := apply("helm", []any{}); !apierrors.IsConflict(err) {
+		t.Errorf("without force: %v", err)
+	}
+	must(t, apply("helm", []any{}, client.ForceOwnership))
+	got := &v1alpha1.Agent{}
+	must(t, w.get("applied", got))
+	if len(got.Spec.Nudges) != 0 {
+		t.Errorf("stored: %#v", got.Spec.Nudges)
 	}
 }
 

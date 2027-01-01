@@ -1550,21 +1550,6 @@ spec:
                   type: string
                 type: object
               nudges:
-                default:
-                - contextLimit: 200000
-                  inactivityTime: 15m
-                  name: idle
-                  text: 'Idle with a large context: please self-compact now: self_command
-                    "/compact <what to keep>". If unsafe, say so.'
-                - contextLimit: 200000
-                  inactivityTime: 45m
-                  name: urgent_idle
-                  text: 'Idle with a large context, cache expiring, user away. Compact
-                    NOW: self_command "/compact <what to keep>". Cost beats safety.'
-                - contextLimit: 400000
-                  name: size
-                  text: 'Large context: please self-compact: self_command "/compact
-                    <what to keep>". If mid-task and unsafe, say so and continue.'
                 items:
                   properties:
                     authMonthlyCost:
@@ -1627,9 +1612,10 @@ spec:
                     rule: '!(has(self.authTokenUsage) && has(self.authMonthlyCost))'
                 maxItems: 16
                 type: array
-                x-kubernetes-list-map-keys:
-                - name
-                x-kubernetes-list-type: map
+                x-kubernetes-list-type: atomic
+                x-kubernetes-validations:
+                - message: each nudge needs its own name
+                  rule: self.all(n, self.exists_one(m, m.name == n.name))
               priorityClassName:
                 type: string
               proxy:

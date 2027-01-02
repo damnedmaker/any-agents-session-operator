@@ -142,8 +142,9 @@ and queue entries.
 
 **A run that the operator did not end is cut,** and the operator continues it by itself: see
 [When a run is cut](api.md#when-a-run-is-cut). This also holds for an idle Session whose pod goes
-away: it gets a new pod and is idle again, and nothing is typed. A Session whose Claude does not
-get ready is tried 8 times: see [When a run fails](api.md#when-a-run-fails).
+away: it gets a new pod and is idle again, and the note of the interruption waits for its next
+message. A Session whose Claude does not get ready is tried 8 times: see
+[When a run fails](api.md#when-a-run-fails).
 
 ## What triggered a session
 

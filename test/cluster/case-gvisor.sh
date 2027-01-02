@@ -162,8 +162,8 @@ YAML
     check 'the proxy restarted' test "$(jq -s '[.[].status.initContainerStatuses[]? | select(.name == "proxy") | .restartCount] | max' \
       "$tmp/$case.watch")" = 0
     send 'gvisor where' again
-    turn 4 240
-    check 'run 2 does not run in gVisor' says 4 gvisor=yes
+    turn 5 240 # turn 4 answers the note of the restart
+    check 'run 2 does not run in gVisor' says 5 gvisor=yes
   }
 
   case_gv_image() {

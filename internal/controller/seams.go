@@ -38,7 +38,7 @@ type Dispatcher interface {
 	Released(ctx context.Context, ref SessionRef) error
 	// Continue prepares run ref.Run as the continuation of one that was cut: it tells claude so,
 	// ahead of the waiting messages, and records a run.continued event. quiet is for a run cut
-	// while claude was idle: then nothing is typed. It may be repeated.
+	// while claude was idle: then the note waits for the next message. It may be repeated.
 	Continue(ctx context.Context, s *v1alpha1.Session, ref SessionRef, restarts int32, reason string, quiet bool) error
 	// Paused is told that run ref.Run reached runMax or tokenMax: only a message continues the Session, no note
 	// of an earlier continuation. It may be repeated.

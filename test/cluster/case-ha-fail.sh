@@ -303,7 +303,7 @@ YAML
     send "ha say after-$run" 4
     wait_for 90 'turn for a message after the eviction' turns 2
 
-    # While idle: a new pod, nothing typed, no restart counted.
+    # While idle: a new pod, nothing typed until a message, no restart counted.
     start "ha say idle-$run" 2
     turn 1
     sleep 10
@@ -313,5 +313,8 @@ YAML
     check 'something was typed after an eviction while idle' ha_log '[.[] | select(.type == "user.message" and .source != "stop")] | length == 1'
     send "ha say again-$run" 3
     wait_for 90 'answer in the new pod' has ".type == \"turn.completed\" and .run == 2 and (.text | contains(\"again-$run\"))"
+    check 'the note of the idle eviction is not there once, ahead of the next message' ha_log \
+      "[.[] | select(.type == \"user.message\") | .text] as \$t | (\$t | map(contains(\"again-$run\")) | index(true)) as \$m
+       | [\$t | to_entries[] | select(.value | contains(\"$note\")) | .key] == [\$m - 1]"
   }
 fi

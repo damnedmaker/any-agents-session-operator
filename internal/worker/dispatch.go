@@ -594,16 +594,30 @@ func (d *dispatcher) deliver(ctx context.Context) error {
 			}
 			continue
 		}
-		// Ahead of the message that waits. Its id is taken once: a later pass adds none.
-		if c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionRestartNote); c != nil {
-			if err := d.Queue.AddFirst(ctx, ref, noteID+c.Reason, c.Message); err != nil {
-				errs = append(errs, err)
-				continue
-			}
+		if err := d.restartNote(ctx, ref, &s); err != nil {
+			errs = append(errs, err)
+			continue
 		}
 		d.send(ctx, ref, s.UID, s.Status.Run, wrapperclient.Target{IP: s.Status.PodIP, RunID: wrapperclient.RunID(string(s.UID), s.Status.Run)})
 	}
 	return errors.Join(errs...)
+}
+
+// restartNote queues what a Session restarted while idle is told ahead of the message that
+// waits. Its id is taken once: a later pass adds none.
+func (d *dispatcher) restartNote(ctx context.Context, ref queue.SessionRef, s *v1alpha1.Session) error {
+	c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionRestartNote)
+	if c == nil {
+		return nil
+	}
+	messages, err := d.Queue.Pending(ctx, ref)
+	// A command another pod may have had is closed untyped by send: it must not bring the note.
+	if err != nil || !slices.ContainsFunc(messages, func(m queue.Message) bool {
+		return m.SentRun == 0 || !session.Command(m.Text)
+	}) {
+		return err
+	}
+	return d.Queue.AddFirst(ctx, ref, noteID+c.Reason, c.Message)
 }
 
 // waiting looks after a Session that waits without a place in the queue: it queues the next

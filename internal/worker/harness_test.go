@@ -519,7 +519,11 @@ func (p *pod) turnLocked(id, text string) {
 			return
 		}
 		p.c.done(p.session, text)
-		p.publishLocked("turn.completed", nil)
+		var fields map[string]any
+		if strings.HasPrefix(text, "bg") {
+			fields = map[string]any{"background": []string{"subagent Review the diff"}}
+		}
+		p.publishLocked("turn.completed", fields)
 	}()
 }
 

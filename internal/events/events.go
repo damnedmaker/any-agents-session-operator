@@ -116,6 +116,7 @@ type Event struct {
 	ParentAgentID   string                 `json:"parent_agent_id,omitempty"`
 	AgentType       string                 `json:"agent_type,omitempty"`
 	Description     string                 `json:"description,omitempty"`
+	Background      []string               `json:"background,omitempty"` // the end of a turn: unfinished work
 	Depth           int                    `json:"depth,omitempty"`
 	Source          string                 `json:"source,omitempty"`
 	MessageID       string                 `json:"message_id,omitempty"`

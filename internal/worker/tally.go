@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -227,6 +228,9 @@ func (f *follower) Report(ctx context.Context, ref controller.SessionRef) (contr
 			return out, err
 		}
 		out.Open = slices.ContainsFunc(messages, func(m queue.Message) bool { return m.SentRun == ref.Run && m.Reason == "" })
+	}
+	if !out.Open {
+		out.Background = strings.Join(t.state.Background, ", ")
 	}
 	return out, nil
 }

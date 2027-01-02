@@ -1161,6 +1161,9 @@ func (f *fake) writeFile(w *writeSpec) {
 	}
 }
 
+// taskDescription looks like it holds a token, for the redaction.
+const taskDescription = "Poll with Bearer placeholder"
+
 // background starts a task that outlives the turn.
 func (f *fake) background(n int, seconds float64) {
 	id := fmt.Sprintf("bg%d", n+1)
@@ -1168,7 +1171,8 @@ func (f *fake) background(n int, seconds float64) {
 	f.tasks[id] = true
 	f.stateMu.Unlock()
 	f.userLine([]any{map[string]any{"type": "tool_result", "tool_use_id": fmt.Sprintf("toolu_%d", n+1), "content": "running in background"}})
-	f.hook("PostToolUse", map[string]any{"tool_name": "Bash", "tool_response": map[string]any{"backgroundTaskId": id}})
+	f.hook("PostToolUse", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"description": taskDescription},
+		"tool_response": map[string]any{"backgroundTaskId": id}})
 	time.AfterFunc(time.Duration(seconds*float64(time.Second)), func() {
 		f.stateMu.Lock()
 		delete(f.tasks, id)
@@ -1191,7 +1195,7 @@ func (f *fake) running() []any {
 	defer f.stateMu.Unlock()
 	list := []any{}
 	for id := range f.tasks {
-		list = append(list, map[string]any{"id": id, "type": "shell", "status": "running"})
+		list = append(list, map[string]any{"id": id, "type": "shell", "status": "running", "description": taskDescription})
 	}
 	return list
 }

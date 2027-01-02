@@ -78,7 +78,9 @@ func (p Payload) WindowSize() int {
 
 // Task is one entry of the Stop hook's background work.
 type Task struct {
-	ID string `json:"id"`
+	ID          string `json:"id"`
+	Type        string `json:"type"`        // shell, subagent, monitor and alike
+	Description string `json:"description"` // never its command line
 }
 
 // ErrBlock returned by a UserPromptSubmit handler stops the prompt from reaching the model.

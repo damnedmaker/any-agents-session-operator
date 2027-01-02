@@ -443,6 +443,36 @@ func TestAnIdlePodThatIsLost(t *testing.T) {
 	})
 }
 
+// Background work outlives its turn: its loss is told, as that of a turn is.
+func TestAPodLostWithBackgroundWork(t *testing.T) {
+	for how, lose := range map[string]func(*pod){"killed": (*pod).crash, "drained": (*pod).stopped} {
+		t.Run(how, func(t *testing.T) {
+			w := newWorld(t)
+			w.idle(0)
+			w.options = func(o *worker.Options) { o.ContinueBackoff = 50 * time.Millisecond }
+			s := name(w.enqueue(w.pool("p", 1), "bg one"))
+			w.operate()
+			w.saved(s, 1, 1)
+			w.eventually("the turn's end", func() bool { return w.archived(s, "turn.completed") })
+			lose(w.pod(s))
+			w.eventually("the note", func() bool { return slices.Contains(w.given(s), "note") })
+			time.Sleep(300 * time.Millisecond)
+			p := w.pod(s)
+			p.mu.Lock()
+			got := slices.Clone(p.texts)
+			p.mu.Unlock()
+			if len(got) != 1 || !strings.HasPrefix(got[0], interrupted) ||
+				!strings.Contains(got[0], "did not finish: subagent Review the diff") {
+				t.Errorf("run 2 got %q", got)
+			}
+			want := map[string]int32{"killed": 1, "drained": 0}[how]
+			if got := w.session(s).Restarts; got != want || w.continued(s) != 1 {
+				t.Errorf("restarts %d, %d events", got, w.continued(s))
+			}
+		})
+	}
+}
+
 // stopped plays a drain of an idle pod: the wrapper ends with 0.
 func (p *pod) stopped() {
 	p.mu.Lock()

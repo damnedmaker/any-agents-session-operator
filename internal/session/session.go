@@ -175,7 +175,7 @@ type Session struct {
 	owed             string // the reply of the last Stop hook while the transcript lacks it
 	dialogOpen       bool
 	queued           map[string]*message
-	background       map[string]time.Time // unfinished background task -> first seen
+	background       map[string]task // unfinished background tasks by id
 	pending          *pendingInterrupt
 	stopping         bool
 	command          [2]string              // name and ref of a slash command typed as a turn, until recorded
@@ -211,7 +211,7 @@ func New(cfg Config) (*Session, error) {
 		state:   StateBooting,
 		queued:  map[string]*message{},
 
-		background: map[string]time.Time{},
+		background: map[string]task{},
 		retired:    map[string]bool{},
 
 		conversations: []string{cfg.SessionID},
@@ -1177,6 +1177,7 @@ func (s *Session) endTurnLocked(t *turn, how outcome, final, reason string) {
 	case outInterrupted:
 		end = Event{Type: events.TurnInterrupted, TurnID: t.id, DurationMS: &took}
 	}
+	end.Background = s.unfinishedLocked()
 	s.emit(end)
 	if how == outInterrupted || reason == "claude_exited" || reason == "session_stopped" {
 		s.self = selfState{}

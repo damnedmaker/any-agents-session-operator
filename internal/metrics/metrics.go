@@ -52,7 +52,8 @@ const (
 	MaxSeconds = 30 * 24 * 3600
 	maxTokens  = 100_000_000 // of one message, far above any context
 	// maxRunModels bounds the models of one run: the pod names them.
-	maxRunModels = 16
+	maxRunModels  = 16
+	maxBackground = 10 // unfinished work kept of a turn's end
 )
 
 // Run names a run and the labels of its metrics. Pool and Agent are "namespace/name"; a session
@@ -84,6 +85,8 @@ type RunState struct {
 	Agents  map[string]*Track      `json:"agents,omitempty"`
 	// Types are those of the subagents that have no entry of their own.
 	Types map[string]string `json:"types,omitempty"`
+	// Background is the work that had not finished when the last turn ended.
+	Background []string `json:"background,omitempty"`
 }
 
 // ModelTokens are the tokens one model used.
@@ -227,7 +230,10 @@ func (s *RunState) turn(run Run, e events.Event) []Sample {
 			s.Open = e.Reason == "session_stopped" || e.Reason == "claude_exited"
 		}
 	}
-	s.OpenSince = time.Time{}
+	s.OpenSince, s.Background = time.Time{}, nil
+	for _, label := range e.Background[:min(len(e.Background), maxBackground)] {
+		s.Background = append(s.Background, clip(label))
+	}
 	out := []Sample{{Name: Turns, Labels: []string{run.Pool, run.Agent, result}, Value: 1}}
 	if e.DurationMS != nil {
 		out = append(out, Observe(TurnDuration, []string{run.Agent}, float64(*e.DurationMS)/1000, TurnBuckets)...)

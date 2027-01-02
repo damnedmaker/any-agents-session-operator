@@ -29,6 +29,15 @@ type Window struct {
 	ResetsAt, At time.Time
 }
 
+// WeeklyLength is how long the weekly window lasts; it ends when it resets.
+const WeeklyLength = 7 * 24 * time.Hour
+
+// PaceLine is what of a limit may be used by now of a window paced at percent.
+func PaceLine(limit float64, start, end, now time.Time, percent int32) float64 {
+	share := float64(now.Sub(start)) / float64(end.Sub(start))
+	return limit * min(max(share, 0), 1) * float64(percent) / 100
+}
+
 // Usage is what the logins have used.
 type Usage struct {
 	Windows map[Credential]map[string]Window // only those whose reset is ahead

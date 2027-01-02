@@ -71,6 +71,11 @@ spec:
               schedule:
                 minLength: 1
                 type: string
+              spareWeeklyUsage:
+                format: int32
+                maximum: 100
+                minimum: 0
+                type: integer
               startPrompt:
                 maxLength: 262144
                 minLength: 1
@@ -86,6 +91,9 @@ spec:
             x-kubernetes-validations:
             - message: set key or reuse, not both
               rule: '!(has(self.key) && has(self.reuse) && self.reuse)'
+            - message: spareWeeklyUsage goes with none of reuse, key and queueMissed
+              rule: '!has(self.spareWeeklyUsage) || !(has(self.key) || (has(self.reuse)
+                && self.reuse) || (has(self.queueMissed) && self.queueMissed))'
           status:
             properties:
               conditions:

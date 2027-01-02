@@ -123,7 +123,7 @@ func limitedWindows(t *v1alpha1.UsageThreshold, kind string, used map[string]met
 		name    string
 		percent *int32
 		length  time.Duration
-	}{{metrics.WindowFiveHour, t.FiveHour, 5 * time.Hour}, {metrics.WindowWeekly, t.Weekly, 7 * 24 * time.Hour}} {
+	}{{metrics.WindowFiveHour, t.FiveHour, 5 * time.Hour}, {metrics.WindowWeekly, t.Weekly, metrics.WeeklyLength}} {
 		if l.percent == nil {
 			continue
 		}
@@ -139,8 +139,7 @@ func limitedWindows(t *v1alpha1.UsageThreshold, kind string, used map[string]met
 
 // line is what may be used by now of a window paced at percent.
 func (w window) line(now time.Time, percent int32) float64 {
-	share := float64(now.Sub(w.start)) / float64(w.end.Sub(w.start))
-	return w.limit * min(max(share, 0), 1) * float64(percent) / 100
+	return metrics.PaceLine(w.limit, w.start, w.end, now, percent)
 }
 
 // back is when what is used is no longer above the line: at the latest when the window ends.

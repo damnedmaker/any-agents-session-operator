@@ -84,6 +84,19 @@ func TestTriggerKeyRules(t *testing.T) {
 	if err := create(&v1alpha1.Schedule{Spec: spec}); !apierrors.IsInvalid(err) {
 		t.Errorf("key and reuse: %v", err)
 	}
+	spare := v1alpha1.ScheduleSpec{PoolRef: "p", Schedule: "@daily", StartPrompt: "x", SpareWeeklyUsage: ptr.To[int32](0)}
+	must(t, create(&v1alpha1.Schedule{Spec: spare}))
+	for name, change := range map[string]func(*v1alpha1.ScheduleSpec){
+		"reuse":       func(s *v1alpha1.ScheduleSpec) { s.Reuse = true },
+		"key":         func(s *v1alpha1.ScheduleSpec) { s.Key = "team/owner" },
+		"queueMissed": func(s *v1alpha1.ScheduleSpec) { s.QueueMissed = true },
+	} {
+		spec := spare
+		change(&spec)
+		if err := create(&v1alpha1.Schedule{Spec: spec}); !apierrors.IsInvalid(err) {
+			t.Errorf("spareWeeklyUsage and %s: %v", name, err)
+		}
+	}
 	hook := v1alpha1.WebhookSpec{PoolRef: "p", StartPrompt: "x", Key: "schedule/x"}
 	if err := create(&v1alpha1.Webhook{Spec: hook}); !apierrors.IsInvalid(err) {
 		t.Errorf("a key of the operator: %v", err)

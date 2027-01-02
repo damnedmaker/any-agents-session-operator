@@ -143,6 +143,50 @@ func TestStoreByKeyAtOnce(t *testing.T) {
 	}
 }
 
+func TestAloneIsMissedBesideItsKey(t *testing.T) {
+	q, _ := newQueue(t)
+	event := func(id string) Event {
+		e := keyed(poolA, id, "k", id)
+		e.Alone, e.Log = true, Log{Hours: 1}
+		return e
+	}
+	first := store(t, q, event("1"))
+	if first.Outcome != OutcomeStarted {
+		t.Fatalf("first %+v", first)
+	}
+	missed := func(when string, e Event) {
+		t.Helper()
+		got := store(t, q, e)
+		entry := must(q.GetTrigger(t.Context(), got.Log))(t)
+		if got.Outcome != OutcomeMissed || entry.Reason != "already_running" || entry.Session != "" || entry.SessionUID != "" {
+			t.Fatalf("%s: %+v %+v", when, got, entry)
+		}
+	}
+	missed("waiting", event("2"))
+	must(q.Claim(t.Context(), wide))(t)
+	missed("claimed", event("3"))
+	if got := texts(t, q, first.Session); len(got) != 0 {
+		t.Fatalf("messages %q", got)
+	}
+	check(t, q.End(t.Context(), first.Session, "", "stopped"))
+	// An id stays what became of it.
+	if got := store(t, q, event("2")); !got.Duplicate || got.Outcome != OutcomeMissed {
+		t.Fatalf("again %+v", got)
+	}
+	over := event("4")
+	over.Missed = "no_spare_usage"
+	got := store(t, q, over)
+	if entry := must(q.GetTrigger(t.Context(), got.Log))(t); got.Outcome != OutcomeMissed || entry.Reason != over.Missed {
+		t.Fatalf("missed %+v %+v", got, entry)
+	}
+	if got := store(t, q, event("4")); !got.Duplicate || got.Outcome != OutcomeMissed {
+		t.Fatalf("a missed id again %+v", got)
+	}
+	if got := store(t, q, event("5")); got.Outcome != OutcomeStarted {
+		t.Fatalf("after the end %+v", got)
+	}
+}
+
 func TestAnIDCountsOncePerPool(t *testing.T) {
 	q, _ := newQueue(t)
 	ctx := t.Context()

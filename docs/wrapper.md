@@ -294,6 +294,10 @@ its own: the operator asks for `idle_ms` and decides. A task counts for at most 
 seen between stops cover interrupted and failed turns. Not seen: processes a command detaches
 by itself (`nohup cmd &`, `setsid`).
 
+The event at the end of a turn names that work (`background`: type and description, redacted, no
+scheduled wakeups), and the operator tells claude of it [when the run is cut](api.md#when-a-run-is-cut).
+A task that `TaskStop` ended in a turn that then failed or was interrupted is still named.
+
 ## MCP servers
 
 `WRAPPER_MCP_CONFIG` names a `{"mcpServers":{...}}` file, passed as `--mcp-config`. A missing

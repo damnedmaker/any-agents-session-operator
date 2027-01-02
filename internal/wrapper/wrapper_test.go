@@ -788,7 +788,10 @@ func TestBackgroundWorkDefersTheIdleExit(t *testing.T) {
 	g := newRig(t, fmt.Sprintf(backgroundTurn, 2.5))
 	ev := g.events("")
 	g.start("bg please")
-	ev.wait(t, "completed", typed("turn.completed"))
+	done := ev.wait(t, "completed", typed("turn.completed"))
+	if got := fmt.Sprint(done.Data["background"]); got != "[shell Poll with Bearer ***]" {
+		t.Errorf("background of the turn's end = %s", got)
+	}
 	time.Sleep(time.Second)
 	if n, idle := g.background(), g.idleMS(); n != 1 || idle != 0 {
 		t.Fatalf("background = %v, idle_ms = %v", n, idle)
@@ -807,10 +810,49 @@ func TestBackgroundWorkOfAnInterruptedTurnCounts(t *testing.T) {
 	ev.wait(t, "tool", typed("agent.tool_result"))
 	time.Sleep(300 * time.Millisecond)
 	g.do("POST", "/v1/interrupt", "")
-	ev.wait(t, "interrupted", typed("turn.interrupted"))
+	// No Stop hook ran: the label is that of the tool's start.
+	cut := ev.wait(t, "interrupted", typed("turn.interrupted"))
+	if got := fmt.Sprint(cut.Data["background"]); got != "[shell Poll with Bearer ***]" {
+		t.Errorf("background of the turn's end = %s", got)
+	}
 	time.Sleep(time.Second)
 	if n, idle := g.background(), g.idleMS(); n != 1 || idle != 0 {
 		t.Fatalf("background = %v, idle_ms = %v", n, idle)
+	}
+}
+
+// A scheduled wakeup is no work to name, nor is the command line a shell is described by.
+func TestWhatTheTurnsEndDoesNotName(t *testing.T) {
+	for name, c := range map[string]struct{ step, want string }{
+		"scheduled wakeup":  {`{"tool": "CronCreate"}`, "<nil>"},
+		"undescribed shell": {`{"tool": "Bash", "background": 60, "input": {"command": "deploy --pass placeholder"}}`, "[shell]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newRig(t, `{"boot": {"min_seconds": 0.1}, "turns": [{"match": "go", "steps": [`+c.step+`, {"text": "ok"}]}]}`)
+			ev := g.events("")
+			g.start("go")
+			done := ev.wait(t, "completed", typed("turn.completed"))
+			if got := fmt.Sprint(done.Data["background"]); got != c.want || g.background() != 1 {
+				t.Errorf("background of the turn's end = %s, %v tasks", got, g.background())
+			}
+		})
+	}
+}
+
+// A task that reported back in a turn is not named, though no Stop hook lists what is left.
+func TestATaskThatReportedInAnInterruptedTurnIsNotNamed(t *testing.T) {
+	g := newRig(t, `{"boot": {"min_seconds": 0.1}, "turns": [{"match": "bg", "steps": [
+		{"tool": "Bash", "background": 0.3}, {"sleep": 1}, {"tool": "Read"}, {"sleep": 60}]}]}`)
+	ev := g.events("")
+	g.start("bg please")
+	ev.wait(t, "the notification", func(e sse) bool {
+		text, _ := e.Data["text"].(string)
+		return e.Type == "user.message" && strings.HasPrefix(text, "<task-notification>")
+	})
+	g.do("POST", "/v1/interrupt", "")
+	cut := ev.wait(t, "interrupted", typed("turn.interrupted"))
+	if cut.Data["background"] != nil || g.background() != 0 {
+		t.Errorf("background of the turn's end = %v, %v tasks", cut.Data["background"], g.background())
 	}
 }
 

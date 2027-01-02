@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/damnedmaker/any-agents-session-operator/internal/events"
@@ -92,6 +93,15 @@ func TestFoldBoundsWhatThePodNames(t *testing.T) {
 		if sum != want {
 			t.Errorf("duration %d: %v", ms, sum)
 		}
+	}
+	Fold(&s, run, nil, nil, events.Event{Type: events.TurnCompleted,
+		Background: append([]string{"shell a\x00\n," + strings.Repeat("x", 100)}, make([]string, 20)...)})
+	if len(s.Background) != maxBackground || s.Background[0] != "shell a___"+strings.Repeat("x", maxName-10) {
+		t.Errorf("background %d %q", len(s.Background), s.Background)
+	}
+	Fold(&s, run, nil, nil, events.Event{Type: events.TurnCompleted})
+	if s.Background != nil {
+		t.Errorf("background left %q", s.Background)
 	}
 }
 

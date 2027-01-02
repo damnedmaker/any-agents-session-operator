@@ -350,9 +350,9 @@ fields are there only when they say something:
 | `session.close_requested` | `text`, the explanation the agent gave with [`self_close`](agents.md#self-command-and-self-close) |
 | `hook.finished` | `phase` (`start`, `resume`, `stop`), `hook`, `text`, `is_error`, `reason`, `duration_ms` |
 | `turn.started` | `turn_id`, `source` (`user`, `self`: Claude started it, or it is a self-command or the message after it, `nudge`), `text` for a slash command only |
-| `turn.completed` | `turn_id`, `text` (the answer), `duration_ms` |
-| `turn.failed` | `turn_id`, `reason`, `duration_ms` |
-| `turn.interrupted` | `turn_id`, `duration_ms` |
+| `turn.completed` | `turn_id`, `text` (the answer), `duration_ms`, `background` |
+| `turn.failed` | `turn_id`, `reason`, `duration_ms`, `background` |
+| `turn.interrupted` | `turn_id`, `duration_ms`, `background` |
 | `message.confirmed` | `message_id`, `turn_id` |
 | `message.delivered` | `message_id`, `turn_id`, `new_turn` |
 | `message.dropped` | `message_id`, `turn_id`, `reason` |
@@ -368,7 +368,9 @@ fields are there only when they say something:
 | `subagent.started`, `subagent.finished` | `agent_id`, `parent_tool_use_id`, `parent_agent_id`, `agent_type`, `description`, `depth`, `model` |
 | `gap` | `seq`, the last one lost |
 
-A record of the main agent outside a turn has no `turn_id`.
+A record of the main agent outside a turn has no `turn_id`. `background` names the
+[background work](wrapper.md#background-work) that has not finished when a turn ends (type and
+description); it is absent when there is none.
 
 ### The tree of agents
 
@@ -529,8 +531,11 @@ the new run starts its events with
 {"type":"run.continued","run":2,"restarts":1,"limit":3,"reason":"the pod was lost","time":"..."}
 ```
 
-A Session that was idle when its pod went away gets a new pod and is idle again. Nothing is typed.
-If its wrapper ended with exit code 0, as on a drained node, this counts against no limit.
+A Session that was idle when its pod went away gets a new pod and is idle again. Nothing is typed,
+unless background work other than a scheduled wakeup had not finished at the end of the last turn:
+then that message is sent, naming the work (`the pod was lost; this background work did not
+finish: subagent Review the diff`, also the `reason` of `run.continued`). If its wrapper ended with
+exit code 0, as on a drained node, this counts against no limit in both cases.
 
 At most `spec.maxCrashRestarts` of the Agent (default 3, 0 never continues) cut runs in a row are
 continued without a completed turn; a completed turn resets the count. Then the Session ends: its

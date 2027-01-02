@@ -92,6 +92,7 @@ func (s *Session) logLocked(ev transcript.Event) {
 	switch ev.Kind {
 	case transcript.UserPrompt:
 		e.Type, e.Source = events.UserMessage, s.sourceLocked(ev)
+		s.reportedLocked(ev.Text) // a notification queued into a turn runs no prompt hook
 		e.Text = strings.TrimSpace(markerComment.ReplaceAllString(ev.Text, ""))
 	case transcript.Interrupted:
 		e.Type, e.Source = events.UserMessage, fromSystem

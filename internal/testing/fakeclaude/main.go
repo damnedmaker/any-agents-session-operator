@@ -211,10 +211,11 @@ type fake struct {
 	escCh       chan struct{}
 	keyCh       chan string
 	clears      int
-	swallowed   int  // only the input loop uses it
-	queuedRun   bool // the next turn was queued and its hook already ran
-	shell       bool // a "!" command runs
-	tasks       map[string]bool
+	swallowed   int               // only the input loop uses it
+	queuedRun   bool              // the next turn was queued and its hook already ran
+	shell       bool              // a "!" command runs
+	tasks       map[string]string // background task -> its command line, "" if it has a description
+	crons       []any             // scheduled wakeups
 	boxMu       sync.Mutex
 	box         strings.Builder
 	panel       atomic.Bool
@@ -230,7 +231,7 @@ type fake struct {
 }
 
 func main() {
-	f := &fake{tasks: map[string]bool{}, escCh: make(chan struct{}, 16), keyCh: make(chan string, 16), wakeCh: make(chan struct{}, 16)}
+	f := &fake{tasks: map[string]string{}, escCh: make(chan struct{}, 16), keyCh: make(chan string, 16), wakeCh: make(chan struct{}, 16)}
 	if err := f.run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "fakeclaude:", err)
 		os.Exit(2)
@@ -768,9 +769,12 @@ func (f *fake) flushQueue(boundary bool) {
 	f.queue = keep
 	f.stateMu.Unlock()
 	for _, q := range send {
+		mode, prompt := "prompt", "<pasted_content id=\"1\">\n"+q.text+"\n</pasted_content>"
+		if strings.HasPrefix(q.text, "<task-notification>") { // nobody pasted it
+			mode, prompt = "task-notification", q.text
+		}
 		f.write(map[string]any{"type": "attachment", "attachment": map[string]any{
-			"type": "queued_command", "commandMode": "prompt",
-			"prompt": "<pasted_content id=\"1\">\n" + q.text + "\n</pasted_content>",
+			"type": "queued_command", "commandMode": mode, "prompt": prompt,
 		}})
 	}
 }
@@ -1002,7 +1006,7 @@ steps:
 	}
 	if !interrupted && !spec.NoStop {
 		f.hook("Stop", map[string]any{"last_assistant_message": last, "stop_hook_active": false,
-			"background_tasks": f.running(), "session_crons": []any{}})
+			"background_tasks": f.running(), "session_crons": f.crons})
 		f.write(map[string]any{"type": "system", "subtype": "stop_hook_summary", "hookCount": 1})
 		for _, write := range held {
 			write()
@@ -1053,8 +1057,12 @@ func (f *fake) tool(s step, n int, esc *escState) bool {
 	if s.Call != "" {
 		result, failed = f.call(s.Call, input)
 	}
+	if s.Tool == "CronCreate" {
+		f.crons = append(f.crons, map[string]any{"id": "cron1", "schedule": "0 9 * * *", "prompt": "check"})
+	}
 	if s.Background > 0 {
-		f.background(n, s.Background)
+		command, _ := input["command"].(string)
+		f.background(n, s.Background, command)
 		return false
 	}
 	if s.Permission && f.permission() == "esc" {
@@ -1161,14 +1169,18 @@ func (f *fake) writeFile(w *writeSpec) {
 	}
 }
 
+// taskDescription looks like it holds a token, for the redaction.
+const taskDescription = "Poll with Bearer placeholder"
+
 // background starts a task that outlives the turn.
-func (f *fake) background(n int, seconds float64) {
+func (f *fake) background(n int, seconds float64, command string) {
 	id := fmt.Sprintf("bg%d", n+1)
 	f.stateMu.Lock()
-	f.tasks[id] = true
+	f.tasks[id] = command
 	f.stateMu.Unlock()
 	f.userLine([]any{map[string]any{"type": "tool_result", "tool_use_id": fmt.Sprintf("toolu_%d", n+1), "content": "running in background"}})
-	f.hook("PostToolUse", map[string]any{"tool_name": "Bash", "tool_response": map[string]any{"backgroundTaskId": id}})
+	f.hook("PostToolUse", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"description": taskDescription},
+		"tool_response": map[string]any{"backgroundTaskId": id}})
 	time.AfterFunc(time.Duration(seconds*float64(time.Second)), func() {
 		f.stateMu.Lock()
 		delete(f.tasks, id)
@@ -1190,8 +1202,12 @@ func (f *fake) running() []any {
 	f.stateMu.Lock()
 	defer f.stateMu.Unlock()
 	list := []any{}
-	for id := range f.tasks {
-		list = append(list, map[string]any{"id": id, "type": "shell", "status": "running"})
+	for id, command := range f.tasks {
+		task := map[string]any{"id": id, "type": "shell", "status": "running", "description": taskDescription}
+		if command != "" { // as Claude Code does for a shell without a description
+			task["description"], task["command"] = command, command
+		}
+		list = append(list, task)
 	}
 	return list
 }

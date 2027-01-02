@@ -58,6 +58,8 @@ type RunReport struct {
 	// Seen tells that the pod said anything, Completed that a turn ended well, Open that the
 	// last one did not end.
 	Seen, Completed, Open bool
+	// Background names the work that still ran after the last turn, empty while a turn is open.
+	Background string
 	// Code is the exit code of the wrapper, -1 when it was not said.
 	Code int
 }

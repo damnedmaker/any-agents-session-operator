@@ -575,7 +575,7 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 		over = true
 	default:
 		quiet := !report.Open && !lost && report.Code != wrapperclient.ExitInterrupted
-		if message, over, err = r.cut(ctx, s, report.Code, quiet, over, endedBy); err != nil {
+		if message, over, err = r.cut(ctx, s, report.Code, quiet, over, report.Background, endedBy); err != nil {
 			return err
 		}
 	}
@@ -610,7 +610,7 @@ func (r *SessionReconciler) finish(ctx context.Context, s *v1alpha1.Session, pha
 
 // cut decides about a run the operator did not end: it is continued up to the limit of the
 // Agent, else the Session is over. It returns the message of the status.
-func (r *SessionReconciler) cut(ctx context.Context, s *v1alpha1.Session, code int, quiet, over bool, endedBy string) (string, bool, error) {
+func (r *SessionReconciler) cut(ctx context.Context, s *v1alpha1.Session, code int, quiet, over bool, background, endedBy string) (string, bool, error) {
 	limit, found, err := CrashLimit(ctx, r.Client, s)
 	if err != nil {
 		return "", false, err
@@ -618,6 +618,10 @@ func (r *SessionReconciler) cut(ctx context.Context, s *v1alpha1.Session, code i
 	why := interruption(code)
 	// Nothing crashed where an idle pod was stopped.
 	counts := !quiet || code != 0
+	// Work that ran on after the last turn is lost too: claude is told, though that counts no more.
+	if background != "" {
+		why += "; this background work did not finish: " + background
+	}
 	condition := metav1.Condition{Type: ConditionInterrupted, Status: metav1.ConditionFalse, Reason: "GivenUp"}
 	message := "interrupted: " + why
 	switch {
@@ -636,7 +640,7 @@ func (r *SessionReconciler) cut(ctx context.Context, s *v1alpha1.Session, code i
 			s.Status.Restarts++
 		}
 		condition.Status, condition.Reason = metav1.ConditionTrue, reasonRunCut
-		if quiet {
+		if quiet && background == "" {
 			condition.Reason = reasonIdleCut
 		}
 	}

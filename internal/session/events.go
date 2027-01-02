@@ -34,7 +34,8 @@ type Event struct {
 	AgentType       string
 	Description     string
 	Depth           int
-	DurationMS      *int64 // the end of a turn
+	DurationMS      *int64   // the end of a turn
+	Background      []string // the end of a turn: background work that has not finished
 	Truncated       bool
 	Bytes           int64 // size of the whole text, when Truncated
 	Usage           transcript.TokenUsage

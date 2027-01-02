@@ -51,8 +51,9 @@ const (
 	// They go to the pod past the queue: one that was not read must not continue the Session.
 	runMaxID = "aaso:runmax:"
 	// note tells claude of a continued run what it cannot know.
-	note = "The previous run was interrupted: %s. The outcome of a command that was running then is unknown, " +
-		"so check it before you repeat it. Go on with the task."
+	note = "The previous run was interrupted: %s. A call shown as rejected or interrupted may still have run, " +
+		"and the outcome of a command that was running then is unknown: check the real state before you " +
+		"repeat or report it."
 )
 
 // slots is the queue as the Session reconciler sees it.
@@ -157,9 +158,18 @@ func (d slots) Continue(ctx context.Context, s *v1alpha1.Session, ref controller
 		return m.State == queue.MessagePending && (m.DedupID == promptID || strings.HasPrefix(m.DedupID, noteID))
 	})
 	if !said && !quiet {
-		if err := d.queue.AddFirst(ctx, queueRef(ref), noteID+strconv.Itoa(int(ref.Run)), fmt.Sprintf(note, reason)); err != nil {
+		text := fmt.Sprintf(note, reason) + " Go on with the task."
+		if err := d.queue.AddFirst(ctx, queueRef(ref), noteID+strconv.Itoa(int(ref.Run)), text); err != nil {
 			return err
 		}
+	}
+	// An idle run is not woken: deliver queues its note once a message waits.
+	meta.RemoveStatusCondition(&s.Status.Conditions, controller.ConditionRestartNote)
+	if !said && quiet {
+		meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{
+			Type: controller.ConditionRestartNote, Status: metav1.ConditionTrue,
+			Reason: "Run" + strconv.Itoa(int(ref.Run)), Message: fmt.Sprintf(note, reason),
+		})
 	}
 	limit, _, err := controller.CrashLimit(ctx, d.client, s)
 	if err != nil {
@@ -583,6 +593,13 @@ func (d *dispatcher) deliver(ctx context.Context) error {
 				errs = append(errs, err)
 			}
 			continue
+		}
+		// Ahead of the message that waits. Its id is taken once: a later pass adds none.
+		if c := meta.FindStatusCondition(s.Status.Conditions, controller.ConditionRestartNote); c != nil {
+			if err := d.Queue.AddFirst(ctx, ref, noteID+c.Reason, c.Message); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		d.send(ctx, ref, s.UID, s.Status.Run, wrapperclient.Target{IP: s.Status.PodIP, RunID: wrapperclient.RunID(string(s.UID), s.Status.Run)})
 	}

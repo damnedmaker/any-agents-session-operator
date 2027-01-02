@@ -11,7 +11,7 @@ releases:
   - name: aaso
     namespace: any-agents-session-operator
     chart: oci://ghcr.io/damnedmaker/charts/any-agents-session-operator
-    version: "0.32.0"
+    version: "0.33.0"
     missingFileHandler: Error
     values:
       - helmfile.values.yaml

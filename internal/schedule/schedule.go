@@ -22,12 +22,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
+	"github.com/damnedmaker/any-agents-session-operator/internal/render"
 	"github.com/damnedmaker/any-agents-session-operator/internal/session"
 )
 
 // +kubebuilder:rbac:groups=any-agents.io,resources=schedules,verbs=get;list;watch
 // +kubebuilder:rbac:groups=any-agents.io,resources=schedules/status,verbs=update
+// +kubebuilder:rbac:groups=any-agents.io,resources=agents;agentauths,verbs=get;list;watch
 
 const (
 	// late is how far behind its time a run is still on time.
@@ -40,6 +43,7 @@ const (
 type Queue interface {
 	Store(ctx context.Context, e queue.Event) (queue.Stored, error)
 	LogTrigger(ctx context.Context, e queue.TriggerEntry, l queue.Log) error
+	LoginUsage(ctx context.Context, namespace string, login metrics.Login) (map[string]metrics.Window, float64, error)
 }
 
 type reconciler struct {
@@ -91,6 +95,10 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 	meta.SetStatusCondition(&s.Status.Conditions, condition)
 	var wait time.Duration
+	// No Agent or AgentAuth is watched, so a refusal over one of them is looked at again.
+	if condition.Status == metav1.ConditionFalse && s.Spec.SpareWeeklyUsage != nil {
+		wait = time.Minute
+	}
 	if condition.Status == metav1.ConditionTrue {
 		if wait, err = r.tick(ctx, &s, p); err != nil {
 			return ctrl.Result{}, err
@@ -113,6 +121,8 @@ type accepted struct {
 	// observed names what the next time is counted from.
 	observed string
 	pool     v1alpha1.SessionPool
+	// login is that of the pool, for spareWeeklyUsage; nil while it cannot be read.
+	login *metrics.Login
 }
 
 func (a accepted) next(after time.Time) time.Time { return a.plan.Next(after.In(a.zone)).UTC() }
@@ -140,7 +150,50 @@ func (r *reconciler) accept(ctx context.Context, s *v1alpha1.Schedule) (accepted
 	if apierrors.IsNotFound(err) {
 		return a, refusal{err}
 	}
+	if err == nil && s.Spec.SpareWeeklyUsage != nil {
+		a.login, err = r.weeklyLogin(ctx, &a.pool)
+	}
 	return a, err
+}
+
+// weeklyLogin is the login whose weekly figure spareWeeklyUsage goes by, nil without its Agent or
+// AgentAuth.
+func (r *reconciler) weeklyLogin(ctx context.Context, p *v1alpha1.SessionPool) (*metrics.Login, error) {
+	t := p.Spec.MaxUsageThreshold
+	if t == nil || !t.Enabled || t.Weekly == nil {
+		return nil, refusal{fmt.Errorf("spareWeeklyUsage: SessionPool %q has no enabled maxUsageThreshold.weekly", p.Name)}
+	}
+	var (
+		agent v1alpha1.Agent
+		auth  v1alpha1.AgentAuth
+	)
+	err := r.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(p.Spec.AgentRef)}, &agent)
+	if err == nil {
+		err = r.client.Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: string(agent.Spec.AuthRef)}, &auth)
+	}
+	if err != nil {
+		return nil, client.IgnoreNotFound(err)
+	}
+	if err := render.CheckUsageLimit(t, &auth); err != nil {
+		return nil, refusal{fmt.Errorf("spareWeeklyUsage: %w", err)}
+	}
+	return render.UsageLogin(&auth), nil
+}
+
+// spare reports whether the weekly figure of the login is at least points under the even pace of
+// the pool's limit. Without a login or a figure since the last reset it is not.
+func (r *reconciler) spare(ctx context.Context, a accepted, points int32) (bool, error) {
+	if a.login == nil {
+		return false, nil
+	}
+	windows, _, err := r.queue.LoginUsage(ctx, a.pool.Namespace, *a.login)
+	if err != nil {
+		return false, fmt.Errorf("read the usage of the login: %w", err)
+	}
+	w, ok := windows[metrics.WindowWeekly]
+	line := metrics.PaceLine(float64(*a.pool.Spec.MaxUsageThreshold.Weekly),
+		w.ResetsAt.Add(-metrics.WeeklyLength), w.ResetsAt, r.now(), 100)
+	return ok && w.Percent <= line-float64(points), nil
 }
 
 // tick runs every time that has come and returns how long to wait.
@@ -190,6 +243,17 @@ func (r *reconciler) run(ctx context.Context, s *v1alpha1.Schedule, a accepted, 
 	}
 	if !s.Spec.QueueMissed {
 		e.Slots = int(a.pool.Spec.MaxSessions)
+	}
+	if points := s.Spec.SpareWeeklyUsage; points != nil {
+		// The key holds it to one Session at a time, also while that one waits to start.
+		e.Key, e.Alone = "schedule/"+s.Name, true
+		ok, err := r.spare(ctx, a, *points)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			e.Missed = "no_spare_usage"
+		}
 	}
 	if _, err := r.queue.Store(ctx, e); err != nil {
 		return fmt.Errorf("store the run: %w", err)

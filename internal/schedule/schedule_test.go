@@ -18,11 +18,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/damnedmaker/any-agents-session-operator/api/v1alpha1"
+	"github.com/damnedmaker/any-agents-session-operator/internal/metrics"
 	"github.com/damnedmaker/any-agents-session-operator/internal/queue"
 )
 
@@ -78,6 +80,18 @@ type world struct {
 	k8s   client.Client
 	mu    sync.Mutex
 	clock time.Time
+	// windows is what the login of the pool has reported and not reset yet.
+	windows map[string]metrics.Window
+}
+
+// figures is the queue with the windows of a world.
+type figures struct {
+	*queue.Postgres
+	windows map[string]metrics.Window
+}
+
+func (f figures) LoginUsage(context.Context, string, metrics.Login) (map[string]metrics.Window, float64, error) {
+	return f.windows, 0, nil
 }
 
 func newWorld(t *testing.T, change func(*v1alpha1.ScheduleSpec)) *world {
@@ -117,7 +131,7 @@ func (w *world) makePool(max int32) {
 }
 
 func (w *world) reconciler() *reconciler {
-	return &reconciler{client: w.k8s, reader: w.k8s, queue: w.q, now: func() time.Time {
+	return &reconciler{client: w.k8s, reader: w.k8s, queue: figures{w.q, w.windows}, now: func() time.Time {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		return w.clock
@@ -408,6 +422,99 @@ func TestAChangedSchedule(t *testing.T) {
 			}
 		})
 	}
+}
+
+// weekly gives the pool a weekly limit of 80 percent and the subscription login of monitor.
+func (w *world) weekly(monitor bool) {
+	w.t.Helper()
+	var p v1alpha1.SessionPool
+	if err := w.k8s.Get(w.t.Context(), types.NamespacedName{Namespace: "ns", Name: "dreams"}, &p); err != nil {
+		w.t.Fatal(err)
+	}
+	p.Spec.MaxUsageThreshold = &v1alpha1.UsageThreshold{Enabled: true, Weekly: ptr.To[int32](80)}
+	if err := w.k8s.Update(w.t.Context(), &p); err != nil {
+		w.t.Fatal(err)
+	}
+	for _, o := range []client.Object{
+		&v1alpha1.Agent{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "dream"},
+			Spec: v1alpha1.AgentSpec{AuthRef: "sub"}},
+		&v1alpha1.AgentAuth{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "sub"},
+			Spec: v1alpha1.AgentAuthSpec{MonitorUsage: monitor, Subscription: &v1alpha1.AuthSecret{
+				SecretKeyRef: v1alpha1.SecretKeyRef{Name: "login", Key: "token"}}}},
+	} {
+		if err := w.k8s.Create(w.t.Context(), o); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+}
+
+func TestSpareWeeklyUsage(t *testing.T) {
+	spare := func(s *v1alpha1.ScheduleSpec) { s.SpareWeeklyUsage = ptr.To[int32](10) }
+	// Half of the window is over at 12:01: the even pace of 80 is 40, and 10 spare leave 30.
+	used := func(percent float64) map[string]metrics.Window {
+		return map[string]metrics.Window{metrics.WindowWeekly: {Percent: percent,
+			ResetsAt: minute(1).Add(metrics.WeeklyLength / 2)}}
+	}
+	for _, c := range []struct {
+		name    string
+		windows map[string]metrics.Window
+		want    string
+	}{
+		{"under the line", used(29), "12:01 started"},
+		{"on the line", used(30), "12:01 started"},
+		{"over the line", used(31), "12:01 missed no_spare_usage"},
+		{"no figure", nil, "12:01 missed no_spare_usage"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t, spare)
+			w.weekly(true)
+			w.windows = c.windows
+			w.reconcile(noon.Add(time.Second))
+			w.reconcile(minute(1))
+			w.want(c.want)
+		})
+	}
+	t.Run("one at a time", func(t *testing.T) {
+		w := newWorld(t, spare)
+		w.weekly(true)
+		w.windows = used(0)
+		w.reconcile(noon.Add(time.Second))
+		w.reconcile(minute(1))
+		w.reconcile(minute(2)) // still waiting for its slot
+		first := w.claim()
+		w.reconcile(minute(3))
+		w.want("12:01 started", "12:02 missed already_running", "12:03 missed already_running")
+		if got := w.texts(first.Name); len(got) != 0 {
+			t.Fatalf("messages: %q", got)
+		}
+	})
+	t.Run("no Agent", func(t *testing.T) {
+		w := newWorld(t, spare)
+		w.weekly(true)
+		w.windows = used(0)
+		if err := w.k8s.Delete(t.Context(), &v1alpha1.Agent{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "dream"}}); err != nil {
+			t.Fatal(err)
+		}
+		w.reconcile(noon.Add(time.Second))
+		w.reconcile(minute(1))
+		w.want("12:01 missed no_spare_usage")
+	})
+	refused := func(t *testing.T, w *world) {
+		t.Helper()
+		s := w.reconcile(noon.Add(time.Second))
+		if s.Status.NextScheduleTime != nil || len(s.Status.Conditions) != 1 ||
+			s.Status.Conditions[0].Status != metav1.ConditionFalse {
+			t.Fatalf("status: %+v", s.Status)
+		}
+	}
+	t.Run("no weekly limit", func(t *testing.T) {
+		refused(t, newWorld(t, spare))
+	})
+	t.Run("a login that is not monitored", func(t *testing.T) {
+		w := newWorld(t, spare)
+		w.weekly(false)
+		refused(t, w)
+	})
 }
 
 func TestTheClocksChange(t *testing.T) {

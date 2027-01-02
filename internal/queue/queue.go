@@ -104,6 +104,10 @@ type Event struct {
 	Slots int
 	// PoolGeneration is that of the pool the event was taken for; 0 takes no warm Session.
 	PoolGeneration int64
+	// Alone sends nothing to a living Session of Key: the outcome is missed, already_running.
+	Alone bool
+	// Missed, if set, is why the event starts nothing; it is only logged, once like any other.
+	Missed string
 }
 
 type Outcome string

@@ -3,6 +3,7 @@ package v1alpha1
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 // +kubebuilder:validation:XValidation:rule="!(has(self.key) && has(self.reuse) && self.reuse)",message="set key or reuse, not both"
+// +kubebuilder:validation:XValidation:rule="!has(self.spareWeeklyUsage) || !(has(self.key) || (has(self.reuse) && self.reuse) || (has(self.queueMissed) && self.queueMissed))",message="spareWeeklyUsage goes with none of reuse, key and queueMissed"
 type ScheduleSpec struct {
 	// PoolRef is a SessionPool of the same namespace.
 	PoolRef ObjectName `json:"poolRef"`
@@ -18,6 +19,11 @@ type ScheduleSpec struct {
 	Key SessionKey `json:"key,omitempty"`
 	// QueueMissed makes up a missed run instead of dropping it.
 	QueueMissed bool `json:"queueMissed,omitempty"`
+	// SpareWeeklyUsage starts a run only while the weekly usage of the pool's login is at least
+	// this many percent points under its even pace, one Session at a time.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	SpareWeeklyUsage *int32 `json:"spareWeeklyUsage,omitempty"`
 	// StartPrompt is plain text.
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=262144

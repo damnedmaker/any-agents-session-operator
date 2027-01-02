@@ -19,6 +19,7 @@ Schedule is a prompt that starts a Session at fixed times.
 | `spec.queueMissed` | boolean |  |  | QueueMissed makes up a missed run instead of dropping it. |
 | `spec.reuse` | boolean |  |  | Reuse sends a run to the session of this Schedule while it is alive. |
 | `spec.schedule` | string | yes |  | Schedule is five cron fields, or @daily and the like. |
+| `spec.spareWeeklyUsage` | integer (int32) |  |  | SpareWeeklyUsage starts a run only while the weekly usage of the pool's login is at least this many percent points under its even pace, one Session at a time. |
 | `spec.startPrompt` | string | yes |  | StartPrompt is plain text. |
 | `spec.timeZone` | string |  | `"Etc/UTC"` | TimeZone is the zone the fields of Schedule are read in. |
 | `status` | object |  |  |  |

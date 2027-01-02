@@ -178,7 +178,7 @@ The log has one entry per event, also for those that started nothing.
 | `started` | A new Session. While it waits for a slot, `sessionUid` is empty and `run` is 0. |
 | `sent` | Went to a living Session. `run` is 0 until the message goes to a run. |
 | `filtered` | The filter of a Webhook said no, or could not be evaluated (`reason`). |
-| `missed` | A Schedule only: `operator_down` or `no_slot`. |
+| `missed` | A Schedule only: `operator_down`, `no_slot`, or with [`spareWeeklyUsage`](#spare-weekly-usage) `no_spare_usage` and `already_running`. |
 | `failed` | Not run; `reason` says why. |
 
 | `reason` of `failed` | Means |
@@ -441,6 +441,7 @@ spec:
   reuse: false                    # default
   # key: matrix/owner             # not with reuse; see Key
   queueMissed: false              # default: a missed run is dropped
+  # spareWeeklyUsage: 10          # not with reuse, key or queueMissed; see Spare weekly usage
   startPrompt: |                  # required, plain text
     Look over the runs that ended since the last dream and keep what is worth keeping.
   followupPrompt: |               # optional, for reuse; default: startPrompt
@@ -492,6 +493,39 @@ and what waits takes the pool's slots.
   `no_slot`.
 - `queueMissed: true`: the run waits in the pool's queue, without a time limit. After an outage
   every missed run is made up; with `reuse: true` they go one after another to one Session.
+
+### Spare weekly usage
+
+`spareWeeklyUsage` (0 to 100, percent points of the login) uses up weekly allowance that would
+be lost at the reset. A due run starts a fresh Session only while
+
+`used <= weekly limit of the pool * elapsed share of the window - spareWeeklyUsage`
+
+`used` is the weekly figure that the [pool's login](usage.md) last reported, the limit is
+`maxUsageThreshold.weekly` of the pool, and the line is the even pace, whatever `pace` says.
+
+```yaml
+spec:
+  poolRef: quickstart
+  schedule: "0 * * * *"
+  spareWeeklyUsage: 10
+  startPrompt: Take the next task of the backlog
+```
+
+An idle Session still counts as alive, so with the default `idleTimeout` of 1h the runs until its
+end are missed as `already_running`. With `idleTimeout: 0` a Session that never closes itself
+blocks all later runs. Use a short `idleTimeout`, or let the agent call
+[`self_close`](agents.md#self-command-and-self-close).
+
+- One Session at a time: while one of this Schedule is alive, also one that waits to start, a run
+  is missed as `already_running`. Nothing is sent to it, and nothing is resumed. This holds per
+  pool: after a changed `poolRef` the old Session may be alive beside a new one.
+- A run that does not fire is missed as `no_spare_usage`: over the line, no figure since the
+  last reset, or the `Agent` or `AgentAuth` of the pool is not there.
+- `Accepted: False` without an enabled `maxUsageThreshold.weekly` of the pool, or when its login
+  is not a monitored subscription.
+- The rules of the pool still apply: a run that fired can still wait for its limit or pace. The
+  line is checked only when the run is due, so a waiting run may start above it or after the reset.
 
 ### Clock changes
 

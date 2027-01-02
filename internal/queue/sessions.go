@@ -87,14 +87,18 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e Event) (Stored, error) {
 			orNull(session), orNull(item), orNull(message), orNull(log))
 		return err
 	}
-	unfit := func(reason string) (Stored, error) {
+	// nothing logs an event that starts and sends nothing.
+	nothing := func(outcome Outcome, reason string) (Stored, error) {
 		entry := TriggerEntry{Trigger: e.Trigger, Namespace: e.Pool.Namespace, Pool: e.Pool.Name,
-			Outcome: OutcomeFailed, Reason: reason}
+			Outcome: outcome, Reason: reason}
 		log, err := writeEntry(ctx, tx, entry, e.Log)
 		if err != nil {
 			return Stored{}, err
 		}
-		return Stored{Outcome: OutcomeFailed, Log: log}, taken(uuid.Nil, uuid.Nil, uuid.Nil, log)
+		return Stored{Outcome: outcome, Log: log}, taken(uuid.Nil, uuid.Nil, uuid.Nil, log)
+	}
+	if e.Missed != "" {
+		return nothing(OutcomeMissed, e.Missed)
 	}
 	if e.Key != "" && e.PoolGeneration > 0 {
 		// Events of one key take turns: beside each other they could lock every empty Session
@@ -116,12 +120,15 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e Event) (Stored, error) {
 				e.Pool.Namespace, e.Pool.Name, e.Key).Scan(&row, &ref.Name, &entry.SessionUID)
 			switch {
 			case err == nil:
+				if e.Alone {
+					return nothing(OutcomeMissed, "already_running")
+				}
 				text, reason := e.Followup, e.FollowupReason
 				if text == "" && reason == "" {
 					text, reason = e.Prompt, e.PromptReason
 				}
 				if reason != "" {
-					return unfit(reason)
+					return nothing(OutcomeFailed, reason)
 				}
 				entry.Outcome, entry.Session = OutcomeSent, ref.Name
 				log, err := writeEntry(ctx, tx, entry, e.Log)
@@ -142,7 +149,7 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e Event) (Stored, error) {
 			}
 		}
 		if e.PromptReason != "" {
-			return unfit(e.PromptReason)
+			return nothing(OutcomeFailed, e.PromptReason)
 		}
 		if e.PoolGeneration > 0 {
 			i, row, uid, err := takeWarm(ctx, tx, e)
@@ -172,12 +179,7 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e Event) (Stored, error) {
 			// What waits takes a free slot before this one can. A handoff waits for the usage, and
 			// with a free slot for nothing else.
 			if waiting+claimed >= e.Slots {
-				entry.Outcome, entry.Reason = OutcomeMissed, "no_slot"
-				log, err := writeEntry(ctx, tx, entry, e.Log)
-				if err != nil {
-					return Stored{}, err
-				}
-				return Stored{Outcome: OutcomeMissed, Log: log}, taken(uuid.Nil, uuid.Nil, uuid.Nil, log)
+				return nothing(OutcomeMissed, "no_slot")
 			}
 		}
 		id := uuid.New()

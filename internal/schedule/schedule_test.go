@@ -514,6 +514,11 @@ func TestSpareWeeklyUsage(t *testing.T) {
 		w := newWorld(t, spare)
 		w.weekly(false)
 		refused(t, w)
+		// No Agent or AgentAuth is watched: it comes again by itself.
+		res, err := w.reconciler().Reconcile(t.Context(), ctrl.Request{NamespacedName: name})
+		if err != nil || res.RequeueAfter != time.Minute {
+			t.Fatalf("requeue: %v %v", res.RequeueAfter, err)
+		}
 	})
 }
 

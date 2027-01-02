@@ -512,13 +512,20 @@ spec:
   startPrompt: Take the next task of the backlog
 ```
 
+An idle Session still counts as alive, so with the default `idleTimeout` of 1h the runs until its
+end are missed as `already_running`. With `idleTimeout: 0` a Session that never closes itself
+blocks all later runs. Use a short `idleTimeout`, or let the agent call
+[`self_close`](agents.md#self-command-and-self-close).
+
 - One Session at a time: while one of this Schedule is alive, also one that waits to start, a run
-  is missed as `already_running`. Nothing is sent to it, and nothing is resumed.
+  is missed as `already_running`. Nothing is sent to it, and nothing is resumed. This holds per
+  pool: after a changed `poolRef` the old Session may be alive beside a new one.
 - A run that does not fire is missed as `no_spare_usage`: over the line, no figure since the
   last reset, or the `Agent` or `AgentAuth` of the pool is not there.
 - `Accepted: False` without an enabled `maxUsageThreshold.weekly` of the pool, or when its login
   is not a monitored subscription.
-- The rules of the pool still apply: a run that fired can still wait for its limit or pace.
+- The rules of the pool still apply: a run that fired can still wait for its limit or pace. The
+  line is checked only when the run is due, so a waiting run may start above it or after the reset.
 
 ### Clock changes
 

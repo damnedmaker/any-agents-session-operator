@@ -451,9 +451,11 @@ func TestAPodLostWithBackgroundWork(t *testing.T) {
 			w.idle(0)
 			w.options = func(o *worker.Options) { o.ContinueBackoff = 50 * time.Millisecond }
 			s := name(w.enqueue(w.pool("p", 1), "bg one"))
-			w.operate()
+			stop := w.operate()
 			w.saved(s, 1, 1)
 			w.eventually("the turn's end", func() bool { return w.archived(s, "turn.completed") })
+			stop() // the name has to come from what was stored
+			w.operate()
 			lose(w.pod(s))
 			w.eventually("the note", func() bool { return slices.Contains(w.given(s), "note") })
 			time.Sleep(300 * time.Millisecond)

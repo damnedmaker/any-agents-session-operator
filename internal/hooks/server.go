@@ -80,7 +80,8 @@ func (p Payload) WindowSize() int {
 type Task struct {
 	ID          string `json:"id"`
 	Type        string `json:"type"`        // shell, subagent, monitor and alike
-	Description string `json:"description"` // never its command line
+	Description string `json:"description"` // the command line of a shell that was given none
+	Command     string `json:"command"`     // of a shell; read only to drop such a description
 }
 
 // ErrBlock returned by a UserPromptSubmit handler stops the prompt from reaching the model.

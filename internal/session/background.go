@@ -28,6 +28,19 @@ type task struct {
 	label string    // type and description, not redacted
 }
 
+// label names a task by its type and description. Claude Code describes a shell that was given no
+// description by its command line, which may hold a secret: such a description is left out.
+func label(kind, description, command string) string {
+	head := func(v string) string { // without the mark of a clipped value, "… [+N chars]"
+		v, _, _ = strings.Cut(strings.TrimSpace(v), "…")
+		return v
+	}
+	if d, c := head(description), head(command); c != "" && (strings.HasPrefix(c, d) || strings.HasPrefix(d, c)) {
+		description = ""
+	}
+	return strings.TrimSpace(kind + " " + description)
+}
+
 // unfinishedLocked names the background work that has not finished. A label is redacted before it
 // is cut, as a cut secret is not recognised.
 func (s *Session) unfinishedLocked() (out []string) {
@@ -66,7 +79,7 @@ func (s *Session) listedLocked(p hooks.Payload) {
 			known.since = time.Now()
 		}
 		if i < len(p.BackgroundTasks) {
-			known.label = strings.TrimSpace(t.Type + " " + t.Description)
+			known.label = label(t.Type, t.Description, t.Command)
 		}
 		listed[t.ID] = known
 	}

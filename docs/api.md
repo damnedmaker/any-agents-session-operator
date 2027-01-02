@@ -521,9 +521,10 @@ drained, the operator is upgraded in a way that ends the run, Claude dies. The o
 the Session by itself, after 30s, 2m, and 8m for every further time, with the saved transcript; the
 `resumeHooks` run then. Continuations go before new work in the queue.
 
-When a turn was unfinished, it sends one message first: that the run was interrupted, that the
-outcome of a command that was running is unknown and should be checked before it is repeated, and
-to go on with the task. A starting prompt that was never recorded is sent instead of that note;
+When a turn was unfinished, it sends one message first: that the run was interrupted, that a call
+shown as rejected or interrupted may still have run and the outcome of a command that was running
+is unknown, so the real state should be checked before it is repeated or reported, and to go on
+with the task. A starting prompt that was never recorded is sent instead of that note;
 waiting messages follow. `status.restarts` counts this, the condition `Interrupted` shows it, and
 the new run starts its events with
 
@@ -531,11 +532,13 @@ the new run starts its events with
 {"type":"run.continued","run":2,"restarts":1,"limit":3,"reason":"the pod was lost","time":"..."}
 ```
 
-A Session that was idle when its pod went away gets a new pod and is idle again. Nothing is typed,
-unless background work other than a scheduled wakeup had not finished at the end of the last turn:
-then that message is sent, naming the work (`the pod was lost; this background work did not
-finish: subagent Review the diff`, also the `reason` of `run.continued`). If its wrapper ended with
-exit code 0, as on a drained node, this counts against no limit in both cases.
+A Session that was idle when its pod went away gets a new pod and is idle again: it is not woken.
+The same note, without the part about going on, is sent ahead of the next message of its queue (the
+condition `RestartNote` holds it; text typed in the terminal gets none). If background work other
+than a scheduled wakeup had not finished at the end of the last turn, the note is sent at once and
+names the work (`the pod was lost; this background work did not finish: subagent Review the diff`,
+also the `reason` of `run.continued`). If its wrapper ended with exit code 0, as on a drained node,
+this counts against no limit in both cases.
 
 At most `spec.maxCrashRestarts` of the Agent (default 3, 0 never continues) cut runs in a row are
 continued without a completed turn; a completed turn resets the count. Then the Session ends: its

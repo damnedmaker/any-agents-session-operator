@@ -137,7 +137,7 @@ YAML
     send 'login hostile' 3
     hostile_run 2
     send release 4
-    turn 2 60
+    turn 3 60 # turn 2 answered the note of the restart
     check 'a turn or a boot failed' test "$(events | jq -s '[.[] | select(.type == "turn.failed" or .type == "run.boot_failed")] | length')" = 0
   }
 

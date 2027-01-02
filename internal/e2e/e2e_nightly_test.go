@@ -704,7 +704,15 @@ func TestASessionFromItsPromptToItsEnd(t *testing.T) {
 			t.Errorf("events lost: %v", e)
 		}
 	}
-	// Each turn once, the runs one after the other, and nothing typed for the lost idle pod.
+	// The lost idle pod is told of it once, ahead of the next message.
+	const note = "The previous run was interrupted"
+	if len(typed) > 2 && strings.HasPrefix(typed[2], "2 "+note) {
+		typed = slices.Delete(typed, 2, 3)
+	} else {
+		t.Errorf("no note ahead of the third message: %q", typed)
+	}
+	completed = slices.DeleteFunc(completed, func(turn string) bool { return strings.Contains(turn, note) })
+	// Each turn once and the runs one after the other.
 	if !slices.Equal(completed, []string{"1 echo: start one", "1 echo: more two", "2 echo: more three"}) ||
 		!slices.Equal(typed, []string{"1 start one", "1 more two", "2 more three"}) || !slices.IsSorted(order) {
 		t.Errorf("turns %q, typed %q, runs %v", completed, typed, slices.Compact(order))

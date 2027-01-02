@@ -419,6 +419,22 @@ func TestAnIdlePodThatIsLost(t *testing.T) {
 			if got := w.runsOf(s); len(got) != 1 || got[0].Reason != "lost" {
 				t.Errorf("%+v", got)
 			}
+			// The note goes ahead of the next message, once.
+			for i, text := range []string{"two", "three"} {
+				w.send(s, text, text)
+				w.eventually("the message", func() bool { return slices.Contains(w.done(s), text) })
+				want := []string{"note", "two", "three"}[:i+2]
+				if got := w.given(s); !slices.Equal(got, want) {
+					t.Errorf("run 2 got %v, want %v", got, want)
+				}
+			}
+			p := w.pod(s)
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if got := p.texts[0]; !strings.Contains(got, "rejected or interrupted may still have run") ||
+				strings.Contains(got, "Go on with the task") {
+				t.Errorf("note %q", got)
+			}
 		})
 	}
 	t.Run("drained five times at limit 0", func(t *testing.T) {
@@ -439,6 +455,27 @@ func TestAnIdlePodThatIsLost(t *testing.T) {
 		}
 		if meta.IsStatusConditionTrue(w.session(s).Conditions, "Interrupted") || w.row0(s).Ended {
 			t.Errorf("%+v", w.session(s))
+		}
+		w.send(s, "two", "two")
+		w.eventually("the message", func() bool { return slices.Contains(w.done(s), "two") })
+		if got := w.given(s); !slices.Equal(got, []string{"note", "two"}) {
+			t.Errorf("five restarts, one note: got %v", got)
+		}
+	})
+	t.Run("a message during the backoff", func(t *testing.T) {
+		w := newWorld(t)
+		w.idle(0)
+		w.options = func(o *worker.Options) { o.ContinueBackoff = time.Second }
+		s := name(w.enqueue(w.pool("p", 1), "one"))
+		w.operate()
+		w.saved(s, 1, 1)
+		w.eventually("the turn's end", func() bool { return w.archived(s, "turn.completed") })
+		w.pod(s).stopped()
+		w.eventually("waiting", func() bool { return w.interruptedCondition(s) == "IdleCut" })
+		w.send(s, "two", "two")
+		w.eventually("the message", func() bool { return slices.Contains(w.done(s), "two") })
+		if got := w.given(s); !slices.Equal(got, []string{"note", "two"}) {
+			t.Errorf("run 2 got %v", got)
 		}
 	})
 }
@@ -464,7 +501,8 @@ func TestAPodLostWithBackgroundWork(t *testing.T) {
 			got := slices.Clone(p.texts)
 			p.mu.Unlock()
 			if len(got) != 1 || !strings.HasPrefix(got[0], interrupted) ||
-				!strings.Contains(got[0], "did not finish: subagent Review the diff") {
+				!strings.Contains(got[0], "did not finish: subagent Review the diff") ||
+				!strings.Contains(got[0], "rejected or interrupted may still have run") {
 				t.Errorf("run 2 got %q", got)
 			}
 			want := map[string]int32{"killed": 1, "drained": 0}[how]

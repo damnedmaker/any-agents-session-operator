@@ -75,7 +75,12 @@ tcp() { # host port
 }
 
 prompt
-# A first prompt that names no script is answered too: the note of a continued run, for one.
+# The note of a restarted run comes ahead of the prompt that picks the script.
+if [[ $line == 'The previous run was interrupted'* ]]; then
+  answer "done"
+  prompt
+fi
+# A first prompt that names no script is answered too.
 script=/aaso-test/case-${line%% *}.sh
 if [[ -e $script ]]; then
   # shellcheck source=/dev/null

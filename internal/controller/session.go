@@ -56,6 +56,9 @@ const (
 	// reasonRunCut and reasonIdleCut say whether claude was at work when the run was cut.
 	reasonRunCut  = "RunCut"
 	reasonIdleCut = "IdleCut"
+	// ConditionRestartNote holds what claude of a run that was restarted while idle is told ahead
+	// of its next message; the reason names that run.
+	ConditionRestartNote = "RestartNote"
 	// ConditionRunMax ends the current run at runMax or tokenMax of its Agent. It stays until a
 	// message continues the Session or the Session ends.
 	ConditionRunMax = "RunMaxReached"
